@@ -1,0 +1,170 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { monthRange } from "./format";
+import type { ParsedEntry } from "./parse";
+
+export interface HistoryMsg {
+  id: string;
+  kind: "user" | "bot" | "entries";
+  text: string | null;
+  entries: ParsedEntry[] | null;
+  rawText: string | null;
+  source: "text" | "voice";
+  status: "pending" | "saved" | "cancelled" | null;
+}
+
+/** Most recent chat messages, oldest first. */
+export async function getChatHistory(
+  supabase: SupabaseClient,
+  limit = 60,
+): Promise<HistoryMsg[]> {
+  const { data, error } = await supabase
+    .from("chat_messages")
+    .select("id, kind, text, entries, raw_text, source, status")
+    .order("seq", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(error.message);
+
+  return (data ?? [])
+    .reverse()
+    .map((r) => ({
+      id: r.id as string,
+      kind: r.kind as HistoryMsg["kind"],
+      text: r.text as string | null,
+      entries: r.entries as ParsedEntry[] | null,
+      rawText: r.raw_text as string | null,
+      source: r.source as HistoryMsg["source"],
+      status: r.status as HistoryMsg["status"],
+    }));
+}
+
+export interface TxRow {
+  id: string;
+  kind: "expense" | "income";
+  amount: number;
+  note: string | null;
+  source: "text" | "voice";
+  occurred_on: string;
+  category: { name: string; color: string } | null;
+}
+
+export interface DebtRow {
+  id: string;
+  person: string;
+  direction: "lent" | "borrowed";
+  amount: number;
+  note: string | null;
+  occurred_on: string;
+}
+
+export async function getTransactions(
+  supabase: SupabaseClient,
+  month: string,
+): Promise<TxRow[]> {
+  const [from, to] = monthRange(month);
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("id, kind, amount, note, source, occurred_on, categories(name, color)")
+    .gte("occurred_on", from)
+    .lt("occurred_on", to)
+    .order("occurred_on", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+
+  return (data ?? []).map((r) => {
+    const c = r.categories as unknown as { name: string; color: string } | null;
+    return {
+      id: r.id as string,
+      kind: r.kind as TxRow["kind"],
+      amount: Number(r.amount),
+      note: r.note as string | null,
+      source: r.source as TxRow["source"],
+      occurred_on: r.occurred_on as string,
+      category: c,
+    };
+  });
+}
+
+export async function getTransaction(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<TxRow | null> {
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("id, kind, amount, note, source, occurred_on, categories(name, color)")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+
+  return {
+    id: data.id as string,
+    kind: data.kind as TxRow["kind"],
+    amount: Number(data.amount),
+    note: data.note as string | null,
+    source: data.source as TxRow["source"],
+    occurred_on: data.occurred_on as string,
+    category: data.categories as unknown as { name: string; color: string } | null,
+  };
+}
+
+/** Monthly budget per expense category name; categories without a budget are absent. */
+export async function getBudgets(
+  supabase: SupabaseClient,
+): Promise<Record<string, number>> {
+  const { data, error } = await supabase
+    .from("categories")
+    .select("name, monthly_budget")
+    .eq("kind", "expense")
+    .not("monthly_budget", "is", null);
+
+  if (error) throw new Error(error.message);
+
+  const out: Record<string, number> = {};
+  for (const c of data ?? []) out[c.name as string] = Number(c.monthly_budget);
+  return out;
+}
+
+export async function getDebt(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<DebtRow | null> {
+  const { data, error } = await supabase
+    .from("debts")
+    .select("id, person, direction, amount, note, occurred_on")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+
+  return {
+    id: data.id as string,
+    person: data.person as string,
+    direction: data.direction as DebtRow["direction"],
+    amount: Number(data.amount),
+    note: data.note as string | null,
+    occurred_on: data.occurred_on as string,
+  };
+}
+
+export async function getOpenDebts(supabase: SupabaseClient): Promise<DebtRow[]> {
+  const { data, error } = await supabase
+    .from("debts")
+    .select("id, person, direction, amount, note, occurred_on")
+    .eq("settled", false)
+    .order("occurred_on", { ascending: false });
+
+  if (error) throw new Error(error.message);
+
+  return (data ?? []).map((d) => ({
+    id: d.id as string,
+    person: d.person as string,
+    direction: d.direction as DebtRow["direction"],
+    amount: Number(d.amount),
+    note: d.note as string | null,
+    occurred_on: d.occurred_on as string,
+  }));
+}

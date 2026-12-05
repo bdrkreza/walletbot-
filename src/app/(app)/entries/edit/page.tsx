@@ -1,0 +1,43 @@
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import PageSkeleton from "@/components/PageSkeleton";
+import { createClient } from "@/lib/supabase/server";
+import { getTransaction } from "@/lib/queries";
+import EditForm from "./EditForm";
+
+type Params = Promise<{ id?: string }>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default function EditEntryPage({ searchParams }: { searchParams: Params }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <EditEntry searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function EditEntry({ searchParams }: { searchParams: Params }) {
+  const { id } = await searchParams;
+  if (!id || !UUID.test(id)) notFound();
+
+  const supabase = await createClient();
+  const tx = await getTransaction(supabase, id);
+  if (!tx) notFound();
+
+  return (
+    <main className="flex flex-col gap-5 px-5 py-5">
+      <h1 className="text-2xl font-bold">এন্ট্রি এডিট</h1>
+      <EditForm
+        tx={{
+          id: tx.id,
+          kind: tx.kind,
+          amount: tx.amount,
+          note: tx.note ?? "",
+          date: tx.occurred_on,
+          category: tx.category?.name ?? (tx.kind === "income" ? "অন্যান্য আয়" : "অন্যান্য"),
+        }}
+      />
+    </main>
+  );
+}
