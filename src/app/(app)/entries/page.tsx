@@ -6,8 +6,8 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { colorFor } from "@/lib/categories";
 import { currentMonth, dayLabel, isMonth, taka } from "@/lib/format";
-import { getOpenDebts, getTransactions, type TxRow } from "@/lib/queries";
-import { deleteDebt, deleteTransaction, settleDebt } from "./actions";
+import { getOpenDebts, getSettledDebts, getTransactions, type TxRow } from "@/lib/queries";
+import { deleteDebt, deleteTransaction, settleDebt, unsettleDebt } from "./actions";
 
 const FILTERS = [
   { key: "all", label: "সব" },
@@ -31,9 +31,10 @@ async function Entries({ searchParams }: { searchParams: Params }) {
   const kind = k === "expense" || k === "income" ? k : "all";
 
   const supabase = await createClient();
-  const [all, debts] = await Promise.all([
+  const [all, debts, settled] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),
+    getSettledDebts(supabase),
   ]);
   const rows = kind === "all" ? all : all.filter((r) => r.kind === kind);
 
@@ -170,6 +171,48 @@ async function Entries({ searchParams }: { searchParams: Params }) {
           </ul>
         )}
       </section>
+
+      {settled.length > 0 && (
+        <details className="group rounded-3xl border border-line bg-card px-4">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between font-semibold">
+            <span>মিটে যাওয়া ধার ({settled.length}টি)</span>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="text-muted transition-transform group-open:rotate-180"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {settled.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 py-1">
+                <div className="min-w-0 flex-1 py-2">
+                  <p className="truncate font-semibold text-muted line-through">{d.person}</p>
+                  <p className="truncate text-xs text-muted">
+                    {d.direction === "lent" ? "আমি পেয়েছি" : "আমি দিয়েছি"} · {taka(d.amount)} ·{" "}
+                    {dayLabel(d.occurred_on)}
+                  </p>
+                </div>
+                <form action={unsettleDebt}>
+                  <input type="hidden" name="id" value={d.id} />
+                  <button className="min-h-11 rounded-full border border-line px-3 text-xs font-semibold">
+                    আবার চালু করুন
+                  </button>
+                </form>
+                <DeleteButton id={d.id} action={deleteDebt} label={`${d.person}-এর ধার মুছুন`} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </main>
   );
 }

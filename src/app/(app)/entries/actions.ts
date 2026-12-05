@@ -25,6 +25,15 @@ export async function deleteDebt(formData: FormData) {
   revalidateAll();
 }
 
+/** Undo of settleDebt: puts a settled debt back on the open list. */
+export async function unsettleDebt(formData: FormData) {
+  const id = formData.get("id");
+  if (typeof id !== "string") return;
+  const supabase = await createClient();
+  await supabase.from("debts").update({ settled: false }).eq("id", id);
+  revalidateAll();
+}
+
 export async function settleDebt(formData: FormData) {
   const id = formData.get("id");
   if (typeof id !== "string") return;

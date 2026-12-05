@@ -150,6 +150,31 @@ export async function getDebt(
   };
 }
 
+/** Debts marked settled ("মিটেছে"), newest first, so they can be reopened. */
+export async function getSettledDebts(
+  supabase: SupabaseClient,
+  limit = 20,
+): Promise<DebtRow[]> {
+  const { data, error } = await supabase
+    .from("debts")
+    .select("id, person, direction, amount, note, occurred_on")
+    .eq("settled", true)
+    .order("occurred_on", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(error.message);
+
+  return (data ?? []).map((d) => ({
+    id: d.id as string,
+    person: d.person as string,
+    direction: d.direction as DebtRow["direction"],
+    amount: Number(d.amount),
+    note: d.note as string | null,
+    occurred_on: d.occurred_on as string,
+  }));
+}
+
 export async function getOpenDebts(supabase: SupabaseClient): Promise<DebtRow[]> {
   const { data, error } = await supabase
     .from("debts")
