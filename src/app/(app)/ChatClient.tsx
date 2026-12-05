@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { colorFor } from "@/lib/categories";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
-import { cancelChatMessage } from "./chat-actions";
+import { cancelChatMessage, clearChatHistory } from "./chat-actions";
 
 // Web Speech API is not in TypeScript's DOM lib, so type just what we use.
 interface SpeechRecognitionLike {
@@ -117,6 +117,9 @@ export default function ChatClient({
   ]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState(false);
   const nextId = useRef(history.length + 1);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -259,6 +262,21 @@ export default function ChatClient({
     }
   }
 
+  async function clearChat() {
+    setClearing(true);
+    setClearError(false);
+    try {
+      const { ok } = await clearChatHistory();
+      if (!ok) throw new Error("clear failed");
+      setMsgs([WELCOME]);
+      setConfirmClear(false);
+    } catch {
+      setClearError(true);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   async function cancel(m: Extract<Msg, { kind: "entries" }>) {
     patch(m.id, { status: "cancelled" });
     if (m.dbId) {
@@ -277,12 +295,77 @@ export default function ChatClient({
           <p className="text-sm text-muted">আসসালামু আলাইকুম</p>
           <h1 className="text-xl font-bold leading-tight">{name}</h1>
         </div>
-        <form action="/auth/signout" method="post">
-          <button className="min-h-11 rounded-full border border-line bg-card px-4 text-sm font-semibold">
-            লগআউট
-          </button>
-        </form>
+        <div className="flex items-center gap-2">
+          {msgs.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setClearError(false);
+                setConfirmClear((v) => !v);
+              }}
+              disabled={busy || clearing}
+              aria-label="চ্যাট মুছে ফেলুন"
+              aria-expanded={confirmClear}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card text-muted disabled:opacity-50"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
+            </button>
+          )}
+          <form action="/auth/signout" method="post">
+            <button className="min-h-11 rounded-full border border-line bg-card px-4 text-sm font-semibold">
+              লগআউট
+            </button>
+          </form>
+        </div>
       </header>
+
+      {confirmClear && (
+        <div
+          role="alertdialog"
+          aria-label="চ্যাট মুছে ফেলার নিশ্চিতকরণ"
+          className="mx-4 mb-2 rounded-3xl border border-line bg-card p-4"
+        >
+          <p className="text-sm">
+            চ্যাটের সব মেসেজ মুছে যাবে। <span className="font-semibold">সেভ করা হিসাব মুছবে না।</span>{" "}
+            যে কার্ডগুলো এখনো সেভ করেননি, সেগুলোও চলে যাবে।
+          </p>
+          {clearError && (
+            <p role="alert" className="mt-2 text-sm font-semibold text-[#c2432b]">
+              মোছা যায়নি। আবার চেষ্টা করুন।
+            </p>
+          )}
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmClear(false)}
+              disabled={clearing}
+              className="min-h-11 flex-1 rounded-full border border-line font-semibold"
+            >
+              না
+            </button>
+            <button
+              type="button"
+              onClick={clearChat}
+              disabled={clearing}
+              className="min-h-11 flex-1 rounded-full bg-[#c2432b] font-semibold text-white disabled:opacity-60"
+            >
+              {clearing ? "মুছছি…" : "মুছে ফেলুন"}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-2">
         {msgs.map((m) => {
