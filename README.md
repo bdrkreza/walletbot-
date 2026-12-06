@@ -31,7 +31,7 @@ Schema changes live in `supabase/migrations/`, one timestamped SQL file per chan
 1. Once: `npm i -D supabase`, and add `SUPABASE_DB_URL` to `.env.local`
    (Supabase Dashboard > Connect > Session pooler > URI, with your database password).
 2. `npm run db:migrate` applies the files the database has not seen yet
-   (`npm run db:migrate -- --dry` only lists them).
+   (`npm run db:migrate -- --dry` only lists them; add `-- --yes` to skip the CLI's confirmation prompt).
 
 A database first set up by hand in the SQL Editor (from the old `schema.sql` and `chat_history.sql`)
 needs `npm run db:baseline` once before the first `db:migrate`, so those two are not run again.
