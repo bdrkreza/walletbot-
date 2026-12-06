@@ -17,8 +17,20 @@ export interface ParseResult {
   reply: string;
 }
 
-// Opus 5.5 is the default. Set ANTHROPIC_MODEL=claude-haiku-5-5 for a much cheaper parser.
-const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5";
+/*
+ * Providers are tried in order; the first one whose key is set and that answers wins.
+ *   1. Groq   (GROQ_API_KEY)      model: GROQ_MODEL,      default openai/gpt-oss-120b
+ *   2. Gemini (GEMINI_API_KEY)    model: GEMINI_MODEL,    default gemini-3.5-flash-lite (busy: gemini-3.1-flash-lite)
+ *   3. Claude (ANTHROPIC_API_KEY) model: ANTHROPIC_MODEL, default claude-haiku-5-5
+ */
+const GROQ_MODEL = process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
+const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+/** Tried once when the main Gemini model answers "busy" (503). */
+const GEMINI_BACKUP_MODEL = "gemini-3.1-flash-lite";
+const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
+
+/** Per-provider time limit, so a slow first provider still leaves time for the next. */
+const TIMEOUT_MS = 9_000;
 
 const SYSTEM = `You are the entry parser for WalletBot, a personal accounting app for Bangladeshi users.
 The user writes or speaks (voice transcripts) in Bangla, Banglish (Bangla in English letters), or English.
@@ -30,7 +42,7 @@ Rules:
 - amount: a positive number in taka. Understand Bangla digits (০-৯), words (পাঁচশো = 500, দেড় হাজার = 1500, দশ টাকা = 10) and shorthand (5k = 5000).
 - category: for expense pick one of: ${EXPENSE_CATEGORIES.join(", ")}. For income pick one of: ${INCOME_CATEGORIES.join(", ")}. For debts use "ধার".
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
-- person: the other person's name for debts, otherwise null.
+- person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.
 - If the message is not about money (greeting, question, unclear amount), return no entries and ask a short clarifying question in Bangla.
 - reply: one short friendly sentence in Bangla confirming what you understood. Never invent amounts the user did not say.`;
@@ -63,7 +75,17 @@ const SCHEMA = {
   additionalProperties: false,
 } as const;
 
-const client = new Anthropic();
+export type ParseErrorCode = "not_configured" | "rate_limited" | "failed";
+
+export class ParseError extends Error {
+  constructor(
+    public code: ParseErrorCode,
+    message: string,
+    public status?: number,
+  ) {
+    super(message);
+  }
+}
 
 function isValidEntry(e: ParsedEntry): boolean {
   return (
@@ -74,32 +96,116 @@ function isValidEntry(e: ParsedEntry): boolean {
   );
 }
 
-export async function parseEntries(text: string, today: string): Promise<ParseResult> {
-  const response = await client.beta.messages.create({
-    model: MODEL,
-    max_tokens: 2000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: SYSTEM,
-    output_config: {
-      effort: "low",
-      format: { type: "json_schema", schema: SCHEMA },
-    },
-    messages: [{ role: "user", content: `Today's date: ${today}\n\nMessage: ${text}` }],
-  });
-
-  if (response.stop_reason === "refusal") {
-    return { entries: [], reply: "দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।" };
-  }
-
-  const block = response.content.find((b) => b.type === "text");
-  if (!block || block.type !== "text") {
-    throw new Error("Empty response from model");
-  }
-
-  const parsed = JSON.parse(block.text) as ParseResult;
+function clean(raw: string): ParseResult {
+  const parsed = JSON.parse(raw) as ParseResult;
   return {
-    entries: parsed.entries.filter(isValidEntry),
-    reply: parsed.reply,
+    entries: (Array.isArray(parsed.entries) ? parsed.entries : []).filter(isValidEntry),
+    reply: typeof parsed.reply === "string" ? parsed.reply : "",
   };
+}
+
+async function post(url: string, headers: Record<string, string>, body: unknown) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (res.status === 429) throw new ParseError("rate_limited", `${url} rate limited`);
+  if (!res.ok) throw new ParseError("failed", `${url} ${res.status}: ${(await res.text()).slice(0, 300)}`, res.status);
+  return res.json();
+}
+
+const userText = (text: string, today: string) => `Today's date: ${today}\n\nMessage: ${text}`;
+
+async function viaGroq(key: string, text: string, today: string): Promise<ParseResult> {
+  const data = await post(
+    "https://api.groq.com/openai/v1/chat/completions",
+    { Authorization: `Bearer ${key}` },
+    {
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: userText(text, today) },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "walletbot_entries", strict: true, schema: SCHEMA },
+      },
+    },
+  );
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw new ParseError("failed", "Groq: empty response");
+  return clean(content);
+}
+
+async function viaGemini(key: string, text: string, today: string): Promise<ParseResult> {
+  const call = (model: string) =>
+    post(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      { "x-goog-api-key": key },
+      {
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: "user", parts: [{ text: userText(text, today) }] }],
+        generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA },
+      },
+    );
+
+  let data;
+  try {
+    data = await call(GEMINI_MODEL);
+  } catch (error) {
+    if (!(error instanceof ParseError && error.status === 503)) throw error;
+    data = await call(GEMINI_BACKUP_MODEL);
+  }
+
+  const parts: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
+  const content = parts.map((p) => p.text ?? "").join("");
+  if (!content) throw new ParseError("failed", "Gemini: empty response");
+  return clean(content);
+}
+
+async function viaClaude(text: string, today: string): Promise<ParseResult> {
+  const client = new Anthropic();
+  try {
+    const response = await client.messages.create({
+      model: ANTHROPIC_MODEL,
+      max_tokens: 2000,
+      system: SYSTEM,
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      messages: [{ role: "user", content: userText(text, today) }],
+    });
+    if (response.stop_reason === "refusal") {
+      return { entries: [], reply: "দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।" };
+    }
+    const block = response.content.find((b) => b.type === "text");
+    if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
+    return clean(block.text);
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
+    throw error;
+  }
+}
+
+export async function parseEntries(text: string, today: string): Promise<ParseResult> {
+  const env = process.env;
+  const providers: [string, () => Promise<ParseResult>][] = [];
+  if (env.GROQ_API_KEY) providers.push(["groq", () => viaGroq(env.GROQ_API_KEY!, text, today)]);
+  if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, today)]);
+  if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, today)]);
+
+  if (providers.length === 0) {
+    throw new ParseError("not_configured", "Set GROQ_API_KEY or GEMINI_API_KEY");
+  }
+
+  let rateLimited = false;
+  for (const [name, run] of providers) {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof ParseError && error.code === "rate_limited") rateLimited = true;
+      console.error(`parse via ${name} failed, trying next`, error instanceof Error ? error.message : error);
+    }
+  }
+  throw new ParseError(rateLimited ? "rate_limited" : "failed", "All providers failed");
 }

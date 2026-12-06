@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
-import { parseEntries } from "@/lib/parse";
+import { ParseError, parseEntries } from "@/lib/parse";
 
-// The Claude call can take several seconds; don't let the platform default cut it off.
-export const maxDuration = 30;
+// A provider call can take several seconds, and a fallback may follow; don't let the platform default cut it off.
+export const maxDuration = 40;
 
 const MAX_LENGTH = 500;
 
@@ -61,11 +60,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ...result, messageId });
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) {
+    if (error instanceof ParseError && error.code === "rate_limited") {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
-    if (error instanceof Anthropic.AuthenticationError) {
-      console.error("Anthropic auth failed: check ANTHROPIC_API_KEY");
+    if (error instanceof ParseError && error.code === "not_configured") {
+      console.error("No AI key set: add GROQ_API_KEY or GEMINI_API_KEY to .env.local");
       return NextResponse.json({ error: "server_config" }, { status: 500 });
     }
     console.error("parse failed", error);
