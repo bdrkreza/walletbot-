@@ -1,0 +1,239 @@
+"use client";
+
+import { ArrowUp, Keyboard, Mic, MoreVertical, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { useRef, useState, type ReactNode } from "react";
+
+export interface MenuItem {
+  label: string;
+  onSelect?: () => void;
+  href?: string;
+  danger?: boolean;
+}
+
+/** Frame of the AI screens: header with menu, content, and the voice/text controls. */
+export function AiScreen({
+  dateLine,
+  title,
+  menu,
+  listening,
+  children,
+  controls,
+}: {
+  dateLine: string;
+  title: string;
+  menu: MenuItem[];
+  listening: boolean;
+  children: ReactNode;
+  controls: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <section aria-label={title} className={`flex h-full flex-col bg-ai text-ai-ink ${listening ? "listening" : ""}`}>
+      <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-5">
+        <div className="min-w-0">
+          <p className="text-[13px] leading-tight text-[#5B6B63]">{dateLine}</p>
+          <h2 className="mt-0.5 text-[22px] font-bold leading-tight">{title}</h2>
+        </div>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label="আরও অপশন"
+            aria-expanded={open}
+            aria-haspopup="menu"
+            className="round-btn h-11! w-11!"
+          >
+            <MoreVertical className="h-5 w-5" />
+          </button>
+          {open && (
+            <>
+              <button type="button" aria-label="মেনু বন্ধ করুন" onClick={() => setOpen(false)} className="fixed inset-0 z-10 cursor-default" />
+              <div role="menu" className="absolute right-0 top-12 z-20 w-52 rounded-2xl border border-[#DDE3DB] bg-white p-1.5 text-sm shadow-xl">
+                {menu.map((m) =>
+                  m.href ? (
+                    <Link key={m.label} role="menuitem" href={m.href} onClick={() => setOpen(false)} className="block w-full rounded-xl px-3 py-2.5 text-left hover:bg-slate-100">
+                      {m.label}
+                    </Link>
+                  ) : (
+                    <button
+                      key={m.label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpen(false);
+                        m.onSelect?.();
+                      }}
+                      className={`w-full rounded-xl px-3 py-2.5 text-left hover:bg-slate-100 ${m.danger ? "text-rose-600" : ""}`}
+                    >
+                      {m.label}
+                    </button>
+                  ),
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {children}
+
+      <div className="shrink-0 px-6 pb-6 pt-2">{controls}</div>
+    </section>
+  );
+}
+
+export function Wave({ small = false }: { small?: boolean }) {
+  return (
+    <div className={`wave ${small ? "h-5! shrink-0 pb-1" : ""}`} aria-hidden="true">
+      {[40, 70, 100, 60, 85, 45, 65].map((h, i) => (
+        <i key={i} style={{ height: `${h}%` }} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Keyboard / big mic / view-switch row, or the text box when writing.
+ * The mic works both ways: hold it while speaking and let go to send, or tap to start
+ * and tap again to send.
+ */
+export function AiControls({
+  listening,
+  supported,
+  disabled,
+  onMicStart,
+  onMicStop,
+  onSend,
+  switchTo,
+  placeholder = "লিখুন: দুপুরে ভাত ১২০ টাকা",
+}: {
+  listening: boolean;
+  supported: boolean;
+  disabled: boolean;
+  onMicStart: () => void;
+  onMicStop: () => void;
+  onSend: (text: string) => void;
+  switchTo: { href: string; label: string; icon: LucideIcon };
+  placeholder?: string;
+}) {
+  const [writingChosen, setWriting] = useState(false);
+  // Without speech support the text box is the only way in.
+  const writing = writingChosen || !supported;
+  const [draft, setDraft] = useState("");
+  const downAt = useRef(0);
+  const startedNow = useRef(false);
+  const SwitchIcon = switchTo.icon;
+
+  function send() {
+    const text = draft.trim();
+    if (!text || disabled) return;
+    setDraft("");
+    onSend(text);
+  }
+
+  if (writing) {
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+        className="flex items-end gap-2"
+      >
+        {supported && (
+          <button type="button" onClick={() => setWriting(false)} aria-label="মাইকে ফিরে যান" className="round-btn h-11! w-11! shrink-0">
+            <Mic className="h-5 w-5" />
+          </button>
+        )}
+        <label htmlFor="aiInput" className="sr-only">
+          বার্তা লিখুন
+        </label>
+        <textarea
+          id="aiInput"
+          rows={1}
+          autoFocus
+          value={draft}
+          maxLength={500}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            e.target.style.height = "auto";
+            e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          placeholder={placeholder}
+          className="max-h-28 flex-1 resize-none rounded-3xl border border-[#DDE3DB] bg-white px-4 py-3 text-[15px] focus:border-[#12805A] focus:outline-hidden focus:ring-2 focus:ring-emerald-600/20"
+        />
+        <button
+          type="submit"
+          disabled={disabled || !draft.trim()}
+          aria-label="পাঠান"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#12805A] text-white hover:bg-[#0E6B4B] disabled:bg-slate-300"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </button>
+      </form>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-3 items-end">
+      <div className="flex flex-col items-center gap-1.5">
+        <button type="button" onClick={() => setWriting(true)} aria-label="লিখে জানান" className="round-btn">
+          <Keyboard className="h-5 w-5" />
+        </button>
+        <span className="text-[13px] font-medium">লিখুন</span>
+      </div>
+
+      <div className="flex flex-col items-center gap-2">
+        <div className="mic-ring flex h-29.5 w-29.5 items-center justify-center rounded-full">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={listening ? "থামিয়ে পাঠান" : "চেপে ধরে বলুন, ছেড়ে দিলে পাঠাবে"}
+            aria-pressed={listening}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || disabled) return;
+              e.preventDefault();
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              downAt.current = Date.now();
+              startedNow.current = !listening;
+              if (listening) onMicStop();
+              else onMicStart();
+            }}
+            onPointerUp={() => {
+              // Held down while speaking: letting go sends. A quick tap keeps listening.
+              if (startedNow.current && Date.now() - downAt.current > 400) onMicStop();
+              startedNow.current = false;
+            }}
+            onPointerCancel={() => startedNow.current && onMicStop()}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => {
+              // Keyboard (Enter/Space): press to start, press again to send.
+              if (e.detail === 0) (listening ? onMicStop : onMicStart)();
+            }}
+            className="mic-btn flex h-23.5 w-23.5 items-center justify-center rounded-full bg-[#12805A] text-white shadow-lg shadow-emerald-900/20 disabled:opacity-60"
+          >
+            <Mic className="h-8 w-8" />
+          </button>
+        </div>
+        <span className="whitespace-nowrap text-[13px] font-semibold text-[#12805A]">
+          {listening ? "ছেড়ে দিলে পাঠাবে" : "চেপে ধরে বলুন"}
+        </span>
+      </div>
+
+      <div className="flex flex-col items-center gap-1.5">
+        <Link href={switchTo.href} aria-label={switchTo.label} className="round-btn">
+          <SwitchIcon className="h-5 w-5" />
+        </Link>
+        <span className="text-[13px] font-medium">{switchTo.label}</span>
+      </div>
+    </div>
+  );
+}

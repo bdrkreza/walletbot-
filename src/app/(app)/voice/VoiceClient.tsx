@@ -1,24 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import { MessageCircle, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { colorFor, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories";
+import { useState } from "react";
+import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
+import { useAppUI } from "@/components/AppUI";
+import { colorFor, EXPENSE_CATEGORIES, INCOME_CATEGORIES, styleFor } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
 import type { EntryType, ParsedEntry } from "@/lib/parse";
-import {
-  getSpeechCtor,
-  noopSubscribe,
-  VOICE_ERRORS,
-  VOICE_LANG,
-  type SpeechRecognitionLike,
-} from "@/lib/speech";
+import type { TxRow } from "@/lib/queries";
+import { useSpeech } from "@/lib/useSpeech";
+import { WALLETS, walletMeta, type WalletId } from "@/lib/wallets";
 import { cancelChatMessage } from "../chat-actions";
+import { undoSaved } from "../entry-actions";
 
 const bn = (n: number) => n.toLocaleString("bn-BD");
-
-const BARS = [10, 22, 14, 28, 18, 8, 20];
-const EXAMPLES = ["চা ২০ টাকা", "রিকশা ভাড়া ৬০", "বেতন পেলাম ৪২০০০"];
+const bnTaka = (n: number) => `৳ ${Math.round(Math.abs(n)).toLocaleString("bn-BD")}`;
 
 const TYPE_LABEL: Record<EntryType, string> = {
   expense: "খরচ",
@@ -32,7 +29,7 @@ const title = (e: ParsedEntry) => (isDebt(e.type) ? e.person?.trim() || "অজ�
 const colorOf = (e: ParsedEntry) =>
   isDebt(e.type) ? (e.type === "debt_lent" ? "#12805a" : "#c2432b") : colorFor(e.category);
 
-type Phase = "idle" | "listening" | "thinking" | "review" | "saving" | "done";
+type Phase = "idle" | "thinking" | "review" | "saving" | "done";
 
 interface Heard {
   text: string;
@@ -41,41 +38,37 @@ interface Heard {
   messageId: string | null;
 }
 
-export default function VoiceClient({
-  dateLabel,
-  todayExpense,
-}: {
-  dateLabel: string;
-  todayExpense: number;
-}) {
-  const router = useRouter();
-  const supported = useSyncExternalStore(noopSubscribe, () => getSpeechCtor() !== null, () => true);
+interface SavedIds {
+  transactions: string[];
+  debts: string[];
+}
 
+export default function VoiceClient({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow[] }) {
+  const router = useRouter();
+  const { openEntry, toast } = useAppUI();
   const [phase, setPhase] = useState<Phase>("idle");
-  const [liveText, setLiveText] = useState("");
   const [error, setError] = useState("");
-  const [writing, setWriting] = useState(false);
-  const [draft, setDraft] = useState("");
   const [heard, setHeard] = useState<Heard | null>(null);
   const [entries, setEntries] = useState<ParsedEntry[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
-  const [savedCount, setSavedCount] = useState(0);
-  const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const [saved, setSaved] = useState<{ count: number; ids: SavedIds } | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const speech = useSpeech((text) => void understand(text, "voice"));
 
-  useEffect(() => () => recRef.current?.abort(), []);
+  const todayTotal = todayRows.filter((r) => r.kind === "expense").reduce((s, r) => s + r.amount, 0);
 
-  function reset() {
-    setPhase("idle");
+  function dropReview() {
+    if (heard?.messageId && phase === "review") void cancelChatMessage(heard.messageId).catch(() => {});
     setHeard(null);
     setEntries([]);
     setEditing(null);
-    setLiveText("");
   }
 
   async function understand(text: string, source: Heard["source"]) {
     setPhase("thinking");
     setError("");
-    setWriting(false);
+    setSaved(null);
+    setHeard({ text, source, reply: "", messageId: null });
     try {
       const res = await fetch("/api/parse", {
         method: "POST",
@@ -88,7 +81,8 @@ export default function VoiceClient({
       setHeard({ text, source, reply: data.reply, messageId: data.messageId });
       setEntries(data.entries);
       setEditing(null);
-      setPhase("review");
+      setPhase(data.entries.length > 0 ? "review" : "idle");
+      if (data.entries.length === 0) setError(data.reply || "কোনো হিসাব খুঁজে পাইনি। টাকার অঙ্কসহ আবার বলুন।");
     } catch (e) {
       setPhase("idle");
       setError(
@@ -99,66 +93,13 @@ export default function VoiceClient({
     }
   }
 
-  function start() {
-    const Ctor = getSpeechCtor();
-    if (!Ctor || phase === "listening") return;
-    // Starting over from the review screen drops what was heard before.
-    if (heard?.messageId && phase === "review") void cancelChatMessage(heard.messageId).catch(() => {});
-    reset();
+  function startMic() {
+    if (phase === "thinking" || phase === "saving") return;
+    dropReview();
+    setPhase("idle");
     setError("");
-    setWriting(false);
-
-    const rec = new Ctor();
-    rec.lang = VOICE_LANG;
-    rec.interimResults = true;
-    rec.continuous = false;
-
-    let text = "";
-    let failed = false;
-    rec.onresult = (e) => {
-      let t = "";
-      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
-      text = t.trim();
-      setLiveText(text);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "aborted") return;
-      failed = true;
-      setError(VOICE_ERRORS[e.error] ?? "ভয়েস কাজ করেনি। আবার চেষ্টা করুন।");
-    };
-    rec.onend = () => {
-      recRef.current = null;
-      if (!failed && text) void understand(text, "voice");
-      else setPhase("idle");
-    };
-
-    recRef.current = rec;
-    setPhase("listening");
-    try {
-      rec.start();
-    } catch {
-      setPhase("idle");
-      setError("ভয়েস শুরু করা যায়নি। আবার চেষ্টা করুন।");
-    }
-  }
-
-  function stop() {
-    recRef.current?.stop();
-  }
-
-  function cancelListening() {
-    const rec = recRef.current;
-    if (!rec) return;
-    rec.onend = () => {
-      recRef.current = null;
-      reset();
-    };
-    rec.abort();
-  }
-
-  function discard() {
-    if (heard?.messageId) void cancelChatMessage(heard.messageId).catch(() => {});
-    reset();
+    setSaved(null);
+    speech.start();
   }
 
   async function save() {
@@ -169,15 +110,13 @@ export default function VoiceClient({
       const res = await fetch("/api/entries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entries,
-          rawText: heard.text,
-          source: heard.source,
-          messageId: heard.messageId,
-        }),
+        body: JSON.stringify({ entries, rawText: heard.text, source: heard.source, messageId: heard.messageId }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      setSavedCount(entries.length);
+      const data: { saved: number; ids?: SavedIds } = await res.json();
+      setSaved({ count: data.saved, ids: data.ids ?? { transactions: [], debts: [] } });
+      setHeard(null);
+      setEntries([]);
       setPhase("done");
       router.refresh();
     } catch {
@@ -186,319 +125,194 @@ export default function VoiceClient({
     }
   }
 
-  function update(i: number, next: ParsedEntry) {
-    setEntries((all) => all.map((e, j) => (j === i ? next : e)));
+  async function undo() {
+    if (!saved) return;
+    setUndoing(true);
+    const res = await undoSaved(saved.ids);
+    setUndoing(false);
+    toast(res.message);
+    if (res.ok) {
+      setSaved(null);
+      setPhase("idle");
+    }
   }
 
-  function remove(i: number) {
-    setEntries((all) => all.filter((_, j) => j !== i));
-    setEditing(null);
+  const reviewing = phase === "review" || phase === "saving";
+
+  // What the dark speech bubble says.
+  let label = "AI সহকারী";
+  let text = "মাইক চেপে ধরে বলুন — “দুপুরে ভাত একশো বিশ টাকা”";
+  if (speech.listening) {
+    label = "শুনছি… বাংলায় বলুন";
+    text = speech.interim ? `“${speech.interim}”` : "…";
+  } else if (phase === "thinking") {
+    label = "বুঝছি…";
+    text = heard ? `“${heard.text}”` : "";
+  } else if (speech.error || error) {
+    label = speech.error ? "ভয়েস" : "AI সহকারী";
+    text = speech.error || error;
+  } else if (phase === "done" && saved) {
+    text = `ঠিক আছে, ${bn(saved.count)}টি হিসাব সেভ করেছি।`;
   }
 
-  const total = entries.reduce((s, e) => s + (e.type === "expense" ? e.amount : 0), 0);
-
-  // ---------- review / saving ----------
-  if ((phase === "review" || phase === "saving") && heard) {
-    const saving = phase === "saving";
-    return (
-      <div className="flex min-h-full flex-col gap-3 px-4 pb-4 pt-5">
-        <p className="px-1 text-sm text-muted">{heard.source === "voice" ? "আপনি বললেন" : "আপনি লিখলেন"}</p>
-        <p className="max-w-[85%] self-end rounded-[18px] rounded-br-md bg-[#d4f0dd] px-4 py-2.5 text-[16px] leading-relaxed">
-          “{heard.text}”
-        </p>
-
-        {entries.length > 0 ? (
-          <>
-            <div className="mt-1 px-1">
-              <h1 className="text-[22px] font-bold leading-tight">ঠিক আছে তো?</h1>
-              <p className="text-sm text-muted">
-                {bn(entries.length)}টি হিসাব পেয়েছি। ভুল থাকলে কলম চেপে ঠিক করুন।
-              </p>
+  return (
+    <AiScreen
+      dateLine={dateLine}
+      title="আজকের হিসাব"
+      listening={speech.listening}
+      menu={[
+        { label: "ফর্মে হিসাব যোগ", onSelect: () => openEntry() },
+        { label: "AI চ্যাট দেখুন", href: "/chat" },
+        { label: "অ্যাপের হোমে যান", href: "/" },
+      ]}
+      controls={
+        <AiControls
+          listening={speech.listening}
+          supported={speech.supported}
+          disabled={phase === "thinking" || phase === "saving"}
+          onMicStart={startMic}
+          onMicStop={speech.stop}
+          onSend={(t) => {
+            dropReview();
+            void understand(t, "text");
+          }}
+          switchTo={{ href: "/chat", label: "চ্যাট", icon: MessageCircle }}
+        />
+      }
+    >
+      <div className="flex min-h-0 flex-1 flex-col px-4">
+        {reviewing && heard ? (
+          <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-2">
+            <p className="max-w-[85%] self-end rounded-[18px] rounded-br-md bg-[#d4f0dd] px-4 py-2.5 text-[15px] leading-relaxed">
+              “{heard.text}”
+            </p>
+            <div className="px-1">
+              <h3 className="text-lg font-bold leading-tight">ঠিক আছে তো?</h3>
+              <p className="text-[13px] text-[#5B6B63]">{bn(entries.length)}টি হিসাব পেয়েছি। ভুল থাকলে কলম চেপে ঠিক করুন।</p>
             </div>
-
-            <ul className="rounded-3xl border border-line bg-card px-3">
+            <ul className="rounded-[22px] border border-[#DDE3DB] bg-white px-4">
               {entries.map((e, i) => (
-                <li key={i} className="border-b border-line last:border-b-0">
+                <li key={i} className="border-b border-[#E6EAE4] last:border-b-0">
                   {editing === i ? (
                     <EntryEditor
                       entry={e}
                       onDone={(next) => {
-                        update(i, next);
+                        setEntries((all) => all.map((x, j) => (j === i ? next : x)));
                         setEditing(null);
                       }}
-                      onRemove={() => remove(i)}
+                      onRemove={() => {
+                        setEntries((all) => all.filter((_, j) => j !== i));
+                        setEditing(null);
+                      }}
                     />
                   ) : (
-                    <div className="flex items-center gap-3 py-2.5">
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                        style={{ background: `${colorOf(e)}22` }}
-                      >
-                        <span className="h-3 w-3 rounded" style={{ background: colorOf(e) }} />
-                      </span>
+                    <div className="flex items-center gap-3 py-3">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorOf(e) }} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold">{title(e)}</p>
-                        <p className="truncate text-xs text-muted">
+                        <p className="truncate text-[15px] font-semibold leading-tight">{title(e)}</p>
+                        <p className="truncate text-[12px] text-[#5B6B63]">
                           {TYPE_LABEL[e.type]}
                           {e.note ? ` · ${e.note}` : ""}
+                          {!isDebt(e.type) ? ` · ${walletMeta(e.wallet).label}` : ""}
                         </p>
                       </div>
-                      <span className={`shrink-0 text-[17px] font-bold ${e.type === "income" ? "text-brand" : ""}`}>
-                        ৳ {bn(e.amount)}
-                      </span>
+                      <b className={`whitespace-nowrap text-[15px] ${e.type === "income" || e.type === "debt_lent" ? "text-[#12805A]" : "text-[#B42318]"}`}>
+                        {bnTaka(e.amount)}
+                      </b>
                       <button
                         type="button"
                         onClick={() => setEditing(i)}
-                        disabled={saving}
+                        disabled={phase === "saving"}
                         aria-label={`${title(e)} বদলান`}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-muted disabled:opacity-50"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#DDE3DB] text-[#5B6B63] disabled:opacity-50"
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M4 20h4L19 9l-4-4L4 16z" />
-                        </svg>
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
                 </li>
               ))}
-              {total > 0 && entries.length > 1 && (
-                <li className="flex justify-between border-t border-line py-2.5 text-[15px]">
-                  <span className="text-muted">মোট খরচ</span>
-                  <span className="font-bold">৳ {bn(total)}</span>
-                </li>
-              )}
             </ul>
-          </>
+            {error && (
+              <p role="alert" className="text-center text-sm font-semibold text-[#B42318]">
+                {error}
+              </p>
+            )}
+            <div className="mt-auto grid grid-cols-[1fr_1.6fr] gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  dropReview();
+                  setPhase("idle");
+                }}
+                disabled={phase === "saving"}
+                className="min-h-12 rounded-full border border-[#DDE3DB] bg-white font-semibold disabled:opacity-50"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                onClick={save}
+                disabled={phase === "saving" || editing !== null || entries.length === 0}
+                className="min-h-12 rounded-full bg-[#12805A] font-bold text-white disabled:opacity-60"
+              >
+                {phase === "saving" ? "সেভ হচ্ছে…" : `সেভ করুন (${bn(entries.length)}টি)`}
+              </button>
+            </div>
+          </div>
         ) : (
-          <p className="rounded-3xl border border-line bg-card px-4 py-4 text-[15px]">
-            {heard.reply || "কোনো হিসাব খুঁজে পাইনি। টাকার অঙ্কসহ আবার বলুন।"}
-          </p>
-        )}
-
-        {error && (
-          <p role="alert" className="text-center text-sm font-semibold text-[#c2432b]">
-            {error}
-          </p>
-        )}
-
-        <div className="flex-1" />
-
-        {entries.length > 0 && (
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || editing !== null}
-            className="min-h-14 rounded-full bg-brand text-[17px] font-bold text-white disabled:opacity-60"
-          >
-            {saving ? "সেভ হচ্ছে…" : `সেভ করুন (${bn(entries.length)}টি)`}
-          </button>
-        )}
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={start}
-            disabled={saving || !supported}
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-card font-semibold disabled:opacity-50"
-          >
-            <MicIcon size={18} />
-            আবার বলুন
-          </button>
-          <button
-            type="button"
-            onClick={discard}
-            disabled={saving}
-            className="min-h-12 rounded-full border border-line bg-card font-semibold disabled:opacity-50"
-          >
-            বাতিল
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ---------- idle / listening / thinking / done ----------
-  const listening = phase === "listening";
-  const thinking = phase === "thinking";
-
-  return (
-    <div className="flex min-h-full flex-col px-4 pb-4 pt-5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted">{dateLabel}</p>
-        <Link
-          href="/entries"
-          className="rounded-full bg-[#e9f5ee] px-3 py-1.5 text-[13px] font-semibold text-[#0d6446]"
-        >
-          আজ খরচ ৳ {bn(todayExpense)}
-        </Link>
-      </div>
-
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center" aria-live="polite">
-        {phase === "done" ? (
           <>
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#e9f5ee] text-brand">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M5 12l5 5 9-10" />
-              </svg>
-            </span>
-            <div>
-              <h1 className="text-[22px] font-bold">{bn(savedCount)}টি হিসাব সেভ হয়েছে</h1>
-              <Link href="/entries" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand">
-                এন্ট্রিতে দেখুন
-              </Link>
+            <div className="no-scrollbar max-h-[46%] shrink-0 overflow-y-auto rounded-[22px] border border-[#DDE3DB] bg-white px-4">
+              {todayRows.length === 0 ? (
+                <div className="py-6 text-center">
+                  <p className="text-[15px] font-semibold">আজ এখনো কোনো হিসাব নেই</p>
+                  <p className="mt-0.5 text-[13px] text-[#5B6B63]">নিচের মাইক চেপে ধরে খরচটা বলুন</p>
+                </div>
+              ) : (
+                todayRows.map((r, i) => {
+                  const name = r.category?.name ?? "অন্যান্য";
+                  const inc = r.kind === "income";
+                  const sub = [r.note && r.note !== name ? r.note : "", walletMeta(r.wallet).label].filter(Boolean).join(" · ");
+                  return (
+                    <div key={r.id} className={`flex items-center gap-3 py-3.5 ${i ? "border-t border-[#E6EAE4]" : ""}`}>
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorFor(name) }} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[16px] font-semibold leading-tight">{styleFor(name).short}</p>
+                        <p className="truncate text-[13px] text-[#5B6B63]">{sub}</p>
+                      </div>
+                      <b className={`whitespace-nowrap text-[16px] font-bold ${inc ? "text-[#12805A]" : "text-[#B42318]"}`}>
+                        {inc ? "+" : "−"} {bnTaka(r.amount)}
+                      </b>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="flex items-center justify-between px-1 pt-3 text-[15px]">
+              <span className="text-[#5B6B63]">আজ মোট খরচ</span>
+              <b className="font-bold">{bnTaka(todayTotal)}</b>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 py-3">
+              <div className="max-w-[86%] rounded-[18px] bg-[#1F2A26] px-5 py-3 text-center text-white" aria-live="polite">
+                <p className="text-[12px] leading-tight text-white/75">{label}</p>
+                <p className="mt-1 break-words text-[16px] font-semibold leading-snug">{text}</p>
+                {phase === "done" && saved && !speech.listening && (
+                  <button
+                    type="button"
+                    onClick={undo}
+                    disabled={undoing}
+                    className="mt-2 min-h-8 text-[12px] font-bold text-[#7FD8B4] underline underline-offset-2 disabled:opacity-60"
+                  >
+                    {undoing ? "ফেরাচ্ছি…" : "ফিরিয়ে নিন"}
+                  </button>
+                )}
+              </div>
+              <Wave />
             </div>
           </>
-        ) : listening ? (
-          <div className="min-h-[4.5rem] max-w-xs">
-            <p className="text-sm text-muted">শুনছি… বলুন</p>
-            <p className="text-xl font-semibold leading-snug">{liveText ? `“${liveText}”` : "…"}</p>
-          </div>
-        ) : thinking ? (
-          <div className="min-h-[4.5rem] max-w-xs">
-            <p className="text-sm text-muted">বুঝে নিচ্ছি…</p>
-            <p className="text-xl font-semibold leading-snug">{liveText ? `“${liveText}”` : ""}</p>
-          </div>
-        ) : (
-          <h1 className="text-[26px] font-bold leading-tight">
-            কী খরচ করলেন?
-            <br />
-            বলুন, আমি লিখে রাখব
-          </h1>
-        )}
-
-        <div className="flex h-56 w-56 items-center justify-center rounded-full bg-[#e3f1e8]">
-          <div className="flex h-44 w-44 items-center justify-center rounded-full bg-[#c6e5d2]">
-            <button
-              type="button"
-              onClick={listening ? stop : start}
-              disabled={!supported || thinking}
-              aria-label={listening ? "থামান" : "বলা শুরু করুন"}
-              className="relative flex h-32 w-32 items-center justify-center rounded-full bg-brand text-white shadow-[0_8px_24px_rgba(18,128,90,0.35)] transition active:scale-95 disabled:opacity-60"
-            >
-              {listening && <span className="absolute inset-0 animate-ping rounded-full bg-brand opacity-30" />}
-              {thinking ? (
-                <span className="h-10 w-10 animate-spin rounded-full border-4 border-white/40 border-t-white" aria-hidden="true" />
-              ) : listening ? (
-                <svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="relative">
-                  <rect x="7" y="7" width="10" height="10" rx="2" />
-                </svg>
-              ) : (
-                <MicIcon size={56} stroke={1.8} />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {listening ? (
-          <div className="flex h-7 items-end gap-1" aria-hidden="true">
-            {BARS.map((h, i) => (
-              <span
-                key={i}
-                className="w-1.5 animate-pulse rounded-full bg-brand"
-                style={{ height: h, animationDelay: `${i * 120}ms` }}
-              />
-            ))}
-          </div>
-        ) : error ? (
-          <p role="alert" className="text-sm font-semibold text-[#c2432b]">
-            {error}
-          </p>
-        ) : !supported ? (
-          <p className="text-sm text-muted">এই ব্রাউজারে ভয়েস চলে না। Chrome ব্যবহার করুন, অথবা লিখে দিন।</p>
-        ) : (
-          <p className="text-[15px] text-muted">
-            {thinking ? "একটু অপেক্ষা করুন" : phase === "done" ? "আরেকটা বলতে মাইকে চাপুন" : "চাপ দিয়ে বলুন · শেষ হলে আবার চাপুন"}
-          </p>
         )}
       </div>
-
-      {listening ? (
-        <button
-          type="button"
-          onClick={cancelListening}
-          className="mx-auto min-h-11 rounded-full border border-line bg-card px-6 font-semibold"
-        >
-          বাতিল
-        </button>
-      ) : writing ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (draft.trim()) {
-              setLiveText(draft.trim());
-              void understand(draft.trim(), "text");
-              setDraft("");
-            }
-          }}
-          className="flex w-full items-center gap-2"
-        >
-          <input
-            autoFocus
-            aria-label="হিসাব লিখুন"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            maxLength={500}
-            placeholder="যেমন: রিকশা ভাড়া ৬০ টাকা"
-            className="h-12 min-w-0 flex-1 rounded-full border border-line bg-card px-5 outline-none focus:border-brand"
-          />
-          <button
-            type="submit"
-            aria-label="পাঠান"
-            disabled={!draft.trim() || thinking}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white disabled:opacity-50"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            onClick={() => setWriting(false)}
-            aria-label="লেখা বন্ধ করুন"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </form>
-      ) : (
-        <>
-          {phase !== "done" && (
-            <div className="mb-2">
-              <p className="mb-2 text-center text-[13px] text-muted">এভাবে বলতে পারেন</p>
-              <ul className="flex flex-wrap justify-center gap-2">
-                {EXAMPLES.map((x) => (
-                  <li key={x} className="rounded-full border border-line bg-card px-3.5 py-2 text-sm">
-                    “{x}”
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setWriting(true)}
-            disabled={thinking}
-            className="mx-auto flex min-h-11 items-center gap-1.5 px-4 text-[15px] font-semibold text-brand disabled:opacity-50"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <rect x="2" y="6" width="20" height="12" rx="2" />
-              <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
-            </svg>
-            লিখে দিন
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-function MicIcon({ size, stroke = 2 }: { size: number; stroke?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="relative">
-      <rect x="9" y="3" width="6" height="12" rx="3" />
-      <path d="M5 11a7 7 0 0014 0M12 18v3" />
-    </svg>
+    </AiScreen>
   );
 }
 
@@ -517,6 +331,7 @@ function EntryEditor({
   const [category, setCategory] = useState(entry.category);
   const [person, setPerson] = useState(entry.person ?? "");
   const [note, setNote] = useState(entry.note);
+  const [wallet, setWallet] = useState<WalletId>(entry.wallet ?? "cash");
 
   const amount = parseAmountInput(amountText);
   const amountOk = amount !== null && Number.isFinite(amount) && amount > 0 && amount < 1e9;
@@ -566,16 +381,28 @@ function EntryEditor({
           <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} className={`${field} mt-1 text-[15px] text-foreground`} />
         </label>
       ) : (
-        <label className="text-xs text-muted">
-          ক্যাটাগরি
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${field} mt-1 text-[15px] text-foreground`}>
-            {options.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs text-muted">
+            ক্যাটাগরি
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${field} mt-1 text-[15px] text-foreground`}>
+              {options.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-muted">
+            ওয়ালেট
+            <select value={wallet} onChange={(e) => setWallet(e.target.value as WalletId)} className={`${field} mt-1 text-[15px] text-foreground`}>
+              {WALLETS.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       )}
       <label className="text-xs text-muted">
         নোট
@@ -596,6 +423,7 @@ function EntryEditor({
               category: isDebt(type) ? "ধার" : category,
               person: isDebt(type) ? person.trim() || null : null,
               note: note.trim(),
+              wallet: isDebt(type) ? "cash" : wallet,
             })
           }
           className="min-h-11 rounded-full bg-brand px-5 text-sm font-semibold text-white disabled:opacity-50"

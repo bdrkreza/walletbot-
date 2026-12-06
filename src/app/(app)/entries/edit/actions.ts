@@ -82,5 +82,5 @@ export async function updateTransaction(
   revalidatePath("/entries");
   revalidatePath("/dashboard");
   revalidatePath("/budget");
-  redirect(`/entries?m=${date.slice(0, 7)}`);
+  redirect(`/?m=${date.slice(0, 7)}`);
 }

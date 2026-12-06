@@ -2,14 +2,16 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { EXPENSE_CATEGORIES, colorFor } from "@/lib/categories";
-import { currentMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
+import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
 import { getBudgets, getSettings, getTransactions, type TxRow } from "@/lib/queries";
 import BudgetClient, { type BudgetRow } from "./BudgetClient";
 
-export default function BudgetPage() {
+type Params = Promise<{ m?: string }>;
+
+export default function BudgetPage({ searchParams }: { searchParams: Params }) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Budget />
+      <Budget searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -24,10 +26,11 @@ function spentByCategory(rows: TxRow[]) {
   return spent;
 }
 
-async function Budget() {
+async function Budget({ searchParams }: { searchParams: Params }) {
+  const { m } = await searchParams;
   // Read request data (cookies) before the clock so this renders at request time.
   const supabase = await createClient();
-  const month = currentMonth();
+  const month = isMonth(m) ? m : currentMonth();
   const [budgets, rows, lastRows, settings] = await Promise.all([
     getBudgets(supabase),
     getTransactions(supabase, month),
@@ -46,9 +49,10 @@ async function Budget() {
     lastMonth: lastSpent.get(name) ?? 0,
   }));
 
-  // Days left in the month, today included.
-  const [y, m, d] = todayDhaka().split("-").map(Number);
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  // Days left in the month, today included; none for another month.
+  const [y, mo, d] = todayDhaka().split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const daysLeft = month === currentMonth() ? daysInMonth - d + 1 : 0;
 
   const sum = (list: Map<string, number>) => [...list.values()].reduce((a, b) => a + b, 0);
 
@@ -56,7 +60,7 @@ async function Budget() {
     <BudgetClient
       rows={data}
       monthLabel={monthLabel(month)}
-      daysLeft={daysInMonth - d + 1}
+      daysLeft={daysLeft}
       monthlyBudget={settings.monthlyBudget}
       totalSpent={sum(spent)}
       lastTotalSpent={sum(lastSpent)}

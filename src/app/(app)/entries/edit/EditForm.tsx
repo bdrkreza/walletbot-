@@ -142,7 +142,7 @@ export default function EditForm({ tx }: { tx: EditDefaults }) {
 
       <div className="grid grid-cols-2 gap-2">
         <Link
-          href={`/entries?m=${tx.date.slice(0, 7)}`}
+          href={`/?m=${tx.date.slice(0, 7)}`}
           className="flex min-h-12 items-center justify-center rounded-full border border-line bg-card font-semibold"
         >
           বাতিল

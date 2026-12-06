@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { colorFor } from "@/lib/categories";
 import type { ParsedEntry } from "@/lib/parse";
+import { missingWallet } from "@/lib/queries";
+import { isWallet } from "@/lib/wallets";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,16 +38,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_entries" }, { status: 400 });
   }
 
+  const saved = { transactions: [] as string[], debts: [] as string[] };
+
   for (const e of entries) {
     if (e.type === "debt_lent" || e.type === "debt_borrowed") {
-      const { error } = await supabase.from("debts").insert({
+      const { data: debt, error } = await supabase.from("debts").insert({
         person: e.person?.trim() || "অজানা",
         direction: e.type === "debt_lent" ? "lent" : "borrowed",
         amount: e.amount,
         note: e.note,
         occurred_on: e.date,
-      });
+      }).select("id").single();
       if (error) return NextResponse.json({ error: "save_failed" }, { status: 500 });
+      saved.debts.push(debt.id as string);
       continue;
     }
 
@@ -60,7 +65,7 @@ export async function POST(request: Request) {
       .single();
     if (catError) return NextResponse.json({ error: "save_failed" }, { status: 500 });
 
-    const { error } = await supabase.from("transactions").insert({
+    const row = {
       category_id: cat.id,
       kind: e.type,
       amount: e.amount,
@@ -68,8 +73,13 @@ export async function POST(request: Request) {
       source,
       raw_text: rawText,
       occurred_on: e.date,
-    });
-    if (error) return NextResponse.json({ error: "save_failed" }, { status: 500 });
+    };
+    const insert = (values: object) => supabase.from("transactions").insert(values).select("id").single();
+    let { data: tx, error } = await insert({ ...row, wallet: isWallet(e.wallet) ? e.wallet : "cash" });
+    // Wallet migration not applied yet: save without it.
+    if (missingWallet(error)) ({ data: tx, error } = await insert(row));
+    if (error || !tx) return NextResponse.json({ error: "save_failed" }, { status: 500 });
+    saved.transactions.push(tx.id as string);
   }
 
   // Mark the chat card as saved so it stays saved after a reload (best effort).
@@ -82,5 +92,5 @@ export async function POST(request: Request) {
       .eq("kind", "entries");
   }
 
-  return NextResponse.json({ saved: entries.length });
+  return NextResponse.json({ saved: entries.length, ids: saved });
 }

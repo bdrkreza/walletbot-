@@ -1,26 +1,205 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f5f7f4;
-  --foreground: #1d2b26;
+  --background: #e9eef0;
+  --shell: #f4f7f6;
+  --foreground: #0f172a;
   --muted: #5b6b63;
   --card: #ffffff;
   --line: #dde3db;
   --brand: #12805a;
+  --ai: #f4f6f3;
+  --ai-ink: #1d2b26;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-shell: var(--shell);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-card: var(--card);
   --color-line: var(--line);
   --color-brand: var(--brand);
-  --font-sans: var(--font-hind);
+  --color-ai: var(--ai);
+  --color-ai-ink: var(--ai-ink);
+  --font-sans: var(--font-hind), var(--font-jakarta), sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-hind), system-ui, sans-serif;
+@theme {
+  --animate-fade: fade-in 0.2s ease-out both;
+  --animate-sheet: sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-pop: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-msg: msg-in 0.22s ease-out both;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.95) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @keyframes msg-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* Numbers: Plus Jakarta Sans with even-width digits. */
+@utility font-num {
+  font-family: var(--font-jakarta), var(--font-hind), sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollable without a visible scrollbar, like a phone app. */
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Dotted pattern on the hero balance card. */
+@utility hero-pattern {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: 0 0, 10px 10px;
+}
+
+/* Soft card shadow from the design. */
+@utility card-shadow {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.1);
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-hind), var(--font-jakarta), system-ui, sans-serif;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #059669;
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- AI screen: voice wave and mic ---------- */
+.wave {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+}
+.wave i {
+  width: 5px;
+  border-radius: 3px;
+  background: #12805a;
+  display: block;
+  height: 100%;
+  transform-origin: bottom;
+  transform: scaleY(0.25);
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.listening .wave i {
+  opacity: 1;
+  animation: wave-bar 0.9s ease-in-out infinite;
+}
+.wave i:nth-child(2) { animation-delay: 0.1s; }
+.wave i:nth-child(3) { animation-delay: 0.25s; }
+.wave i:nth-child(4) { animation-delay: 0.05s; }
+.wave i:nth-child(5) { animation-delay: 0.3s; }
+.wave i:nth-child(6) { animation-delay: 0.15s; }
+.wave i:nth-child(7) { animation-delay: 0.35s; }
+@keyframes wave-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+.mic-ring {
+  background: rgba(18, 128, 90, 0.16);
+  transition: transform 0.2s ease;
+}
+.listening .mic-ring {
+  animation: mic-pulse 1.4s ease-out infinite;
+}
+@keyframes mic-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(18, 128, 90, 0.35); }
+  100% { box-shadow: 0 0 0 26px rgba(18, 128, 90, 0); }
+}
+.mic-btn {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.listening .mic-btn {
+  background: #0e6b4b;
+  transform: scale(0.96);
+}
+
+.round-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 1px solid #dde3db;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d2b26;
+  box-shadow: 0 2px 8px rgba(29, 43, 38, 0.06);
+}
+.round-btn:hover {
+  border-color: #12805a;
+}
+
+.typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748b;
+  display: inline-block;
+  animation: typing-dot 1.2s infinite;
+}
+.typing i:nth-child(2) { animation-delay: 0.15s; }
+.typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+.donut-segment {
+  transition: stroke-width 0.2s ease;
+  cursor: pointer;
+}
+.donut-segment:hover {
+  stroke-width: 16;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listening .wave i,
+  .listening .mic-ring,
+  .typing i {
+    animation: none;
+  }
 }

@@ -121,7 +121,7 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
 
       <div className="grid grid-cols-2 gap-2">
         <Link
-          href="/entries?t=debts"
+          href="/dues"
           className="flex min-h-12 items-center justify-center rounded-full border border-line bg-card font-semibold"
         >
           বাতিল

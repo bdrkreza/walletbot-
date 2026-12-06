@@ -1,32 +1,25 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { getChatHistory, type HistoryMsg } from "@/lib/queries";
-import ChatClient from "./ChatClient";
+import { currentMonth, isMonth } from "@/lib/format";
+import { getTransactions } from "@/lib/queries";
+import HomeClient from "./HomeClient";
 
-async function Chat() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+type Params = Promise<{ m?: string }>;
 
-  // A history failure (e.g. table not created yet) shouldn't take the whole chat down.
-  let history: HistoryMsg[] = [];
-  try {
-    history = await getChatHistory(supabase);
-  } catch (error) {
-    console.error("chat history load failed", error);
-  }
-
+export default function HomePage({ searchParams }: { searchParams: Params }) {
   return (
-    <ChatClient name={user?.user_metadata?.full_name ?? ""} history={history} />
+    <Suspense fallback={<PageSkeleton />}>
+      <Home searchParams={searchParams} />
+    </Suspense>
   );
 }
 
-export default function Home() {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Chat />
-    </Suspense>
-  );
+async function Home({ searchParams }: { searchParams: Params }) {
+  const { m } = await searchParams;
+  // createClient() marks the rest as request-time work; the clock must be read after it.
+  const supabase = await createClient();
+  const month = isMonth(m) ? m : currentMonth();
+  const rows = await getTransactions(supabase, month);
+  return <HomeClient key={month} rows={rows} />;
 }

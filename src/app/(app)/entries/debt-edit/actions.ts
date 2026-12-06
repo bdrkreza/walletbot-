@@ -53,5 +53,5 @@ export async function updateDebt(
 
   revalidatePath("/entries");
   revalidatePath("/dashboard");
-  redirect("/entries?t=debts");
+  redirect("/dues");
 }

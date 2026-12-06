@@ -1,0 +1,391 @@
+"use client";
+
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { saveEntry, type EntryInput } from "@/app/(app)/entry-actions";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, styleFor } from "@/lib/categories";
+import { parseAmountInput } from "@/lib/budget";
+import { todayDhaka } from "@/lib/format";
+import { WALLETS, type WalletId } from "@/lib/wallets";
+import CatIcon from "./CatIcon";
+import { Modal, Sheet } from "./Sheet";
+import WalletIcon from "./WalletIcon";
+
+type Mode = "expense" | "income" | "due";
+
+export interface EditableTx {
+  id: string;
+  kind: "expense" | "income";
+  amount: number;
+  category: string;
+  wallet: WalletId;
+  date: string;
+  note: string;
+}
+
+interface Confirm {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => Promise<void> | void;
+}
+
+interface AppUI {
+  /** Opens the "নতুন হিসাব" sheet, or the edit sheet when a transaction is given. */
+  openEntry: (mode?: Mode, tx?: EditableTx) => void;
+  toast: (message: string) => void;
+  confirm: (c: Confirm) => void;
+}
+
+const Ctx = createContext<AppUI | null>(null);
+
+export function useAppUI() {
+  const ui = useContext(Ctx);
+  if (!ui) throw new Error("useAppUI outside AppUIProvider");
+  return ui;
+}
+
+export default function AppUIProvider({ children }: { children: ReactNode }) {
+  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; key: number } | null>(null);
+  const [toastText, setToastText] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Confirm | null>(null);
+  const [asking, startAsk] = useTransition();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const toast = useCallback((message: string) => {
+    setToastText(message);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToastText(null), 2400);
+  }, []);
+
+  const ui = useMemo<AppUI>(
+    () => ({
+      openEntry: (mode = "expense", tx) => setSheet({ mode: tx ? tx.kind : mode, tx, key: Date.now() }),
+      toast,
+      confirm: setAsk,
+    }),
+    [toast],
+  );
+
+  return (
+    <Ctx.Provider value={ui}>
+      {children}
+
+      {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} onClose={() => setSheet(null)} toast={toast} />}
+
+      {ask && (
+        <Modal label={ask.title} narrow onClose={() => !asking && setAsk(null)}>
+          <div className="text-center">
+            <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900">{ask.title}</h3>
+            <p className="mb-4 mt-1 text-xs text-slate-500">{ask.message}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAsk(null)}
+                disabled={asking}
+                className="flex-1 rounded-xl bg-slate-100 py-2.5 text-xs font-bold text-slate-700"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={asking}
+                onClick={() =>
+                  startAsk(async () => {
+                    await ask.onConfirm();
+                    setAsk(null);
+                  })
+                }
+                className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white disabled:opacity-60"
+              >
+                {asking ? "মুছছি…" : ask.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      <div
+        role="status"
+        aria-live="polite"
+        className={`pointer-events-none absolute bottom-24 left-1/2 z-60 -translate-x-1/2 transition-all duration-300 ${
+          toastText ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
+        }`}
+      >
+        {toastText && (
+          <div className="flex items-center gap-2 whitespace-nowrap rounded-full bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg">
+            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            {toastText}
+          </div>
+        )}
+      </div>
+    </Ctx.Provider>
+  );
+}
+
+const MODE_BTN: Record<Mode, string> = {
+  expense: "bg-rose-600 text-white",
+  income: "bg-emerald-600 text-white",
+  due: "bg-slate-900 text-white",
+};
+
+const field =
+  "w-full rounded-xl border border-slate-200 bg-slate-50 focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
+
+function EntrySheet({
+  mode: initialMode,
+  tx,
+  onClose,
+  toast,
+}: {
+  mode: Mode;
+  tx?: EditableTx;
+  onClose: () => void;
+  toast: (m: string) => void;
+}) {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
+  const [category, setCategory] = useState(tx?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
+  const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? "cash");
+  const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
+  const [person, setPerson] = useState("");
+  const [date, setDate] = useState(tx?.date ?? todayDhaka());
+  const [note, setNote] = useState(tx?.note ?? "");
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+
+  const list: readonly string[] = mode === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  // Keep an unusual category an old entry has, so editing does not silently change it.
+  const cats = tx && tx.kind === mode && !list.includes(tx.category) ? [tx.category, ...list] : list;
+
+  function chooseMode(m: Mode) {
+    setMode(m);
+    if (m === "income" && !(INCOME_CATEGORIES as readonly string[]).includes(category)) setCategory("বেতন");
+    if (m === "expense" && !(EXPENSE_CATEGORIES as readonly string[]).includes(category)) setCategory("খাবার");
+  }
+
+  function addQuick(n: number) {
+    const cur = parseAmountInput(amount);
+    setAmount(String((cur && Number.isFinite(cur) ? cur : 0) + n));
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const value = parseAmountInput(amount);
+    if (value === null || !Number.isFinite(value) || value <= 0) {
+      setError("টাকার পরিমাণ দিন।");
+      return;
+    }
+    setError("");
+    const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, wallet, person, direction };
+    start(async () => {
+      const res = await saveEntry(input);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      onClose();
+      toast(res.message);
+      if (mode === "due") router.push("/dues");
+    });
+  }
+
+  return (
+    <Sheet title={tx ? "হিসাব সম্পাদনা করুন" : "নতুন হিসাব যোগ করুন"} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4 p-5">
+        <div className={`grid gap-1.5 rounded-2xl bg-slate-100 p-1 ${tx ? "grid-cols-2" : "grid-cols-3"}`}>
+          {(
+            [
+              ["expense", "ব্যয় (Expense)"],
+              ["income", "আয় (Income)"],
+              ...(tx ? [] : [["due", "বাকি/পাওনা"]]),
+            ] as [Mode, string][]
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => chooseMode(m)}
+              className={`rounded-xl py-2 text-xs font-bold transition ${mode === m ? MODE_BTN[m] : "text-slate-600"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div>
+          <label htmlFor="entryAmount" className="mb-1 block text-xs font-bold text-slate-700">
+            টাকার পরিমাণ (Amount) *
+          </label>
+          <div className="relative">
+            <span className="font-num absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-extrabold text-slate-400">৳</span>
+            <input
+              id="entryAmount"
+              inputMode="decimal"
+              autoFocus={!tx}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0"
+              className="font-num w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-2xl font-extrabold focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+            />
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            {[100, 500, 1000].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => addQuick(n)}
+                className="font-num flex-1 rounded-xl bg-slate-100 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-700"
+              >
+                + ৳{n.toLocaleString("bn-BD")}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {mode !== "due" ? (
+          <div className="space-y-4">
+            <div>
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">খাত নির্বাচন করুন (Category)</p>
+              <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="খাত">
+                {cats.map((c) => {
+                  const active = category === c;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setCategory(c)}
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition ${
+                        active ? "border-emerald-600 bg-emerald-50/80 ring-1 ring-emerald-600" : "border-slate-200 bg-white hover:bg-slate-50"
+                      }`}
+                    >
+                      <CatIcon name={c} size="sm" />
+                      <span className="w-full truncate text-[10px] font-bold text-slate-700">{styleFor(c).short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">ওয়ালেট / মাধ্যম (Wallet)</p>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="ওয়ালেট">
+                {WALLETS.map((w) => {
+                  const active = wallet === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setWallet(w.id)}
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                        active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <WalletIcon id={w.id} size="sm" />
+                      <span className="truncate text-xs font-bold">{w.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            <div>
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">বাকির ধরন (Due Type)</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={direction === "lent"}
+                  onClick={() => setDirection("lent")}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold ${
+                    direction === "lent" ? "border-2 border-emerald-600 bg-emerald-50 text-emerald-800" : "border border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  <ArrowDownCircle className="h-4 w-4" />
+                  পাবো (ধার দিয়েছি)
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={direction === "borrowed"}
+                  onClick={() => setDirection("borrowed")}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold ${
+                    direction === "borrowed" ? "border-2 border-rose-600 bg-rose-50 text-rose-800" : "border border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  <ArrowUpCircle className="h-4 w-4" />
+                  দেবো (ধার নিয়েছি)
+                </button>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="duePerson" className="mb-1 block text-xs font-bold text-slate-700">
+                ব্যক্তির নাম (Person Name) *
+              </label>
+              <input
+                id="duePerson"
+                value={person}
+                onChange={(e) => setPerson(e.target.value)}
+                maxLength={60}
+                placeholder="যেমন: তানভীর হাসান, রাকিব..."
+                className={`${field} px-3.5 py-2.5 text-sm`}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label htmlFor="entryDate" className="mb-1 block text-xs font-bold text-slate-700">
+              তারিখ (Date)
+            </label>
+            <input
+              id="entryDate"
+              type="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={`${field} font-num px-3 py-2 text-xs font-semibold`}
+            />
+          </div>
+          <div>
+            <label htmlFor="entryNote" className="mb-1 block text-xs font-bold text-slate-700">
+              নোট (Note)
+            </label>
+            <input
+              id="entryNote"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={100}
+              placeholder="সংক্ষিপ্ত বিবরণ..."
+              className={`${field} px-3 py-2 text-xs`}
+            />
+          </div>
+        </div>
+
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={pending}
+          className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
+        >
+          {pending ? "সংরক্ষণ হচ্ছে…" : "হিসাব সংরক্ষণ করুন (Save)"}
+        </button>
+      </form>
+    </Sheet>
+  );
+}

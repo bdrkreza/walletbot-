@@ -1,13 +1,41 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import AppHeader from "@/components/AppHeader";
+import AppUIProvider from "@/components/AppUI";
 import AutoSalary from "@/components/AutoSalary";
 import BottomNav from "@/components/BottomNav";
+import { HeaderFallback } from "@/components/HeaderBar";
+import PhoneFrameBar from "@/components/PhoneFrameBar";
+import { getOpenDebts } from "@/lib/queries";
+import { createClient } from "@/lib/supabase/server";
+
+async function NavWithDues() {
+  const supabase = await createClient();
+  let open = false;
+  try {
+    open = (await getOpenDebts(supabase)).length > 0;
+  } catch {
+    // The dot is only a hint; leave it off if the lookup fails.
+  }
+  return <BottomNav hasOpenDues={open} />;
+}
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-md flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-      <BottomNav />
-      <AutoSalary />
+    <div className="flex min-h-dvh items-center justify-center sm:px-4 sm:py-5">
+      {/* Full screen on phones, a phone frame on tablets and desktops. */}
+      <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-shell sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+        <AppUIProvider>
+          <PhoneFrameBar />
+          <Suspense fallback={<HeaderFallback />}>
+            <AppHeader />
+          </Suspense>
+          <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto">{children}</main>
+          <Suspense fallback={<BottomNav />}>
+            <NavWithDues />
+          </Suspense>
+          <AutoSalary />
+        </AppUIProvider>
+      </div>
     </div>
   );
 }

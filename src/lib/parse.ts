@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "./categories";
+import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
 
 export type EntryType = "expense" | "income" | "debt_lent" | "debt_borrowed";
 
@@ -10,6 +11,8 @@ export interface ParsedEntry {
   note: string;
   person: string | null;
   date: string; // YYYY-MM-DD
+  /** Where the money went from / came into. Older saved cards may not have it. */
+  wallet?: WalletId;
 }
 
 export interface ParseResult {
@@ -43,6 +46,7 @@ Rules:
 - category: for expense pick one of: ${EXPENSE_CATEGORIES.join(", ")}. For income pick one of: ${INCOME_CATEGORIES.join(", ")}. For debts use "ধার".
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
+- wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts use "cash".
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.
 - If the message is not about money (greeting, question, unclear amount), return no entries and ask a short clarifying question in Bangla.
 - reply: one short friendly sentence in Bangla confirming what you understood. Never invent amounts the user did not say.`;
@@ -64,8 +68,9 @@ const SCHEMA = {
           note: { type: "string" },
           person: { type: ["string", "null"] },
           date: { type: "string" },
+          wallet: { type: "string", enum: [...WALLET_IDS] },
         },
-        required: ["type", "amount", "category", "note", "person", "date"],
+        required: ["type", "amount", "category", "note", "person", "date", "wallet"],
         additionalProperties: false,
       },
     },
@@ -99,7 +104,9 @@ function isValidEntry(e: ParsedEntry): boolean {
 function clean(raw: string): ParseResult {
   const parsed = JSON.parse(raw) as ParseResult;
   return {
-    entries: (Array.isArray(parsed.entries) ? parsed.entries : []).filter(isValidEntry),
+    entries: (Array.isArray(parsed.entries) ? parsed.entries : [])
+      .filter(isValidEntry)
+      .map((e) => ({ ...e, wallet: isWallet(e.wallet) ? e.wallet : "cash" })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
   };
 }
