@@ -1,4 +1,4 @@
-# WalletBot
+# My Wallet
 
 Bangla-first personal accounts app. Type or speak ("বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা"),
 Claude turns it into category-wise entries, and you confirm before saving.

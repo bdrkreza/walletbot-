@@ -35,7 +35,7 @@ const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 /** Per-provider time limit, so a slow first provider still leaves time for the next. */
 const TIMEOUT_MS = 9_000;
 
-const SYSTEM = `You are the entry parser for WalletBot, a personal accounting app for Bangladeshi users.
+const SYSTEM = `You are the entry parser for My Wallet, a personal accounting app for Bangladeshi users.
 The user writes or speaks (voice transcripts) in Bangla, Banglish (Bangla in English letters), or English.
 Turn their message into structured accounting entries.
 

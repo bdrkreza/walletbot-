@@ -16,7 +16,7 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "ব্যক্তিগত হিসাব",
+  title: "My Wallet",
   description: "কথা বলেই হিসাব রাখুন",
 };
 

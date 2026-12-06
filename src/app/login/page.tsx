@@ -107,7 +107,7 @@ function LoginCard() {
         </svg>
       </div>
 
-      <h1 className="text-3xl font-bold">WalletBot</h1>
+      <h1 className="text-3xl font-bold">My Wallet</h1>
       <p className="mt-2 text-muted">
         কথা বলুন বা লিখুন, হিসাব নিজে নিজে ক্যাটাগরি অনুযায়ী লেখা হবে।
       </p>
