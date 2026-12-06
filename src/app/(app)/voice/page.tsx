@@ -1,10 +1,9 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { colorFor } from "@/lib/categories";
 import { currentMonth, todayDhaka } from "@/lib/format";
 import { getTransactions } from "@/lib/queries";
-import VoiceClient, { type TodayRow } from "./VoiceClient";
+import VoiceClient from "./VoiceClient";
 
 const WEEKDAYS: Record<string, string> = {
   Sun: "রবিবার",
@@ -39,18 +38,15 @@ async function Voice() {
   const supabase = await createClient();
   const today = todayDhaka();
 
-  let rows: TodayRow[] = [];
+  let todayExpense = 0;
   try {
     const month = await getTransactions(supabase, currentMonth());
-    rows = month
-      .filter((r) => r.occurred_on === today)
-      .map((r) => {
-        const name = r.category?.name ?? "অন্যান্য";
-        return { id: r.id, kind: r.kind, amount: r.amount, note: r.note, category: name, color: colorFor(name) };
-      });
+    todayExpense = month
+      .filter((r) => r.occurred_on === today && r.kind === "expense")
+      .reduce((s, r) => s + r.amount, 0);
   } catch (error) {
     console.error("today's entries load failed", error);
   }
 
-  return <VoiceClient dateLabel={dateLabel(today)} rows={rows} />;
+  return <VoiceClient dateLabel={dateLabel(today)} todayExpense={todayExpense} />;
 }
