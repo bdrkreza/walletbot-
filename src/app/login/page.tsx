@@ -14,6 +14,7 @@ function LoginCard() {
   const denied = params.get("error") === "denied" && !failed;
 
   const [mode, setMode] = useState<"login" | "signup">("login");
+  const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -38,6 +39,10 @@ function LoginCard() {
       }
       loginEmail = phoneToEmail(normalized);
     }
+    if (mode === "signup" && !fullName.trim()) {
+      setFormError("আপনার নাম দিন।");
+      return;
+    }
     if (password.length < 6) {
       setFormError("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।");
       return;
@@ -48,7 +53,10 @@ function LoginCard() {
     const { data, error } =
       mode === "login"
         ? await supabase.auth.signInWithPassword(creds)
-        : await supabase.auth.signUp(creds);
+        : await supabase.auth.signUp({
+            ...creds,
+            options: { data: { full_name: fullName.trim().slice(0, 60) } },
+          });
     if (error) {
       const msg =
         error.code === "invalid_credentials"
@@ -128,6 +136,18 @@ function LoginCard() {
             </button>
           ))}
         </div>
+        {mode === "signup" && (
+          <input
+            type="text"
+            autoComplete="name"
+            placeholder="আপনার নাম"
+            aria-label="আপনার নাম"
+            value={fullName}
+            maxLength={60}
+            onChange={(e) => setFullName(e.target.value)}
+            className="min-h-12 w-full rounded-2xl border border-line bg-white px-4 outline-none focus:border-brand"
+          />
+        )}
         <input
           type="text"
           autoComplete="username"

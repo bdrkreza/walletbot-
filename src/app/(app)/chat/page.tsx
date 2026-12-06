@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { currentMonth, todayDhaka, weekdayLine } from "@/lib/format";
 import { getChatHistory, getOpenDebts, getTransactions, type HistoryMsg } from "@/lib/queries";
+import { userName } from "@/lib/user";
 import ChatClient, { type ChatContext } from "./ChatClient";
 
 export default function ChatPage() {
@@ -35,10 +36,9 @@ async function Chat() {
     for (const d of debts.value) context[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
   }
 
-  const meta = user?.user_metadata ?? {};
   return (
     <ChatClient
-      name={meta.full_name || meta.name || ""}
+      name={userName(user)}
       history={history}
       context={context}
       dateLine={weekdayLine(todayDhaka())}

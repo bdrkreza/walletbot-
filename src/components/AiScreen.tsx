@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Keyboard, Mic, MoreVertical, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUp, BotMessageSquare, Keyboard, Mic, MoreVertical, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -11,18 +11,21 @@ export interface MenuItem {
   danger?: boolean;
 }
 
-/** Frame of the AI screens: header with menu, content, and the voice/text controls. */
+/** Frame of the AI screens: back button, content, and the voice/text controls. */
 export function AiScreen({
   dateLine,
   title,
-  menu,
+  menu = [],
+  back = { href: "/", label: "হোম" },
   listening,
   children,
   controls,
 }: {
   dateLine: string;
   title: string;
-  menu: MenuItem[];
+  menu?: MenuItem[];
+  /** Where the ← button goes. */
+  back?: { href: string; label: string };
   listening: boolean;
   children: ReactNode;
   controls: ReactNode;
@@ -31,50 +34,55 @@ export function AiScreen({
 
   return (
     <section aria-label={title} className={`flex h-full flex-col bg-ai text-ai-ink ${listening ? "listening" : ""}`}>
-      <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-5">
-        <div className="min-w-0">
-          <p className="text-[13px] leading-tight text-[#5B6B63]">{dateLine}</p>
-          <h2 className="mt-0.5 text-[22px] font-bold leading-tight">{title}</h2>
+      <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4">
+        <Link href={back.href} aria-label={`ফিরে যান: ${back.label}`} className="round-btn h-11! w-11! shrink-0">
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] leading-tight text-[#5B6B63]">{dateLine}</p>
+          <h2 className="truncate text-[19px] font-bold leading-tight">{title}</h2>
         </div>
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-label="আরও অপশন"
-            aria-expanded={open}
-            aria-haspopup="menu"
-            className="round-btn h-11! w-11!"
-          >
-            <MoreVertical className="h-5 w-5" />
-          </button>
-          {open && (
-            <>
-              <button type="button" aria-label="মেনু বন্ধ করুন" onClick={() => setOpen(false)} className="fixed inset-0 z-10 cursor-default" />
-              <div role="menu" className="absolute right-0 top-12 z-20 w-52 rounded-2xl border border-[#DDE3DB] bg-white p-1.5 text-sm shadow-xl">
-                {menu.map((m) =>
-                  m.href ? (
-                    <Link key={m.label} role="menuitem" href={m.href} onClick={() => setOpen(false)} className="block w-full rounded-xl px-3 py-2.5 text-left hover:bg-slate-100">
-                      {m.label}
-                    </Link>
-                  ) : (
-                    <button
-                      key={m.label}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpen(false);
-                        m.onSelect?.();
-                      }}
-                      className={`w-full rounded-xl px-3 py-2.5 text-left hover:bg-slate-100 ${m.danger ? "text-rose-600" : ""}`}
-                    >
-                      {m.label}
-                    </button>
-                  ),
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        {menu.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-label="আরও অপশন"
+              aria-expanded={open}
+              aria-haspopup="menu"
+              className="round-btn h-11! w-11!"
+            >
+              <MoreVertical className="h-5 w-5" />
+            </button>
+            {open && (
+              <>
+                <button type="button" aria-label="মেনু বন্ধ করুন" onClick={() => setOpen(false)} className="fixed inset-0 z-10 cursor-default" />
+                <div role="menu" className="absolute right-0 top-12 z-20 w-52 rounded-2xl border border-[#DDE3DB] bg-white p-1.5 text-sm shadow-xl">
+                  {menu.map((m) =>
+                    m.href ? (
+                      <Link key={m.label} role="menuitem" href={m.href} onClick={() => setOpen(false)} className="block w-full rounded-xl px-3 py-2.5 text-left hover:bg-slate-100">
+                        {m.label}
+                      </Link>
+                    ) : (
+                      <button
+                        key={m.label}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpen(false);
+                          m.onSelect?.();
+                        }}
+                        className={`w-full rounded-xl px-3 py-2.5 text-left hover:bg-slate-100 ${m.danger ? "text-rose-600" : ""}`}
+                      >
+                        {m.label}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {children}
@@ -106,7 +114,9 @@ export function AiControls({
   onMicStart,
   onMicStop,
   onSend,
-  switchTo,
+  side,
+  onWrite,
+  startWriting = false,
   placeholder = "লিখুন: দুপুরে ভাত ১২০ টাকা",
 }: {
   listening: boolean;
@@ -115,16 +125,20 @@ export function AiControls({
   onMicStart: () => void;
   onMicStop: () => void;
   onSend: (text: string) => void;
-  switchTo: { href: string; label: string; icon: LucideIcon };
+  side: { label: string; icon: LucideIcon; onClick: () => void };
+  /** When set, the "লিখুন" button calls this (e.g. opens the chat) instead of showing a text box. */
+  onWrite?: () => void;
+  /** Open with the text box showing. */
+  startWriting?: boolean;
   placeholder?: string;
 }) {
-  const [writingChosen, setWriting] = useState(false);
+  const [writingChosen, setWriting] = useState(startWriting);
   // Without speech support the text box is the only way in.
   const writing = writingChosen || !supported;
   const [draft, setDraft] = useState("");
   const downAt = useRef(0);
   const startedNow = useRef(false);
-  const SwitchIcon = switchTo.icon;
+  const SideIcon = side.icon;
 
   function send() {
     const text = draft.trim();
@@ -185,10 +199,15 @@ export function AiControls({
   return (
     <div className="grid grid-cols-3 items-end">
       <div className="flex flex-col items-center gap-1.5">
-        <button type="button" onClick={() => setWriting(true)} aria-label="লিখে জানান" className="round-btn">
-          <Keyboard className="h-5 w-5" />
+        <button
+          type="button"
+          onClick={() => (onWrite ? onWrite() : setWriting(true))}
+          aria-label={onWrite ? "AI চ্যাটে লিখুন" : "লিখে জানান"}
+          className="round-btn"
+        >
+          {onWrite ? <BotMessageSquare className="h-5 w-5" /> : <Keyboard className="h-5 w-5" />}
         </button>
-        <span className="text-[13px] font-medium">লিখুন</span>
+        <span className="text-[13px] font-medium">{onWrite ? "AI চ্যাট" : "লিখুন"}</span>
       </div>
 
       <div className="flex flex-col items-center gap-2">
@@ -229,10 +248,10 @@ export function AiControls({
       </div>
 
       <div className="flex flex-col items-center gap-1.5">
-        <Link href={switchTo.href} aria-label={switchTo.label} className="round-btn">
-          <SwitchIcon className="h-5 w-5" />
-        </Link>
-        <span className="text-[13px] font-medium">{switchTo.label}</span>
+        <button type="button" onClick={side.onClick} aria-label={side.label} className="round-btn">
+          <SideIcon className="h-5 w-5" />
+        </button>
+        <span className="text-[13px] font-medium">{side.label}</span>
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { currentMonth, isMonth } from "@/lib/format";
-import { getTransactions } from "@/lib/queries";
+import { getOpenDebts, getTransactions } from "@/lib/queries";
 import HomeClient from "./HomeClient";
 
 type Params = Promise<{ m?: string }>;
@@ -20,6 +20,8 @@ async function Home({ searchParams }: { searchParams: Params }) {
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
-  const rows = await getTransactions(supabase, month);
-  return <HomeClient key={month} rows={rows} />;
+  const [rows, debts] = await Promise.all([getTransactions(supabase, month), getOpenDebts(supabase)]);
+  const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
+  for (const d of debts) dues[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
+  return <HomeClient key={month} rows={rows} dues={dues} />;
 }

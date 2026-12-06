@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellRing, ChevronDown, LogOut, Sparkles } from "lucide-react";
+import { Bell, BellRing, ChevronDown, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -17,62 +17,43 @@ export interface BudgetAlert {
 /** Pages where the AI screen takes the whole space, header included. */
 export const AI_PATHS = ["/voice", "/chat"];
 
-export default function HeaderBar({ name, alerts }: { name: string; alerts: BudgetAlert[] }) {
+export default function HeaderBar({
+  name,
+  hasName,
+  alerts,
+}: {
+  /** The user's name, or their phone/email when they have not given one. */
+  name: string;
+  hasName: boolean;
+  alerts: BudgetAlert[];
+}) {
   const pathname = usePathname();
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   if (AI_PATHS.includes(pathname)) return null;
 
-  const initials = [...(name || "আমি")].slice(0, 2).join("");
+  const initials = hasName ? [...name].slice(0, 2).join("") : null;
 
   // The header's backdrop blur makes it the containing block of positioned children,
-  // so overlays that must cover the whole app are rendered next to it, not inside it.
+  // so the alerts dialog is rendered next to it, not inside it.
   return (
     <>
-      {menuOpen && (
-        <button type="button" aria-label="মেনু বন্ধ করুন" onClick={() => setMenuOpen(false)} className="absolute inset-0 z-15 cursor-default" />
-      )}
       <header className="relative z-20 shrink-0 border-b border-slate-100 bg-white/82 px-4 pb-3 pt-3 backdrop-blur-[14px] backdrop-saturate-[1.4]">
         <div className="flex items-center justify-between gap-2">
-          <div className="relative flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label="অ্যাকাউন্ট মেনু"
-              aria-expanded={menuOpen}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-700 text-base font-bold text-white shadow-sm"
-            >
-              {initials}
-            </button>
-            {menuOpen && (
-              <>
-                <div role="menu" className="absolute left-0 top-12 z-40 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl">
-                  <form action="/auth/signout" method="post">
-                    <button role="menuitem" className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-rose-600 hover:bg-rose-50">
-                      <LogOut className="h-4 w-4" />
-                      লগআউট
-                    </button>
-                  </form>
-                </div>
-              </>
-            )}
+          <Link href="/account" aria-label={`অ্যাকাউন্ট খুলুন${name ? `: ${name}` : ""}`} className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-700 text-base font-bold text-white shadow-sm">
+              {initials ?? <UserRound className="h-5 w-5" />}
+            </span>
             <div className="min-w-0">
               <p className="text-[11px] font-medium leading-none text-slate-400">আসসালামু আলাইকুম,</p>
-              <h1 className="mt-0.5 truncate text-base font-bold text-slate-900">{name || "স্বাগতম"}</h1>
+              <h1 className={`mt-0.5 truncate font-bold text-slate-900 ${hasName ? "text-base" : "font-num text-sm"}`}>
+                {name || "স্বাগতম"}
+              </h1>
             </div>
-          </div>
+          </Link>
 
           <div className="flex shrink-0 items-center gap-1.5">
             <MonthSelect />
-
-            <Link
-              href="/voice"
-              aria-label="AI সহকারী খুলুন"
-              className="rounded-xl bg-emerald-600 p-2 text-white transition hover:bg-emerald-700"
-            >
-              <Sparkles className="h-4 w-4" />
-            </Link>
 
             <button
               type="button"

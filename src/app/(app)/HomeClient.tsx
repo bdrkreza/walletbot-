@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, MessageCircle, Pencil, Receipt, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDownCircle, ArrowDownLeft, ArrowUpCircle, ArrowUpRight, ChevronRight, Eye, EyeOff, MessageCircle, Pencil, Plus, Receipt, Search, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -24,10 +24,16 @@ type Filter = (typeof FILTERS)[number]["key"];
 const SHORTCUTS = [
   { label: "মাসের সারাংশ", href: "/dashboard" },
   { label: "বাজেটের অবস্থা", href: "/budget" },
-  { label: "বাকি/পাওনা", href: "/dues" },
+  { label: "AI চ্যাট", href: "/chat" },
 ];
 
-export default function HomeClient({ rows }: { rows: TxRow[] }) {
+export interface DuesSummary {
+  toReceive: number;
+  toPay: number;
+  people: number;
+}
+
+export default function HomeClient({ rows, dues }: { rows: TxRow[]; dues: DuesSummary }) {
   const { openEntry, toast, confirm } = useAppUI();
   const [hidden, setHidden] = useState(false);
   const [wallet, setWallet] = useState<WalletId | "all">("all");
@@ -171,6 +177,31 @@ export default function HomeClient({ rows }: { rows: TxRow[] }) {
         </div>
       </section>
 
+      {/* Dues */}
+      <Link
+        href="/dues"
+        className="card-shadow flex items-center gap-3 rounded-2xl border border-slate-900/6 bg-white p-3.5 transition hover:border-emerald-300"
+      >
+        <div className="grid flex-1 grid-cols-2 gap-3">
+          <div>
+            <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+              <ArrowDownCircle className="h-3.5 w-3.5" /> পাবো
+            </span>
+            <span className="font-num block text-sm font-extrabold text-emerald-800">{money(dues.toReceive)}</span>
+          </div>
+          <div>
+            <span className="flex items-center gap-1 text-[11px] font-bold text-rose-700">
+              <ArrowUpCircle className="h-3.5 w-3.5" /> দেবো
+            </span>
+            <span className="font-num block text-sm font-extrabold text-rose-800">{money(dues.toPay)}</span>
+          </div>
+        </div>
+        <span className="flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-slate-500">
+          বাকি/পাওনা{dues.people > 0 ? ` (${dues.people} জন)` : ""}
+          <ChevronRight className="h-4 w-4" />
+        </span>
+      </Link>
+
       {/* Transactions */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
@@ -274,6 +305,18 @@ export default function HomeClient({ rows }: { rows: TxRow[] }) {
           )}
         </div>
       </section>
+
+      {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. */}
+      <div className="pointer-events-none sticky bottom-4 z-10 flex justify-end">
+        <button
+          type="button"
+          onClick={() => openEntry()}
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-slate-900/25 transition hover:bg-slate-800 active:scale-95"
+        >
+          <Plus className="h-5 w-5" strokeWidth={2.5} />
+          নতুন হিসাব
+        </button>
+      </div>
     </div>
   );
 }

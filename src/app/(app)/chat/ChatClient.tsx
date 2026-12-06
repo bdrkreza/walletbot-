@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, List, Sparkles, Users } from "lucide-react";
+import { Check, Plus, Sparkles, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
@@ -256,12 +256,9 @@ export default function ChatClient({
     <AiScreen
       dateLine={dateLine}
       title="AI চ্যাট"
+      back={{ href: "/voice", label: "আজকের হিসাব" }}
       listening={speech.listening}
-      menu={[
-        ...(hasUserMsgs ? [{ label: "চ্যাট মুছে নতুন শুরু", onSelect: askClear }] : []),
-        { label: "ফর্মে হিসাব যোগ", onSelect: () => openEntry() },
-        { label: "অ্যাপের হোমে যান", href: "/" },
-      ]}
+      menu={hasUserMsgs ? [{ label: "চ্যাট মুছে নতুন শুরু", onSelect: askClear, danger: true }] : []}
       controls={
         <AiControls
           listening={speech.listening}
@@ -270,7 +267,8 @@ export default function ChatClient({
           onMicStart={() => speech.start()}
           onMicStop={speech.stop}
           onSend={(t) => void send(t)}
-          switchTo={{ href: "/voice", label: "আজকের হিসাব", icon: List }}
+          side={{ label: "ফর্মে যোগ", icon: Plus, onClick: () => openEntry() }}
+          startWriting
           placeholder="হিসাব লিখুন…"
         />
       }

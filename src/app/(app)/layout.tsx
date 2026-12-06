@@ -5,19 +5,6 @@ import AutoSalary from "@/components/AutoSalary";
 import BottomNav from "@/components/BottomNav";
 import { HeaderFallback } from "@/components/HeaderBar";
 import PhoneFrameBar from "@/components/PhoneFrameBar";
-import { getOpenDebts } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
-
-async function NavWithDues() {
-  const supabase = await createClient();
-  let open = false;
-  try {
-    open = (await getOpenDebts(supabase)).length > 0;
-  } catch {
-    // The dot is only a hint; leave it off if the lookup fails.
-  }
-  return <BottomNav hasOpenDues={open} />;
-}
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -30,9 +17,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <AppHeader />
           </Suspense>
           <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto">{children}</main>
-          <Suspense fallback={<BottomNav />}>
-            <NavWithDues />
-          </Suspense>
+          <BottomNav />
           <AutoSalary />
         </AppUIProvider>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
@@ -160,11 +160,6 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
       dateLine={dateLine}
       title="আজকের হিসাব"
       listening={speech.listening}
-      menu={[
-        { label: "ফর্মে হিসাব যোগ", onSelect: () => openEntry() },
-        { label: "AI চ্যাট দেখুন", href: "/chat" },
-        { label: "অ্যাপের হোমে যান", href: "/" },
-      ]}
       controls={
         <AiControls
           listening={speech.listening}
@@ -176,7 +171,8 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
             dropReview();
             void understand(t, "text");
           }}
-          switchTo={{ href: "/chat", label: "চ্যাট", icon: MessageCircle }}
+          side={{ label: "ফর্মে যোগ", icon: Plus, onClick: () => openEntry() }}
+          onWrite={() => router.push("/chat")}
         />
       }
     >

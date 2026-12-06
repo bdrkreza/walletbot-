@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -50,7 +50,10 @@ export default function DuesClient({ debts }: { debts: Debt[] }) {
   }
 
   return (
-    <div className="space-y-4 px-4 pb-6 pt-4">
+    <div className="space-y-4 px-4 pb-6 pt-3">
+      <Link href="/" className="-mb-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700">
+        <ArrowLeft className="h-3.5 w-3.5" /> হোম
+      </Link>
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-900">বাকি ও পাওনার হিসাব</h2>

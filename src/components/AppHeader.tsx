@@ -2,6 +2,7 @@ import { budgetStatus } from "@/lib/budget";
 import { currentMonth } from "@/lib/format";
 import { getBudgets, getSettings, getTransactions } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
+import { displayName, userName } from "@/lib/user";
 import HeaderBar, { type BudgetAlert } from "./HeaderBar";
 
 /** App header with this month's budget alerts behind the bell. */
@@ -10,8 +11,8 @@ export default async function AppHeader() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const meta = user?.user_metadata ?? {};
-  const name: string = meta.full_name || meta.name || "";
+  const name = userName(user);
+  const shown = displayName(user);
 
   const alerts: BudgetAlert[] = [];
   try {
@@ -41,5 +42,5 @@ export default async function AppHeader() {
     console.error("header alerts failed", error);
   }
 
-  return <HeaderBar name={name} alerts={alerts} />;
+  return <HeaderBar name={shown} hasName={!!name} alerts={alerts} />;
 }
