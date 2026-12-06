@@ -195,3 +195,42 @@ export async function getOpenDebts(supabase: SupabaseClient): Promise<DebtRow[]>
     occurred_on: d.occurred_on as string,
   }));
 }
+
+export interface UserSettings {
+  monthlyBudget: number | null;
+  salaryAmount: number | null;
+  salaryDay: number | null;
+  salaryLastMonth: string | null;
+  /** True when the user_settings migration has not been applied yet. */
+  missing: boolean;
+}
+
+const NO_SETTINGS: UserSettings = {
+  monthlyBudget: null,
+  salaryAmount: null,
+  salaryDay: null,
+  salaryLastMonth: null,
+  missing: false,
+};
+
+export async function getSettings(supabase: SupabaseClient): Promise<UserSettings> {
+  const { data, error } = await supabase
+    .from("user_settings")
+    .select("monthly_budget, salary_amount, salary_day, salary_last_month")
+    .maybeSingle();
+
+  if (error) {
+    // Table not created yet: the rest of the app keeps working without these settings.
+    if (error.code === "42P01" || error.code === "PGRST205") return { ...NO_SETTINGS, missing: true };
+    throw new Error(error.message);
+  }
+  if (!data) return NO_SETTINGS;
+
+  return {
+    monthlyBudget: data.monthly_budget === null ? null : Number(data.monthly_budget),
+    salaryAmount: data.salary_amount === null ? null : Number(data.salary_amount),
+    salaryDay: data.salary_day === null ? null : Number(data.salary_day),
+    salaryLastMonth: (data.salary_last_month as string | null) ?? null,
+    missing: false,
+  };
+}

@@ -20,6 +20,8 @@ export interface DashData {
   fixedTotal: number;
   fixedNames: string[];
   budgets: { name: string; budget: number; spent: number; pct: number; level: "ok" | "warn" | "over" }[];
+  /** Total budget for the month across all expenses, when one is set. */
+  totalBudget: { budget: number; spent: number; pct: number; level: "ok" | "warn" | "over" } | null;
   debts: { person: string; direction: "lent" | "borrowed"; amount: number }[];
   latest: { id: string; category: string; color: string; note: string | null; date: string; amount: number }[];
 }
@@ -98,6 +100,9 @@ function Summary({ d }: { d: DashData }) {
   const variable = d.expense - d.fixedTotal;
   const toReceive = d.debts.filter((x) => x.direction === "lent").reduce((s, x) => s + x.amount, 0);
   const toPay = d.debts.filter((x) => x.direction === "borrowed").reduce((s, x) => s + x.amount, 0);
+  // With a total budget the daily allowance comes from what is left of it, else from cash in hand.
+  const budgetLeft = d.totalBudget ? d.totalBudget.budget - d.totalBudget.spent : null;
+  const spendable = budgetLeft ?? balance;
 
   return (
     <>
@@ -125,11 +130,13 @@ function Summary({ d }: { d: DashData }) {
       </section>
 
       <div className="grid grid-cols-2 gap-2.5">
-        {d.isCurrent && balance > 0 ? (
+        {d.isCurrent && spendable > 0 ? (
           <div className={`${card} p-3.5`}>
             <p className="text-sm text-muted">দিনে খরচ করা যায়</p>
-            <p className="text-xl font-bold text-brand">{taka(Math.floor(balance / d.daysLeft))}</p>
-            <p className="text-xs text-muted">হাতের টাকা ÷ {bn(d.daysLeft)} দিন</p>
+            <p className="text-xl font-bold text-brand">{taka(Math.floor(spendable / d.daysLeft))}</p>
+            <p className="text-xs text-muted">
+              {budgetLeft !== null ? "বাজেটের বাকি" : "হাতের টাকা"} ÷ {bn(d.daysLeft)} দিন
+            </p>
           </div>
         ) : (
           <div className={`${card} p-3.5`}>
@@ -149,11 +156,33 @@ function Summary({ d }: { d: DashData }) {
         <div className="flex items-center justify-between">
           <h2 className="font-bold">বাজেট</h2>
           <Link href="/budget" className="flex min-h-11 items-center text-sm font-semibold text-brand">
-            {d.budgets.length > 0 ? "বাজেট পেজ" : "বাজেট সেট করুন"}
+            {d.budgets.length > 0 || d.totalBudget ? "বাজেট পেজ" : "বাজেট সেট করুন"}
           </Link>
         </div>
+        {d.totalBudget && (
+          <div className="mb-3">
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="font-semibold">মোট বাজেট</span>
+              <span>
+                <b>{taka(d.totalBudget.spent)}</b> <span className="text-muted">/ {bn(d.totalBudget.budget)}</span>
+              </span>
+            </div>
+            <span className="mt-1.5 block h-2.5 rounded-full bg-line">
+              <span
+                className="block h-full rounded-full"
+                style={{ width: `${Math.min(d.totalBudget.pct, 100)}%`, background: STATUS[d.totalBudget.level].bar }}
+              />
+            </span>
+            <p className="mt-1 text-xs" style={{ color: STATUS[d.totalBudget.level].text }}>
+              {budgetLeft! >= 0 ? `${taka(budgetLeft!)} বাকি` : `${taka(-budgetLeft!)} বেশি খরচ হয়েছে`} ·{" "}
+              {bn(Math.round(d.totalBudget.pct))}%
+            </p>
+          </div>
+        )}
         {d.budgets.length === 0 ? (
-          <p className="text-sm text-muted">ক্যাটাগরি ধরে মাসিক সীমা দিলে এখানে কতটা খরচ হলো দেখা যাবে।</p>
+          !d.totalBudget && (
+            <p className="text-sm text-muted">মাসের মোট বাজেট বা ক্যাটাগরি ধরে সীমা দিলে এখানে কতটা খরচ হলো দেখা যাবে।</p>
+          )
         ) : (
           <ul className="flex flex-col gap-2.5">
             {d.budgets.slice(0, 4).map((b) => (

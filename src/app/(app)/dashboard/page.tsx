@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { colorFor } from "@/lib/categories";
 import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
 import { budgetStatus } from "@/lib/budget";
-import { getBudgets, getOpenDebts, getTransactions, type TxRow } from "@/lib/queries";
+import { getBudgets, getOpenDebts, getSettings, getTransactions, type TxRow } from "@/lib/queries";
 import DashboardTabs, { type DashData } from "./DashboardTabs";
 
 /** Large fixed monthly costs are left out of the daily chart so ordinary days stay readable. */
@@ -44,11 +44,12 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ m?: string 
   const month = isMonth(m) ? m : currentMonth();
   const prevMonth = shiftMonth(month, -1);
 
-  const [rows, prevAll, debts, budgets] = await Promise.all([
+  const [rows, prevAll, debts, budgets, settings] = await Promise.all([
     getTransactions(supabase, month),
     getTransactions(supabase, prevMonth),
     getOpenDebts(supabase),
     getBudgets(supabase),
+    getSettings(supabase),
   ]);
 
   const isCurrent = month === currentMonth();
@@ -127,6 +128,12 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ m?: string 
     fixedTotal,
     fixedNames: FIXED_CATEGORIES,
     budgets: budgetRows,
+    totalBudget: settings.monthlyBudget
+      ? (() => {
+          const st = budgetStatus(expense, settings.monthlyBudget);
+          return { budget: settings.monthlyBudget, spent: expense, pct: st.pct, level: st.level };
+        })()
+      : null,
     debts: [...debtMap.values()].sort((a, b) => b.amount - a.amount),
     latest,
   };

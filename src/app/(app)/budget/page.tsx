@@ -3,7 +3,7 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { EXPENSE_CATEGORIES, colorFor } from "@/lib/categories";
 import { currentMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
-import { getBudgets, getTransactions, type TxRow } from "@/lib/queries";
+import { getBudgets, getSettings, getTransactions, type TxRow } from "@/lib/queries";
 import BudgetClient, { type BudgetRow } from "./BudgetClient";
 
 export default function BudgetPage() {
@@ -28,10 +28,11 @@ async function Budget() {
   // Read request data (cookies) before the clock so this renders at request time.
   const supabase = await createClient();
   const month = currentMonth();
-  const [budgets, rows, lastRows] = await Promise.all([
+  const [budgets, rows, lastRows, settings] = await Promise.all([
     getBudgets(supabase),
     getTransactions(supabase, month),
     getTransactions(supabase, shiftMonth(month, -1)),
+    getSettings(supabase),
   ]);
 
   const spent = spentByCategory(rows);
@@ -49,7 +50,18 @@ async function Budget() {
   const [y, m, d] = todayDhaka().split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
 
+  const sum = (list: Map<string, number>) => [...list.values()].reduce((a, b) => a + b, 0);
+
   return (
-    <BudgetClient rows={data} monthLabel={monthLabel(month)} daysLeft={daysInMonth - d + 1} />
+    <BudgetClient
+      rows={data}
+      monthLabel={monthLabel(month)}
+      daysLeft={daysInMonth - d + 1}
+      monthlyBudget={settings.monthlyBudget}
+      totalSpent={sum(spent)}
+      lastTotalSpent={sum(lastSpent)}
+      salary={{ amount: settings.salaryAmount, day: settings.salaryDay }}
+      settingsMissing={settings.missing}
+    />
   );
 }
