@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { normalizePhone, phoneFromEmail } from "@/lib/phone";
 
 const PUBLIC_PATHS = ["/login", "/auth"];
 
@@ -35,13 +36,20 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
-  // Personal app: when ALLOWED_EMAILS is set, only those Google accounts may use it.
-  // Without this, anyone with a Google account could sign in and spend the Anthropic budget.
-  const allowed = (process.env.ALLOWED_EMAILS ?? "")
+  // Personal app: when ALLOWED_EMAILS is set, only those accounts may use it.
+  // Entries are emails (Google or password) or phone numbers (01XXXXXXXXX). Without this, anyone
+  // could sign up and spend the Anthropic budget.
+  const allowed = [process.env.ALLOWED_EMAILS, process.env.ALLOWED_PHONE]
+    .filter(Boolean)
+    .join(",")
     .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  if (user && allowed.length > 0 && !allowed.includes((user.email ?? "").toLowerCase())) {
+    .map((e) => e.trim())
+    .filter(Boolean)
+    .map((e) => normalizePhone(e) ?? e.toLowerCase());
+  const email = (user?.email ?? "").toLowerCase();
+  const phone = phoneFromEmail(email);
+  const identity = phone ?? email;
+  if (user && allowed.length > 0 && !allowed.includes(identity)) {
     await supabase.auth.signOut(); // clears the session cookies on `response`
     if (path === "/login") return response;
     const url = request.nextUrl.clone();

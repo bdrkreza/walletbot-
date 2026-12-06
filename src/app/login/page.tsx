@@ -1,15 +1,78 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { normalizePhone, phoneToEmail } from "@/lib/phone";
 
 function LoginCard() {
   const params = useSearchParams();
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(params.get("error") === "auth");
   const denied = params.get("error") === "denied" && !failed;
+
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  async function submitPhone(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    const id = phone.trim();
+    let loginEmail: string;
+    if (id.includes("@")) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) {
+        setFormError("সঠিক ইমেইল দিন।");
+        return;
+      }
+      loginEmail = id.toLowerCase();
+    } else {
+      const normalized = normalizePhone(id);
+      if (!normalized) {
+        setFormError("সঠিক ইমেইল বা মোবাইল নম্বর দিন (যেমন 017XXXXXXXX)।");
+        return;
+      }
+      loginEmail = phoneToEmail(normalized);
+    }
+    if (password.length < 6) {
+      setFormError("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।");
+      return;
+    }
+    setLoading(true);
+    const supabase = createClient();
+    const creds = { email: loginEmail, password };
+    const { data, error } =
+      mode === "login"
+        ? await supabase.auth.signInWithPassword(creds)
+        : await supabase.auth.signUp(creds);
+    if (error) {
+      const msg =
+        error.code === "invalid_credentials"
+          ? "ইমেইল/নম্বর বা পাসওয়ার্ড ভুল।"
+          : error.code === "user_already_exists"
+            ? "এই ইমেইল/নম্বরে আগেই অ্যাকাউন্ট আছে। লগইন করুন।"
+            : error.code === "over_email_send_rate_limit"
+              ? "Supabase-এ Confirm email চালু আছে। Dashboard → Authentication → Sign In / Providers এ এটি বন্ধ করে Save করুন।"
+              : error.code === "weak_password"
+              ? "পাসওয়ার্ড আরও শক্ত দিন।"
+              : "হয়নি। আবার চেষ্টা করুন।";
+      setFormError(msg);
+      setLoading(false);
+      return;
+    }
+    if (!data.session) {
+      // Email confirmation is still on in Supabase, or it is already registered.
+      setFormError("অ্যাকাউন্ট তৈরি হয়নি। লগইন করে দেখুন, অথবা Supabase-এ Confirm email বন্ধ করুন।");
+      setLoading(false);
+      return;
+    }
+    router.replace("/");
+    router.refresh();
+  }
 
   async function signInWithGoogle() {
     setLoading(true);
@@ -49,10 +112,95 @@ function LoginCard() {
         কথা বলুন বা লিখুন, হিসাব নিজে নিজে ক্যাটাগরি অনুযায়ী লেখা হবে।
       </p>
 
+      <form onSubmit={submitPhone} className="mt-8 space-y-3">
+        <div className="grid grid-cols-2 rounded-full border border-line p-1 text-sm font-semibold">
+          {(["login", "signup"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setMode(m);
+                setFormError("");
+              }}
+              className={`min-h-10 rounded-full transition ${mode === m ? "bg-brand text-white" : "text-muted"}`}
+            >
+              {m === "login" ? "লগইন" : "সাইন আপ"}
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          autoComplete="username"
+          autoCapitalize="none"
+          placeholder="ইমেইল বা মোবাইল নম্বর"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          className="min-h-12 w-full rounded-2xl border border-line bg-white px-4 outline-none focus:border-brand"
+        />
+        <div className="relative">
+          <input
+            type={showPassword ? "text" : "password"}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            placeholder="পাসওয়ার্ড"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="min-h-12 w-full rounded-2xl border border-line bg-white px-4 pr-12 outline-none focus:border-brand"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+            className="absolute inset-y-0 right-1 flex w-11 items-center justify-center text-muted hover:text-foreground"
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {showPassword ? (
+                <>
+                  <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19M14.12 14.12a3 3 0 11-4.24-4.24" />
+                  <path d="M1 1l22 22" />
+                </>
+              ) : (
+                <>
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </>
+              )}
+            </svg>
+          </button>
+        </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="min-h-12 w-full rounded-full bg-brand px-5 font-semibold text-white transition disabled:opacity-60"
+        >
+          {loading ? "অপেক্ষা করুন…" : mode === "login" ? "লগইন করুন" : "অ্যাকাউন্ট খুলুন"}
+        </button>
+        {formError && (
+          <p role="alert" className="text-sm text-[#c2432b]">
+            {formError}
+          </p>
+        )}
+      </form>
+
+      <div className="my-5 flex items-center gap-3 text-sm text-muted">
+        <span className="h-px flex-1 bg-line" />
+        অথবা
+        <span className="h-px flex-1 bg-line" />
+      </div>
+
       <button
         onClick={signInWithGoogle}
         disabled={loading}
-        className="mt-8 flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-line bg-white px-5 font-semibold transition hover:bg-background disabled:opacity-60"
+        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-line bg-white px-5 font-semibold transition hover:bg-background disabled:opacity-60"
       >
         <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
