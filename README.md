@@ -8,9 +8,7 @@ Stack: Next.js (App Router), TypeScript, Tailwind, Supabase (Postgres + Google a
 ## Local setup
 
 1. `npm install`
-2. Create a Supabase project, then run in the SQL Editor, in order:
-   - `supabase/schema.sql`
-   - `supabase/chat_history.sql`
+2. Create a Supabase project and apply the database migrations (see "Database migrations" below).
 3. Supabase > Authentication > Providers > Google: enable it with a Google OAuth client
    (redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`).
 4. `cp .env.example .env.local` and fill in the values.
@@ -25,6 +23,21 @@ Environment variables:
 | `ANTHROPIC_API_KEY` | console.anthropic.com | **server only** |
 | `ALLOWED_EMAILS` | you | comma-separated Google emails that may sign in. **Set it in production.** |
 | `ANTHROPIC_MODEL` | optional | default `claude-opus-5-5`; `claude-haiku-5-5` is much cheaper |
+
+## Database migrations
+
+Schema changes live in `supabase/migrations/`, one timestamped SQL file per change. To apply new ones:
+
+1. Once: `npm i -D supabase`, and add `SUPABASE_DB_URL` to `.env.local`
+   (Supabase Dashboard > Connect > Session pooler > URI, with your database password).
+2. `npm run db:migrate` applies the files the database has not seen yet
+   (`npm run db:migrate -- --dry` only lists them).
+
+A database first set up by hand in the SQL Editor (from the old `schema.sql` and `chat_history.sql`)
+needs `npm run db:baseline` once before the first `db:migrate`, so those two are not run again.
+
+To change the schema, add a new file such as `supabase/migrations/20270115090000_add_x.sql`; never edit one
+that has already been applied.
 
 ## Deploy to Vercel
 
