@@ -1,0 +1,66 @@
+// Browser speech recognition (Web Speech API) shared by the chat and the voice page.
+
+// Not in TypeScript's DOM lib, so type just what we use.
+export interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult:
+    | ((e: {
+        resultIndex: number;
+        results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+      }) => void)
+    | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type SpeechCtor = new () => SpeechRecognitionLike;
+
+export function getSpeechCtor(): SpeechCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechCtor;
+    webkitSpeechRecognition?: SpeechCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+export const noopSubscribe = () => () => {};
+
+export const VOICE_ERRORS: Record<string, string> = {
+  "not-allowed": "মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারে)।",
+  "service-not-allowed": "মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারে)।",
+  "no-speech": "কিছু শুনতে পাইনি। আবার বলুন।",
+  "audio-capture": "মাইক্রোফোন পাওয়া যায়নি।",
+  network: "ভয়েসের জন্য ইন্টারনেট সংযোগ লাগবে।",
+};
+
+/** Bangla recognition; it also catches common English words, which the parser understands. */
+export const VOICE_LANG = "bn-BD";
+
+/**
+ * Hand-off from the voice page to the chat: the voice page stores what was said here and
+ * navigates to "/", where the chat sends it once and removes it.
+ */
+export const PENDING_KEY = "walletbot:pending-message";
+
+export interface PendingMessage {
+  text: string;
+  source: "text" | "voice";
+}
+
+export function takePendingMessage(): PendingMessage | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PENDING_KEY);
+    const p = JSON.parse(raw) as Partial<PendingMessage>;
+    if (typeof p.text !== "string" || !p.text.trim()) return null;
+    return { text: p.text, source: p.source === "voice" ? "voice" : "text" };
+  } catch {
+    return null;
+  }
+}

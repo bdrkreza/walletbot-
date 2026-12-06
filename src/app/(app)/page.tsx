@@ -19,7 +19,7 @@ async function Chat() {
   }
 
   return (
-    <ChatClient name={user?.user_metadata?.full_name ?? "WalletBot"} history={history} />
+    <ChatClient name={user?.user_metadata?.full_name ?? ""} history={history} />
   );
 }
 

@@ -10,6 +10,7 @@ export interface HistoryMsg {
   rawText: string | null;
   source: "text" | "voice";
   status: "pending" | "saved" | "cancelled" | null;
+  at: string; // created_at, ISO timestamp
 }
 
 /** Most recent chat messages, oldest first. */
@@ -19,7 +20,7 @@ export async function getChatHistory(
 ): Promise<HistoryMsg[]> {
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id, kind, text, entries, raw_text, source, status")
+    .select("id, kind, text, entries, raw_text, source, status, created_at")
     .order("seq", { ascending: false })
     .limit(limit);
 
@@ -35,6 +36,7 @@ export async function getChatHistory(
       rawText: r.raw_text as string | null,
       source: r.source as HistoryMsg["source"],
       status: r.status as HistoryMsg["status"],
+      at: r.created_at as string,
     }));
 }
 

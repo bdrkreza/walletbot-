@@ -10,6 +10,16 @@ const TABS = [
     icon: <path d="M4 5h16v11H9l-5 4z" />,
   },
   {
+    href: "/voice",
+    label: "হিসাব",
+    icon: (
+      <>
+        <rect x="9" y="3" width="6" height="12" rx="3" />
+        <path d="M5 11a7 7 0 0014 0M12 18v3" />
+      </>
+    ),
+  },
+  {
     href: "/dashboard",
     label: "ড্যাশবোর্ড",
     icon: <path d="M5 20V11M12 20V4M19 20v-6" />,
@@ -38,7 +48,7 @@ export default function BottomNav() {
   return (
     <nav
       aria-label="প্রধান মেনু"
-      className="grid grid-cols-4 border-t border-line bg-card px-2 pb-2 pt-1"
+      className="grid grid-cols-5 border-t border-line bg-card px-1 pb-2 pt-1"
     >
       {TABS.map((t) => {
         const active = pathname === t.href;
