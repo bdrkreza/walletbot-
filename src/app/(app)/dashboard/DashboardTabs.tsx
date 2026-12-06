@@ -202,7 +202,7 @@ function Summary({ d }: { d: DashData }) {
           </ul>
         )}
         {d.debts.length > 0 && (
-          <Link href="/entries" className="mt-1 flex min-h-11 items-center text-sm font-semibold text-brand">
+          <Link href="/entries?t=debts" className="mt-1 flex min-h-11 items-center text-sm font-semibold text-brand">
             সব ধার দেখুন
           </Link>
         )}

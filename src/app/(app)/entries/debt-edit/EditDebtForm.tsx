@@ -121,7 +121,7 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
 
       <div className="grid grid-cols-2 gap-2">
         <Link
-          href={`/entries?m=${debt.date.slice(0, 7)}`}
+          href="/entries?t=debts"
           className="flex min-h-12 items-center justify-center rounded-full border border-line bg-card font-semibold"
         >
           বাতিল

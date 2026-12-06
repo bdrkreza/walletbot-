@@ -53,5 +53,5 @@ export async function updateDebt(
 
   revalidatePath("/entries");
   revalidatePath("/dashboard");
-  redirect(`/entries?m=${date.slice(0, 7)}`);
+  redirect("/entries?t=debts");
 }

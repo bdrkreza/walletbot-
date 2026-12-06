@@ -4,18 +4,12 @@ import DeleteButton from "@/components/DeleteButton";
 import MonthNav from "@/components/MonthNav";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { colorFor } from "@/lib/categories";
-import { currentMonth, dayLabel, isMonth, taka } from "@/lib/format";
-import { getOpenDebts, getSettledDebts, getTransactions, type TxRow } from "@/lib/queries";
-import { deleteDebt, deleteTransaction, settleDebt, unsettleDebt } from "./actions";
+import { bn, currentMonth, dayLabel, isMonth, taka } from "@/lib/format";
+import { getOpenDebts, getSettledDebts, getTransactions, type DebtRow } from "@/lib/queries";
+import { deleteDebt, settleDebt, unsettleDebt } from "./actions";
+import TxList from "./TxList";
 
-const FILTERS = [
-  { key: "all", label: "সব" },
-  { key: "expense", label: "খরচ" },
-  { key: "income", label: "আয়" },
-] as const;
-
-type Params = Promise<{ m?: string; k?: string }>;
+type Params = Promise<{ m?: string; t?: string }>;
 
 export default function EntriesPage({ searchParams }: { searchParams: Params }) {
   return (
@@ -26,149 +20,133 @@ export default function EntriesPage({ searchParams }: { searchParams: Params }) 
 }
 
 async function Entries({ searchParams }: { searchParams: Params }) {
-  const { m, k } = await searchParams;
+  const { m, t } = await searchParams;
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
-  const kind = k === "expense" || k === "income" ? k : "all";
-
-  const [all, debts, settled] = await Promise.all([
-    getTransactions(supabase, month),
-    getOpenDebts(supabase),
-    getSettledDebts(supabase),
-  ]);
-  const rows = kind === "all" ? all : all.filter((r) => r.kind === kind);
-
-  const groups = new Map<string, TxRow[]>();
-  for (const r of rows) {
-    const list = groups.get(r.occurred_on) ?? [];
-    list.push(r);
-    groups.set(r.occurred_on, list);
-  }
+  const tab = t === "debts" ? "debts" : "tx";
 
   return (
-    <main className="flex flex-col gap-4 px-5 py-5">
-      <MonthNav
-        month={month}
-        basePath="/entries"
-        extra={kind === "all" ? "" : `&k=${kind}`}
-      />
-
-      <div className="flex gap-2" role="tablist" aria-label="ফিল্টার">
-        {FILTERS.map((f) => (
+    <main className="flex flex-col gap-3 px-4 py-5">
+      <div
+        role="tablist"
+        aria-label="এন্ট্রির ধরন"
+        className="grid grid-cols-2 rounded-full bg-line/70 p-1"
+      >
+        {(
+          [
+            { key: "tx", label: "লেনদেন", href: `/entries?m=${month}` },
+            { key: "debts", label: "ধার ও পাওনা", href: `/entries?m=${month}&t=debts` },
+          ] as const
+        ).map((x) => (
           <Link
-            key={f.key}
-            href={`/entries?m=${month}${f.key === "all" ? "" : `&k=${f.key}`}`}
+            key={x.key}
+            href={x.href}
             role="tab"
-            aria-selected={kind === f.key}
-            className={`flex min-h-11 items-center rounded-full px-5 text-sm font-semibold ${
-              kind === f.key
-                ? "bg-brand text-white"
-                : "border border-line bg-card text-foreground"
+            aria-selected={tab === x.key}
+            className={`flex min-h-11 items-center justify-center rounded-full text-[15px] ${
+              tab === x.key ? "bg-card font-bold shadow-sm" : "font-semibold text-muted"
             }`}
           >
-            {f.label}
+            {x.label}
           </Link>
         ))}
       </div>
 
-      <p className="-mt-1 px-1 text-xs text-muted">এডিট করতে এন্ট্রির ওপর ট্যাপ করুন।</p>
-
-      {groups.size === 0 ? (
-        <p className="rounded-3xl border border-line bg-card py-10 text-center text-muted">
-          এই মাসে কোনো এন্ট্রি নেই।
-        </p>
+      {tab === "tx" ? (
+        <Transactions supabase={supabase} month={month} />
       ) : (
-        [...groups.entries()].map(([date, list]) => {
-          const net = list.reduce((s, r) => s + (r.kind === "income" ? r.amount : -r.amount), 0);
-          return (
-            <section key={date}>
-              <div className="mb-2 flex items-center justify-between px-1 text-sm">
-                <h2 className="font-semibold">{dayLabel(date)}</h2>
-                <span className="text-muted">
-                  {net < 0 ? "− " : net > 0 ? "+ " : ""}
-                  {taka(Math.abs(net))}
-                </span>
-              </div>
-              <ul className="divide-y divide-line rounded-3xl border border-line bg-card px-4">
-                {list.map((r) => {
-                  const name = r.category?.name ?? "অন্যান্য";
-                  return (
-                    <li key={r.id} className="flex items-center gap-1 py-1">
-                      <Link
-                        href={`/entries/edit?id=${r.id}`}
-                        aria-label={`${name} ${taka(r.amount)} এডিট করুন`}
-                        className="flex min-h-14 min-w-0 flex-1 items-center gap-3"
-                      >
-                        <span
-                          className="h-3 w-3 shrink-0 rounded-full"
-                          style={{ background: r.category?.color ?? colorFor(name) }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold">{name}</p>
-                          <p className="truncate text-xs text-muted">
-                            {r.note}
-                            {r.source === "voice" ? " · ভয়েস" : ""}
-                          </p>
-                        </div>
-                        <span
-                          className="font-bold"
-                          style={{ color: r.kind === "income" ? "#12805a" : "#c2432b" }}
-                        >
-                          {r.kind === "income" ? "+" : "−"} {taka(r.amount)}
-                        </span>
-                      </Link>
-                      <DeleteButton
-                        id={r.id}
-                        action={deleteTransaction}
-                        label={`${name} এন্ট্রি মুছুন`}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })
+        <Debts supabase={supabase} />
       )}
+    </main>
+  );
+}
 
-      <section className="mt-2">
-        <h2 className="mb-2 px-1 font-semibold">ধার ও পাওনা (বাকি)</h2>
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+async function Transactions({ supabase, month }: { supabase: Supabase; month: string }) {
+  const rows = await getTransactions(supabase, month);
+  const dayLabels = Object.fromEntries(
+    [...new Set(rows.map((r) => r.occurred_on))].map((d) => [d, dayLabel(d)]),
+  );
+
+  return (
+    <>
+      <MonthNav month={month} basePath="/entries" />
+      <TxList key={month} rows={rows} dayLabels={dayLabels} />
+    </>
+  );
+}
+
+const sumOf = (list: DebtRow[]) => list.reduce((s, d) => s + d.amount, 0);
+const people = (list: DebtRow[]) => new Set(list.map((d) => d.person)).size;
+
+async function Debts({ supabase }: { supabase: Supabase }) {
+  const [debts, settled] = await Promise.all([getOpenDebts(supabase), getSettledDebts(supabase)]);
+  const lent = debts.filter((d) => d.direction === "lent");
+  const borrowed = debts.filter((d) => d.direction === "borrowed");
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="rounded-2xl bg-[#e9f5ee] px-4 py-3 text-[#0d6446]">
+          <p className="text-sm">আমি পাব</p>
+          <p className="text-2xl font-bold">{taka(sumOf(lent))}</p>
+          <p className="text-xs">{lent.length ? `${bn(people(lent))} জনের কাছে` : "কেউ নেই"}</p>
+        </div>
+        <div className="rounded-2xl bg-[#fbece7] px-4 py-3 text-[#a33a20]">
+          <p className="text-sm">আমি দেব</p>
+          <p className="text-2xl font-bold">{taka(sumOf(borrowed))}</p>
+          <p className="text-xs">{borrowed.length ? `${bn(people(borrowed))} জনকে` : "কাউকে না"}</p>
+        </div>
+      </div>
+
+      <section>
+        <h2 className="mb-1.5 px-1 font-bold">বাকি আছে</h2>
         {debts.length === 0 ? (
-          <p className="rounded-3xl border border-line bg-card py-6 text-center text-muted">
+          <p className="rounded-3xl border border-line bg-card py-8 text-center text-muted">
             কোনো বাকি নেই।
           </p>
         ) : (
-          <ul className="divide-y divide-line rounded-3xl border border-line bg-card px-4">
-            {debts.map((d) => (
-              <li key={d.id} className="flex items-center gap-2 py-1">
-                <Link
-                  href={`/entries/debt-edit?id=${d.id}`}
-                  aria-label={`${d.person} ${taka(d.amount)} এডিট করুন`}
-                  className="flex min-h-14 min-w-0 flex-1 items-center gap-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{d.person}</p>
-                    <p className="truncate text-xs text-muted">
-                      {d.direction === "lent" ? "আমি পাব" : "আমি দেব"} · {dayLabel(d.occurred_on)}
-                    </p>
-                  </div>
-                  <span
-                    className="font-bold"
-                    style={{ color: d.direction === "lent" ? "#12805a" : "#c2432b" }}
+          <ul className="divide-y divide-line rounded-3xl border border-line bg-card px-3">
+            {debts.map((d) => {
+              const isLent = d.direction === "lent";
+              return (
+                <li key={d.id} className="flex items-center gap-2 py-2">
+                  <Link
+                    href={`/entries/debt-edit?id=${d.id}`}
+                    aria-label={`${d.person} ${taka(d.amount)} এডিট করুন`}
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5"
                   >
-                    {taka(d.amount)}
-                  </span>
-                </Link>
-                <form action={settleDebt}>
-                  <input type="hidden" name="id" value={d.id} />
-                  <button className="min-h-11 rounded-full border border-line px-3 text-xs font-semibold">
-                    মিটেছে
-                  </button>
-                </form>
-                <DeleteButton id={d.id} action={deleteDebt} label={`${d.person}-এর ধার মুছুন`} />
-              </li>
-            ))}
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${
+                        isLent ? "bg-[#e6f4ec] text-[#0d6446]" : "bg-[#fceae5] text-[#a33a20]"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {[...d.person][0]}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{d.person}</p>
+                      <p className="truncate text-xs text-muted">
+                        {isLent ? "আমাকে দেবে" : "আমি দেব"} · {dayLabel(d.occurred_on)}
+                        {d.note ? ` · ${d.note}` : ""}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 font-bold ${isLent ? "text-[#0d6446]" : "text-[#a33a20]"}`}>
+                      {taka(d.amount)}
+                    </span>
+                  </Link>
+                  <form action={settleDebt}>
+                    <input type="hidden" name="id" value={d.id} />
+                    <button className="min-h-11 rounded-full border border-line px-3 text-xs font-semibold">
+                      মিটেছে
+                    </button>
+                  </form>
+                  <DeleteButton id={d.id} action={deleteDebt} label={`${d.person}-এর ধার মুছুন`} />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -176,7 +154,7 @@ async function Entries({ searchParams }: { searchParams: Params }) {
       {settled.length > 0 && (
         <details className="group rounded-3xl border border-line bg-card px-4">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between font-semibold">
-            <span>মিটে যাওয়া ধার ({settled.length}টি)</span>
+            <span>মিটে যাওয়া ধার ({bn(settled.length)}টি)</span>
             <svg
               width="18"
               height="18"
@@ -214,6 +192,10 @@ async function Entries({ searchParams }: { searchParams: Params }) {
           </ul>
         </details>
       )}
-    </main>
+
+      <p className="rounded-2xl bg-[#eef6f1] px-3 py-2.5 text-sm text-[#0d6446]">
+        নতুন ধার চ্যাটে বলেই যোগ করা যায়, যেমন: &quot;সাকিবকে ২০০০ টাকা ধার দিলাম&quot;।
+      </p>
+    </>
   );
 }
