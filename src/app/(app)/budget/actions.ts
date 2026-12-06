@@ -3,51 +3,35 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { EXPENSE_CATEGORIES, colorFor } from "@/lib/categories";
-import { parseAmountInput } from "@/lib/budget";
 
-export interface BudgetState {
-  status: "idle" | "ok" | "error";
+export interface SaveBudgetResult {
+  ok: boolean;
   message: string;
 }
 
-export async function saveBudgets(
-  _prev: BudgetState,
-  formData: FormData,
-): Promise<BudgetState> {
-  const rows: {
-    name: string;
-    kind: "expense";
-    color: string;
-    monthly_budget: number | null;
-  }[] = [];
-
-  for (let i = 0; i < EXPENSE_CATEGORIES.length; i++) {
-    const name = EXPENSE_CATEGORIES[i];
-    const raw = formData.get(`budget-${i}`);
-    const value = parseAmountInput(typeof raw === "string" ? raw : "");
-
-    if (Number.isNaN(value) || (value !== null && value >= 1e9)) {
-      return { status: "error", message: `“${name}”-এর অঙ্কটি ঠিক নয়। শুধু সংখ্যা লিখুন।` };
-    }
-    // Blank clears the budget; 0 is treated the same as no budget.
-    rows.push({
-      name,
-      kind: "expense",
-      color: colorFor(name),
-      monthly_budget: value && value > 0 ? value : null,
-    });
+/** Sets (or, with null or 0, removes) one expense category's monthly budget. */
+export async function saveBudget(name: string, amount: number | null): Promise<SaveBudgetResult> {
+  if (!(EXPENSE_CATEGORIES as readonly string[]).includes(name)) {
+    return { ok: false, message: "ক্যাটাগরিটি পাওয়া যায়নি।" };
+  }
+  if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount >= 1e9)) {
+    return { ok: false, message: "অঙ্কটি ঠিক নয়। শুধু সংখ্যা লিখুন।" };
   }
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("categories")
-    .upsert(rows, { onConflict: "user_id,name" });
+  const { error } = await supabase.from("categories").upsert(
+    {
+      name,
+      kind: "expense",
+      color: colorFor(name),
+      monthly_budget: amount && amount > 0 ? Math.round(amount * 100) / 100 : null,
+    },
+    { onConflict: "user_id,name" },
+  );
 
-  if (error) {
-    return { status: "error", message: "সেভ হয়নি। আবার চেষ্টা করুন।" };
-  }
+  if (error) return { ok: false, message: "সেভ হয়নি। আবার চেষ্টা করুন।" };
 
   revalidatePath("/budget");
   revalidatePath("/dashboard");
-  return { status: "ok", message: "বাজেট সেভ হয়েছে।" };
+  return { ok: true, message: amount ? "সীমা সেভ হয়েছে।" : "সীমা তুলে দেওয়া হয়েছে।" };
 }
