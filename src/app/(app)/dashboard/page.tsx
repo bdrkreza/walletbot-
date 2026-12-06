@@ -22,9 +22,10 @@ export default function DashboardPage({
 
 async function Dashboard({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { m } = await searchParams;
+  // createClient() marks the rest as request-time work; the clock must be read after it.
+  const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
 
-  const supabase = await createClient();
   const [rows, debts, budgets] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),

@@ -27,10 +27,11 @@ export default function EntriesPage({ searchParams }: { searchParams: Params }) 
 
 async function Entries({ searchParams }: { searchParams: Params }) {
   const { m, k } = await searchParams;
+  // createClient() marks the rest as request-time work; the clock must be read after it.
+  const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
   const kind = k === "expense" || k === "income" ? k : "all";
 
-  const supabase = await createClient();
   const [all, debts, settled] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),

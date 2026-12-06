@@ -50,3 +50,7 @@ create policy "own transactions" on public.transactions
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own debts" on public.debts
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Table privileges for the API role (new Supabase projects no longer grant these automatically;
+-- without them queries fail with "permission denied for table ..."). RLS above still applies.
+grant select, insert, update, delete on public.categories, public.transactions, public.debts to authenticated;

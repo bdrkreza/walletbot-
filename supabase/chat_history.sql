@@ -20,3 +20,8 @@ alter table public.chat_messages enable row level security;
 drop policy if exists "own chat messages" on public.chat_messages;
 create policy "own chat messages" on public.chat_messages
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Table privileges for the API role (new Supabase projects no longer grant these automatically;
+-- without them every query fails with "permission denied for table chat_messages"). RLS above
+-- still limits each user to their own rows.
+grant select, insert, update, delete on public.chat_messages to authenticated;
