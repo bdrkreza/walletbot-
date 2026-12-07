@@ -422,14 +422,6 @@ function AllBudgetsSheet({
             </div>
           </section>
         ))}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
-        >
-          শেষ
-        </button>
       </div>
     </Sheet>
   );
