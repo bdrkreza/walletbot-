@@ -1,13 +1,16 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { categoryStats } from "@/lib/category-stats";
+import { categoryStats, catOf } from "@/lib/category-stats";
 import { currentMonth, isMonth, monthLabel, shiftMonth } from "@/lib/format";
 import { getCatalog } from "@/lib/custom-categories";
-import { getBudgets, getTransactions } from "@/lib/queries";
+import { getBudgets, getTransactions, type TxRow } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import CategoriesClient from "./CategoriesClient";
 
 type Params = Promise<{ m?: string }>;
+
+/** Transactions shown in a category's pop-up. */
+const RECENT = 3;
 
 export default function CategoriesPage({ searchParams }: { searchParams: Params }) {
   return (
@@ -29,6 +32,13 @@ async function Categories({ searchParams }: { searchParams: Params }) {
     getCatalog(),
   ]);
 
+  // Each category's latest few transactions (rows come newest first), for its pop-up.
+  const recent: Record<string, TxRow[]> = {};
+  for (const r of rows) {
+    const list = (recent[`${r.kind}:${catOf(r)}`] ??= []);
+    if (list.length < RECENT) list.push(r);
+  }
+
   return (
     <CategoriesClient
       key={month}
@@ -37,6 +47,7 @@ async function Categories({ searchParams }: { searchParams: Params }) {
       monthLabel={monthLabel(month)}
       expense={categoryStats(catalog, rows, "expense", lastRows, budgets)}
       income={categoryStats(catalog, rows, "income", lastRows)}
+      recent={recent}
     />
   );
 }

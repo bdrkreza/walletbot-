@@ -10,7 +10,9 @@ import CatIcon, { IconByName } from "@/components/CatIcon";
 import { NewCategoryTile } from "@/components/CategoryPicker";
 import type { Kind } from "@/lib/categories";
 import type { CategoryStat } from "@/lib/category-stats";
+import type { TxRow } from "@/lib/queries";
 import { bn, money, shiftMonth } from "@/lib/format";
+import CategoryModal from "./CategoryModal";
 
 const KINDS = [
   { key: "expense", label: "ব্যয়" },
@@ -30,6 +32,7 @@ export default function CategoriesClient({
   monthLabel,
   expense,
   income,
+  recent,
 }: {
   /** The month shown, YYYY-MM. */
   ym: string;
@@ -38,12 +41,16 @@ export default function CategoriesClient({
   monthLabel: string;
   expense: CategoryStat[];
   income: CategoryStat[];
+  /** Latest transactions per category, keyed "kind:name". */
+  recent: Record<string, TxRow[]>;
 }) {
   const catalog = useCatalog();
   const { toast } = useAppUI();
   const [kind, setKind] = useState<Kind>("expense");
   const [query, setQuery] = useState("");
   const [making, setMaking] = useState(false);
+  // The category whose pop-up is open.
+  const [open, setOpen] = useState<string | null>(null);
 
   const stats = kind === "expense" ? expense : income;
   const byName = new Map(stats.map((s) => [s.name, s]));
@@ -179,7 +186,7 @@ export default function CategoriesClient({
                 name={c.name}
                 heat={heatOf(c.name, t)}
                 mine={!!c.customId}
-                href={href(c.name)}
+                onOpen={() => setOpen(c.name)}
                 amount={t}
               />
             ))}
@@ -198,6 +205,19 @@ export default function CategoriesClient({
           </span>
           <ChevronRight className="h-4.5 w-4.5" />
         </Link>
+      )}
+
+      {open && (
+        <CategoryModal
+          name={open}
+          kind={kind}
+          stat={byName.get(open)}
+          kindTotal={total}
+          recent={recent[`${kind}:${open}`] ?? []}
+          monthLabel={monthLabel}
+          href={href(open)}
+          onClose={() => setOpen(null)}
+        />
       )}
 
       {making && (
@@ -219,13 +239,13 @@ function HeatTile({
   name,
   heat,
   mine,
-  href,
+  onOpen,
   amount,
 }: {
   name: string;
   heat: Heat;
   mine: boolean;
-  href: string;
+  onOpen: () => void;
   amount: number;
 }) {
   const catalog = useCatalog();
@@ -233,8 +253,9 @@ function HeatTile({
   const icon = catalog.styleFor(name).icon;
 
   return (
-    <Link
-      href={href}
+    <button
+      type="button"
+      onClick={onOpen}
       aria-label={`${name}: ${amount > 0 ? money(amount) : "এই মাসে লেনদেন নেই"}`}
       className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-1 text-center"
     >
@@ -264,6 +285,6 @@ function HeatTile({
       <span className={`font-num -mt-1 w-full truncate text-[10px] ${heat === "none" ? "text-slate-400" : "font-bold text-slate-900"}`}>
         {amount > 0 ? money(amount) : "—"}
       </span>
-    </Link>
+    </button>
   );
 }
