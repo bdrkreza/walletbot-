@@ -1,10 +1,12 @@
 "use client";
 
-import { SlidersHorizontal, Target, Wallet } from "lucide-react";
+import { ChevronRight, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
-import { Sheet } from "@/components/Sheet";
+import { CategoryTile, GroupHeader } from "@/components/CategoryPicker";
+import { Modal, Sheet } from "@/components/Sheet";
+import { groupsFor } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
 import { bn, money, taka } from "@/lib/format";
 import { saveBudget, saveMonthlyBudget, saveSalary, type SaveBudgetResult } from "./actions";
@@ -74,6 +76,13 @@ export default function BudgetClient({
     spent: totalSpent,
     lastMonth: lastTotalSpent,
   };
+
+  // Saved from a popup over the budgets grid: the grid stays open and shows the new value.
+  function savedInGrid(message: string) {
+    setEditing(null);
+    setEditingTotal(false);
+    toast(message);
+  }
 
   function saved(message: string) {
     setEditing(null);
@@ -219,7 +228,8 @@ export default function BudgetClient({
           monthlyBudget={monthlyBudget}
           settingsMissing={settingsMissing}
           onClose={() => setEditingAll(false)}
-          onSaved={saved}
+          onEdit={setEditing}
+          onEditTotal={() => setEditingTotal(true)}
         />
       )}
 
@@ -229,7 +239,7 @@ export default function BudgetClient({
           row={editing}
           daysLeft={daysLeft}
           onClose={() => setEditing(null)}
-          onSaved={saved}
+          onSaved={editingAll ? savedInGrid : saved}
         />
       )}
 
@@ -241,7 +251,7 @@ export default function BudgetClient({
           presets={[20000, 30000, 50000]}
           onSave={saveMonthlyBudget}
           onClose={() => setEditingTotal(false)}
-          onSaved={saved}
+          onSaved={editingAll ? savedInGrid : saved}
         />
       )}
 
@@ -252,111 +262,80 @@ export default function BudgetClient({
   );
 }
 
-/** The design's "মাসিক বাজেট নির্ধারণ" sheet: every limit in one form. */
+/** "মাসিক বাজেট নির্ধারণ": every category's limit in a service grid; a tap edits one in a popup. */
 function AllBudgetsSheet({
   rows,
   monthlyBudget,
   settingsMissing,
   onClose,
-  onSaved,
+  onEdit,
+  onEditTotal,
 }: {
   rows: BudgetRow[];
   monthlyBudget: number | null;
   settingsMissing: boolean;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onEdit: (row: BudgetRow) => void;
+  onEditTotal: () => void;
 }) {
-  const [total, setTotal] = useState(monthlyBudget ? String(monthlyBudget) : "");
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(rows.map((r) => [r.name, r.budget ? String(r.budget) : ""])),
-  );
-  const [error, setError] = useState("");
-  const [pending, startTransition] = useTransition();
-
-  const read = (text: string) => {
-    const v = parseAmountInput(text);
-    return v === null ? null : Number.isFinite(v) && v >= 0 && v < 1e9 ? v || null : Number.NaN;
-  };
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const nextTotal = read(total);
-    const changes = rows
-      .map((r) => ({ name: r.name, before: r.budget, after: read(values[r.name] ?? "") }))
-      .filter((c) => c.after !== c.before);
-    if ((nextTotal !== null && Number.isNaN(nextTotal)) || changes.some((c) => c.after !== null && Number.isNaN(c.after))) {
-      setError("শুধু সংখ্যা লিখুন, যেমন ৫০০০।");
-      return;
-    }
-    setError("");
-    startTransition(async () => {
-      if (!settingsMissing && nextTotal !== monthlyBudget) {
-        const res = await saveMonthlyBudget(nextTotal);
-        if (!res.ok) return setError(res.message);
-      }
-      for (const c of changes) {
-        const res = await saveBudget(c.name, c.after);
-        if (!res.ok) return setError(`${c.name}: ${res.message}`);
-      }
-      onSaved("বাজেট আপডেট করা হয়েছে");
-    });
-  }
-
-  const input =
-    "font-num w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-6 pr-2 text-xs font-extrabold focus:border-emerald-500 focus:outline-hidden";
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const set = rows.filter((r) => r.budget).length;
 
   return (
-    <Sheet title="মাসিক বাজেট নির্ধারণ (৳)" onClose={onClose} tall={false}>
-      <form onSubmit={submit} className="space-y-3 p-5">
-        <div className="space-y-2.5">
-          {!settingsMissing && (
-            <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 p-2.5">
-              <span className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                  <Target className="h-4 w-4" />
-                </span>
-                <span className="text-xs font-bold text-slate-800">মাসের মোট বাজেট</span>
-              </span>
-              <span className="relative w-28">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">৳</span>
-                <input aria-label="মাসের মোট বাজেট" inputMode="numeric" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="নেই" className={input} />
-              </span>
-            </div>
-          )}
-          {rows.map((r) => (
-            <div key={r.name} className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 p-2.5">
-              <span className="flex items-center gap-2">
-                <CatIcon name={r.name} />
-                <span className="text-xs font-bold text-slate-800">{r.name}</span>
-              </span>
-              <span className="relative w-28">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">৳</span>
-                <input
-                  aria-label={`${r.name} বাজেট`}
-                  inputMode="numeric"
-                  value={values[r.name] ?? ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [r.name]: e.target.value }))}
-                  placeholder="নেই"
-                  className={input}
-                />
-              </span>
-            </div>
-          ))}
-        </div>
-        <p className="text-[11px] text-slate-400">ঘর খালি রাখলে সেই সীমা থাকবে না।</p>
-        {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-600">
-            {error}
-          </p>
+    <Sheet title="মাসিক বাজেট নির্ধারণ (৳)" onClose={onClose}>
+      <div className="space-y-4 p-5">
+        <p className="-mt-1 text-[11px] text-slate-500">
+          খাতে ট্যাপ করে সীমা দিন বা বদলান · <span className="font-num">{bn(set)}</span>টি খাতে সীমা দেওয়া আছে
+        </p>
+
+        {!settingsMissing && (
+          <button
+            type="button"
+            onClick={onEditTotal}
+            className="flex w-full items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-left transition hover:border-emerald-400"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+              <Target className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold text-slate-800">মাসের মোট বাজেট</span>
+              <span className="font-num block text-sm font-extrabold text-emerald-800">{monthlyBudget ? money(monthlyBudget) : "নেই"}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-emerald-700" />
+          </button>
         )}
+
+        {groupsFor("expense").map((g) => (
+          <section key={g.id}>
+            <GroupHeader group={g} />
+            <div className="grid grid-cols-4 gap-x-1 gap-y-3">
+              {g.categories.map((c) => {
+                const r = byName.get(c.name);
+                if (!r) return null;
+                return (
+                  <CategoryTile
+                    key={c.name}
+                    name={c.name}
+                    selected={r.budget !== null}
+                    dim={r.budget === null}
+                    label={`${c.name}: ${r.budget ? `সীমা ${money(r.budget)}` : "সীমা নেই"}`}
+                    line={r.budget ? money(r.budget) : "নেই"}
+                    onClick={() => onEdit(r)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ))}
+
         <button
-          type="submit"
-          disabled={pending}
-          className="mt-2 w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-md transition hover:bg-emerald-700 disabled:opacity-60"
+          type="button"
+          onClick={onClose}
+          className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
         >
-          {pending ? "সংরক্ষণ হচ্ছে…" : "বাজেট সংরক্ষণ করুন"}
+          শেষ
         </button>
-      </form>
+      </div>
     </Sheet>
   );
 }
@@ -503,13 +482,34 @@ function BudgetSheet({
   color,
   onClose,
   children,
+  popup = false,
 }: {
   title: string;
   subtitle: string;
   color: string;
   onClose: () => void;
   children: ReactNode;
+  /** Centered popup instead of a bottom sheet. */
+  popup?: boolean;
 }) {
+  if (popup)
+    return (
+      <Modal label={title} onClose={onClose}>
+        <div className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} />
+              {title}
+            </h3>
+            <button type="button" onClick={onClose} aria-label="বন্ধ করুন" className="rounded-xl bg-slate-100 p-1.5 text-slate-500 hover:text-slate-800">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="-mt-2 text-xs text-slate-500">{subtitle}</p>
+          {children}
+        </div>
+      </Modal>
+    );
   return (
     <Sheet
       title={
@@ -578,6 +578,7 @@ function EditSheet({
       subtitle={`এ মাসে খরচ ${taka(row.spent)}${row.lastMonth > 0 ? ` · গত মাসে ${taka(row.lastMonth)}` : ""}`}
       color={row.color}
       onClose={onClose}
+      popup
     >
         <form
           onSubmit={(e) => {
