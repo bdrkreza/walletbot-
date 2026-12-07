@@ -45,7 +45,10 @@ export function GroupHeader({
   );
 }
 
-/** A category tile: icon, name and a line under it. Renders a link when given href. */
+/**
+ * A category in a service grid: a round icon with its name and a line under it.
+ * Renders a link when given href.
+ */
 export function CategoryTile({
   name,
   line,
@@ -63,25 +66,27 @@ export function CategoryTile({
   onClick?: () => void;
   label?: string;
 }) {
-  const cls = `relative flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border px-2 pb-2.5 pt-3 text-center transition ${
-    selected
-      ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500"
-      : `border-slate-200/80 bg-white hover:border-emerald-300 ${dim ? "opacity-60 hover:opacity-100" : ""}`
+  const cls = `group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-1 text-center transition ${
+    dim && !selected ? "opacity-55 hover:opacity-100" : ""
   }`;
   const body = (
     <>
-      {selected && (
-        <span className="absolute right-1.5 top-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-          <Check className="h-3 w-3" strokeWidth={3} />
-        </span>
-      )}
-      <CatIcon name={name} size="xl" />
-      <span className="w-full truncate text-xs font-bold text-slate-800">
+      <span
+        className={`relative rounded-full p-0.5 ring-2 transition group-hover:scale-105 group-active:scale-95 ${
+          selected ? "ring-emerald-500" : "ring-transparent"
+        }`}
+      >
+        <CatIcon name={name} size="round" />
+        {selected && (
+          <span className="absolute -right-0.5 -top-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white">
+            <Check className="h-3 w-3" strokeWidth={3} />
+          </span>
+        )}
+      </span>
+      <span className={`line-clamp-2 text-[11px] font-semibold leading-tight ${selected ? "text-emerald-700" : "text-slate-700"}`}>
         {name}
       </span>
-      <span
-        className={`font-num -mt-1 w-full truncate text-[10px] ${selected ? "font-semibold text-emerald-700" : "text-slate-400"}`}
-      >
+      <span className={`font-num -mt-1 w-full truncate text-[10px] ${selected ? "font-semibold text-emerald-700" : "text-slate-400"}`}>
         {line}
       </span>
     </>
@@ -93,23 +98,18 @@ export function CategoryTile({
       </Link>
     );
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      aria-label={label}
-      className={cls}
-    >
+    <button type="button" onClick={onClick} aria-pressed={selected} aria-label={label} className={cls}>
       {body}
     </button>
   );
 }
 
-/** Splits a list into rows of three, the grid's width. */
+/** Columns in a category grid. */
+export const GRID_COLS = 4;
+
+/** Splits a list into the grid's rows. */
 export const rowsOf = <T,>(list: T[]) =>
-  Array.from({ length: Math.ceil(list.length / 3) }, (_, i) =>
-    list.slice(i * 3, i * 3 + 3),
-  );
+  Array.from({ length: Math.ceil(list.length / GRID_COLS) }, (_, i) => list.slice(i * GRID_COLS, (i + 1) * GRID_COLS));
 
 const typesLine = (c: CategoryDef) => `${bn(c.subs.length)}টি ধরন`;
 
@@ -221,7 +221,7 @@ export default function CategoryPicker({
           groupsFor(kind).map((g) => (
             <section key={g.id}>
               <GroupHeader group={g} />
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-x-1 gap-y-3">
                 {rowsOf(g.categories).map((row, i) => (
                   <Fragment key={i}>
                     {row.map((c) => (
@@ -302,7 +302,7 @@ function TypeChips({
     }`;
   return (
     <div
-      className="col-span-3 animate-fade rounded-2xl bg-slate-50 p-3"
+      className="col-span-4 animate-fade rounded-2xl bg-slate-50 p-3"
       role="group"
       aria-label={`${def.name}: ধরন`}
     >

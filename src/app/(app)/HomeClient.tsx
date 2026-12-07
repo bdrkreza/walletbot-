@@ -1,12 +1,33 @@
 "use client";
 
-import { ArrowDownCircle, ArrowDownLeft, ArrowUpCircle, ArrowUpRight, ChevronRight, Eye, EyeOff, LayoutGrid, MessageCircle, Pencil, Plus, Receipt, Search, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowDownCircle,
+  ArrowDownLeft,
+  ArrowUpCircle,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  MessageCircle,
+  Mic,
+  Pencil,
+  PieChart,
+  Plus,
+  Receipt,
+  Search,
+  Target,
+  Trash2,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletIcon from "@/components/WalletIcon";
-import { colorFor, slugFor, subName } from "@/lib/categories";
+import { slugFor, subName } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import { money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
@@ -22,11 +43,24 @@ const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number]["key"];
 
-const SHORTCUTS = [
-  { label: "মাসের সারাংশ", href: "/dashboard" },
-  { label: "বাজেটের অবস্থা", href: "/budget" },
-  { label: "AI চ্যাট", href: "/chat" },
+/** Quick actions; the first row always shows, the rest behind "আরও দেখুন". */
+type Action = { label: string; icon: LucideIcon; tone: string } & (
+  | { href: string }
+  | { entry: "expense" | "income" | "due" }
+);
+const ACTIONS: Action[] = [
+  { label: "ব্যয় যোগ", icon: ArrowUpRight, tone: "bg-rose-50 text-rose-600", entry: "expense" },
+  { label: "আয় যোগ", icon: ArrowDownLeft, tone: "bg-emerald-50 text-emerald-600", entry: "income" },
+  { label: "বাকি/পাওনা", icon: Users, tone: "bg-amber-50 text-amber-600", entry: "due" },
+  { label: "বলে হিসাব", icon: Mic, tone: "bg-slate-900 text-white", href: "/voice" },
+  { label: "AI চ্যাট", icon: MessageCircle, tone: "bg-violet-50 text-violet-600", href: "/chat" },
+  { label: "বাজেট", icon: Target, tone: "bg-teal-50 text-teal-600", href: "/budget" },
+  { label: "বিশ্লেষণ", icon: PieChart, tone: "bg-sky-50 text-sky-600", href: "/dashboard" },
+  { label: "খাতসমূহ", icon: LayoutGrid, tone: "bg-orange-50 text-orange-600", href: "/categories" },
 ];
+
+/** Categories shown before "আরও দেখুন". */
+const CATS_FOLDED = 8;
 
 export interface DuesSummary {
   toReceive: number;
@@ -49,6 +83,8 @@ export default function HomeClient({
   const [wallet, setWallet] = useState<WalletId | "all">("all");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [moreActions, setMoreActions] = useState(false);
+  const [moreCats, setMoreCats] = useState(false);
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
@@ -66,9 +102,8 @@ export default function HomeClient({
     return out;
   }, [rows]);
 
-  const topCats = categoryStats(scoped, "expense")
-    .filter((s) => s.total > 0)
-    .slice(0, 6);
+  // Every expense category, busiest first.
+  const cats = categoryStats(scoped, "expense");
   const catHref = (name?: string) =>
     `/categories${name ? `/${slugFor(name)}` : ""}${month ? `?m=${month}` : ""}`;
 
@@ -98,7 +133,7 @@ export default function HomeClient({
   return (
     <div className="space-y-4 px-4 pb-6 pt-3.5">
       {/* Hero balance */}
-      <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-emerald-600 via-emerald-700 to-teal-800 p-5 text-white shadow-lg shadow-emerald-700/20">
+      <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-emerald-600 via-emerald-700 to-teal-800 p-5 pb-13 text-white shadow-lg shadow-emerald-700/20">
         <div className="hero-pattern pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute -bottom-8 -right-8 h-36 w-36 rounded-full bg-white/10 blur-xl" />
         <div className="relative z-10">
@@ -127,41 +162,28 @@ export default function HomeClient({
         </div>
       </section>
 
-      {/* AI assistant entry */}
-      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold leading-tight text-slate-900">AI হিসাব সহকারী</h3>
-            <p className="text-[11px] leading-snug text-slate-500">লিখে বা বলে হিসাব রাখুন</p>
-          </div>
+      {/* Quick actions, tucked under the hero */}
+      <section className="card-shadow relative z-10 -mt-9 mx-1 rounded-3xl border border-slate-900/6 bg-white px-2 pb-1 pt-4">
+        <div className="grid grid-cols-4 gap-y-3">
+          {(moreActions ? ACTIONS : ACTIONS.slice(0, 4)).map((a) => {
+            const icon = (
+              <span className={`flex h-13 w-13 items-center justify-center rounded-full ${a.tone}`} aria-hidden="true">
+                <a.icon className="h-6 w-6" />
+              </span>
+            );
+            return "href" in a ? (
+              <ServiceItem key={a.label} icon={icon} label={a.label} href={a.href} />
+            ) : (
+              <ServiceItem key={a.label} icon={icon} label={a.label} onClick={() => openEntry(a.entry)} />
+            );
+          })}
         </div>
-        <Link
-          href="/voice"
-          className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-slate-100 px-3.5 py-3 text-left text-xs text-slate-500 transition hover:bg-slate-200/70"
-        >
-          <MessageCircle className="h-4 w-4 text-slate-400" />
-          <span className="flex-1 truncate">যেমন: &quot;আজ বাজারে ৮০০ টাকা খরচ, ক্যাশে&quot;</span>
-          <ArrowUpRight className="h-4 w-4 text-emerald-600" />
-        </Link>
-        <div className="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto">
-          {SHORTCUTS.map((s) => (
-            <Link
-              key={s.href}
-              href={s.href}
-              className="shrink-0 rounded-full border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700"
-            >
-              {s.label}
-            </Link>
-          ))}
-        </div>
+        <FoldToggle open={moreActions} onToggle={() => setMoreActions((v) => !v)} />
       </section>
 
       {/* Wallets */}
-      <section>
-        <div className="mb-2 flex items-center justify-between">
+      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white px-2 pb-3 pt-3.5">
+        <div className="mb-3 flex items-center justify-between px-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">ওয়ালেট ও অ্যাকাউন্ট</h3>
           {wallet !== "all" && (
             <button type="button" onClick={() => setWallet("all")} className="text-[11px] font-semibold text-emerald-600 hover:underline">
@@ -169,28 +191,17 @@ export default function HomeClient({
             </button>
           )}
         </div>
-        <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
-          {WALLETS.map((w) => {
-            const active = wallet === w.id;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setWallet(active ? "all" : w.id)}
-                className={`w-32 shrink-0 rounded-2xl border p-3 text-left transition ${
-                  active ? "border-slate-900 bg-slate-900 text-white shadow-md" : "border-slate-200/80 bg-white text-slate-800 hover:border-emerald-300"
-                }`}
-              >
-                <div className="mb-2 flex items-center justify-between">
-                  <WalletIcon id={w.id} />
-                  {active && <span className="h-2 w-2 rounded-full bg-emerald-400" />}
-                </div>
-                <span className={`block truncate text-[11px] font-medium ${active ? "text-slate-300" : "text-slate-500"}`}>{w.label}</span>
-                <span className="font-num mt-0.5 block truncate text-xs font-extrabold">{shown(balances.get(w.id) ?? 0)}</span>
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-4 gap-y-3">
+          {WALLETS.map((w) => (
+            <ServiceItem
+              key={w.id}
+              icon={<WalletIcon id={w.id} size="round" />}
+              label={w.label}
+              value={shown(balances.get(w.id) ?? 0)}
+              active={wallet === w.id}
+              onClick={() => setWallet(wallet === w.id ? "all" : w.id)}
+            />
+          ))}
         </div>
       </section>
 
@@ -220,42 +231,26 @@ export default function HomeClient({
       </Link>
 
       {/* Spending by category */}
-      <section>
-        <div className="mb-2 flex items-center justify-between">
+      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white px-2 pb-1 pt-3.5">
+        <div className="mb-3 flex items-center justify-between px-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">খাত অনুযায়ী খরচ</h3>
           <Link href={catHref()} className="flex items-center text-[11px] font-semibold text-emerald-600 hover:underline">
-            সব খাত <ChevronRight className="h-3.5 w-3.5" />
+            বিস্তারিত <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-        {topCats.length === 0 ? (
-          <Link
-            href={catHref()}
-            className="flex items-center gap-2.5 rounded-2xl border border-dashed border-slate-200 bg-white/60 p-3 text-[11px] font-semibold text-slate-500"
-          >
-            <LayoutGrid className="h-4 w-4" /> এই মাসে এখনো কোনো খরচ নেই, খাতগুলো দেখুন
-          </Link>
-        ) : (
-          <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
-            {topCats.map((s) => (
-              <Link
-                key={s.name}
-                href={catHref(s.name)}
-                className="card-shadow relative w-28 shrink-0 overflow-hidden rounded-2xl border border-slate-900/6 bg-white p-3 transition hover:-translate-y-px hover:border-emerald-200"
-              >
-                <span
-                  className="pointer-events-none absolute -right-5 -top-5 h-14 w-14 rounded-full opacity-15"
-                  style={{ background: colorFor(s.name) }}
-                />
-                <CatIcon name={s.name} size="md" />
-                <span className="mt-2 block truncate text-[11px] font-medium text-slate-500">{s.name}</span>
-                <span className="font-num block truncate text-xs font-extrabold text-slate-900">{shown(s.total)}</span>
-                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-slate-100">
-                  <span className="block h-full rounded-full" style={{ width: `${s.share}%`, background: colorFor(s.name) }} />
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
+        <div className="grid grid-cols-4 gap-y-3">
+          {(moreCats ? cats : cats.slice(0, CATS_FOLDED)).map((s) => (
+            <ServiceItem
+              key={s.name}
+              icon={<CatIcon name={s.name} size="round" />}
+              label={s.name}
+              value={s.total > 0 ? shown(s.total) : "—"}
+              dim={s.total === 0}
+              href={catHref(s.name)}
+            />
+          ))}
+        </div>
+        {cats.length > CATS_FOLDED && <FoldToggle open={moreCats} onToggle={() => setMoreCats((v) => !v)} />}
       </section>
 
       {/* Transactions */}
@@ -374,6 +369,66 @@ export default function HomeClient({
           নতুন হিসাব
         </button>
       </div>
+    </div>
+  );
+}
+
+/** One cell of a service grid: a round icon with its label (and value) under it. */
+function ServiceItem({
+  icon,
+  label,
+  value,
+  href,
+  onClick,
+  active = false,
+  dim = false,
+}: {
+  icon: ReactNode;
+  label: string;
+  value?: string;
+  href?: string;
+  onClick?: () => void;
+  active?: boolean;
+  dim?: boolean;
+}) {
+  const cls = `group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-1 text-center transition ${dim ? "opacity-55 hover:opacity-100" : ""}`;
+  const body = (
+    <>
+      <span
+        className={`rounded-full p-0.5 ring-2 transition group-hover:scale-105 group-active:scale-95 ${
+          active ? "ring-emerald-500" : "ring-transparent"
+        }`}
+      >
+        {icon}
+      </span>
+      <span className={`line-clamp-2 text-[11px] font-semibold leading-tight ${active ? "text-emerald-700" : "text-slate-700"}`}>{label}</span>
+      {value && <span className="font-num -mt-1 w-full truncate text-[10px] font-bold text-slate-500">{value}</span>}
+    </>
+  );
+  return href ? (
+    <Link href={href} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} aria-pressed={active || undefined} className={cls}>
+      {body}
+    </button>
+  );
+}
+
+/** "আরও দেখুন ⌄" / "বন্ধ করুন ⌃" under a service grid. */
+function FoldToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <div className="mt-1 flex justify-center">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex items-center gap-1 rounded-t-2xl px-4 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50"
+      >
+        {open ? "বন্ধ করুন" : "আরও দেখুন"}
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
     </div>
   );
 }

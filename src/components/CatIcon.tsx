@@ -46,12 +46,12 @@ export default function CatIcon({
   size = "md",
 }: {
   name: string;
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl" | "round";
 }) {
   const s = styleFor(name);
   const Icon = ICONS[s.icon] ?? Layers;
-  const box = size === "xl" ? "h-12 w-12 rounded-2xl" : size === "lg" ? "h-10 w-10 rounded-2xl" : size === "md" ? "h-8 w-8 rounded-xl" : "h-7 w-7 rounded-lg";
-  const icon = size === "sm" ? "h-3.5 w-3.5" : size === "xl" ? "h-5 w-5" : "h-4 w-4";
+  const box = size === "round" ? "h-13 w-13 rounded-full" : size === "xl" ? "h-12 w-12 rounded-2xl" : size === "lg" ? "h-10 w-10 rounded-2xl" : size === "md" ? "h-8 w-8 rounded-xl" : "h-7 w-7 rounded-lg";
+  const icon = size === "sm" ? "h-3.5 w-3.5" : size === "round" ? "h-6 w-6" : size === "xl" ? "h-5 w-5" : "h-4 w-4";
   return (
     <span className={`${box} ${s.tile} flex shrink-0 items-center justify-center`} aria-hidden="true">
       <Icon className={icon} />

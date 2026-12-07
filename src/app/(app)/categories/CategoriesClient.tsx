@@ -94,22 +94,26 @@ export default function CategoriesClient({
       </div>
 
       {groups.length === 0 && (
-        <p className="rounded-2xl border border-slate-200/70 bg-white p-6 text-center text-xs font-semibold text-slate-500">কিছু পাওয়া যায়নি</p>
+        <p className="rounded-2xl border border-slate-200/70 bg-white p-6 text-center text-xs font-semibold text-slate-500">
+          কিছু পাওয়া যায়নি
+        </p>
       )}
 
       {groups.map((g) => {
         const groupTotal = g.categories.reduce((a, c) => a + (byName.get(c.name)?.total ?? 0), 0);
         return (
-          <section key={g.id}>
-            <GroupHeader
-              group={g}
-              aside={
-                <span className="font-num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                  {groupTotal > 0 ? money(groupTotal) : bn(g.categories.length)}
-                </span>
-              }
-            />
-            <div className="grid grid-cols-3 gap-2">
+          <section key={g.id} className={`${CARD} px-2 pb-3 pt-3.5`}>
+            <div className="px-2">
+              <GroupHeader
+                group={g}
+                aside={
+                  <span className="font-num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                    {groupTotal > 0 ? money(groupTotal) : bn(g.categories.length)}
+                  </span>
+                }
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-x-1 gap-y-3">
               {g.categories.map((c) => {
                 const s = byName.get(c.name);
                 const spent = s && s.total > 0;
@@ -121,11 +125,7 @@ export default function CategoriesClient({
                     dim={!spent}
                     label={`${c.name}: ${spent ? money(s.total) : "এই মাসে লেনদেন নেই"}`}
                     line={
-                      spent ? (
-                        <span className="font-bold text-slate-700">{money(s.total)}</span>
-                      ) : (
-                        `${bn(c.subs.length)}টি ধরন`
-                      )
+                      spent ? <span className="font-bold text-slate-700">{money(s.total)}</span> : `${bn(c.subs.length)}টি ধরন`
                     }
                   />
                 );
