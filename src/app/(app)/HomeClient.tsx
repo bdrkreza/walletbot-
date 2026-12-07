@@ -27,7 +27,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletIcon from "@/components/WalletIcon";
-import { slugFor, subName } from "@/lib/categories";
+import { useCatalog } from "@/components/CatalogProvider";
 import { categoryStats } from "@/lib/category-stats";
 import { money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
@@ -88,6 +88,7 @@ export default function HomeClient({
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
+  const catalog = useCatalog();
   const scoped = wallet === "all" ? rows : rows.filter((r) => r.wallet === wallet);
   let income = 0;
   let expense = 0;
@@ -103,9 +104,9 @@ export default function HomeClient({
   }, [rows]);
 
   // Every expense category, busiest first.
-  const cats = categoryStats(scoped, "expense");
+  const cats = categoryStats(catalog, scoped, "expense");
   const catHref = (name?: string) =>
-    `/categories${name ? `/${slugFor(name)}` : ""}${month ? `?m=${month}` : ""}`;
+    `/categories${name ? `/${catalog.slugFor(name)}` : ""}${month ? `?m=${month}` : ""}`;
 
   const q = query.trim().toLowerCase();
   const list = scoped.filter(
@@ -113,7 +114,7 @@ export default function HomeClient({
       (filter === "all" || r.kind === filter) &&
       (!q ||
         catName(r).toLowerCase().includes(q) ||
-        (subName(catName(r), r.sub) ?? "").includes(q) ||
+        (catalog.subName(catName(r), r.sub) ?? "").includes(q) ||
         (r.note ?? "").toLowerCase().includes(q) ||
         walletMeta(r.wallet).label.includes(q)),
   );
@@ -319,7 +320,7 @@ export default function HomeClient({
                         {isIncome ? "+" : "-"}
                         {money(r.amount)}
                       </span>
-                      <span className="block max-w-24 truncate text-[10px] text-slate-400">{subName(name, r.sub) ?? name}</span>
+                      <span className="block max-w-24 truncate text-[10px] text-slate-400">{catalog.subName(name, r.sub) ?? name}</span>
                     </div>
                     <div className="flex flex-col gap-1 border-l border-slate-100 pl-1">
                       <button

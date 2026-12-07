@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { colorFor } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import { currentMonth, isMonth, todayDhaka } from "@/lib/format";
 import { getTransactions, getTransactionsBetween } from "@/lib/queries";
 import AnalyticsClient, { type AnalyticsData } from "./AnalyticsClient";
@@ -37,9 +37,10 @@ async function Dashboard({ searchParams }: { searchParams: Params }) {
   const end = month === currentMonth() ? today : lastDay;
   const start = addDays(end, -6);
 
-  const [rows, weekRows] = await Promise.all([
+  const [rows, weekRows, catalog] = await Promise.all([
     getTransactions(supabase, month),
     getTransactionsBetween(supabase, start, addDays(end, 1)),
+    getCatalog(),
   ]);
 
   const byCat = new Map<string, number>();
@@ -60,7 +61,7 @@ async function Dashboard({ searchParams }: { searchParams: Params }) {
 
   const data: AnalyticsData = {
     categories: [...byCat.entries()]
-      .map(([name, total]) => ({ name, total, color: colorFor(name) }))
+      .map(([name, total]) => ({ name, total, color: catalog.colorFor(name) }))
       .sort((a, b) => b.total - a.total),
     week,
   };

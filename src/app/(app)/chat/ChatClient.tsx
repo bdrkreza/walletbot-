@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
-import { categoryLabel } from "@/lib/categories";
+import { useCatalog } from "@/components/CatalogProvider";
 import { money } from "@/lib/format";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
@@ -142,6 +142,7 @@ export default function ChatClient({
   context: ChatContext;
   dateLine: string;
 }) {
+  const catalog = useCatalog();
   const { openEntry, confirm, toast } = useAppUI();
   const [msgs, setMsgs] = useState<Msg[]>(() => [welcome(name), ...history.map((h, i) => fromHistory(h, i + 1))]);
   const [busy, setBusy] = useState(false);
@@ -344,7 +345,7 @@ export default function ChatClient({
                               <p className="truncate text-[11px] text-slate-500">
                                 {debt
                                   ? "বাকি/পাওনা তালিকায়"
-                                  : `${categoryLabel(e.category, e.subcategory)} · ${walletMeta(e.wallet).label} · ${TYPE_LABEL[e.type]}`}
+                                  : `${catalog.categoryLabel(e.category, e.subcategory)} · ${walletMeta(e.wallet).label} · ${TYPE_LABEL[e.type]}`}
                               </p>
                             </div>
                             <span

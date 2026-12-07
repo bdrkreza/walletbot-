@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, colorFor, validSub } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import { writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
@@ -62,14 +62,14 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
   }
 
   const kind = input.mode === "income" ? "income" : "expense";
-  const allowed: readonly string[] = kind === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  const catalog = await getCatalog();
   const category = String(input.category ?? "");
-  if (!allowed.includes(category)) return { ok: false, message: "খাত নির্বাচন করুন।" };
+  if (!catalog.names(kind).includes(category)) return { ok: false, message: "খাত নির্বাচন করুন।" };
   const wallet = isWallet(input.wallet) ? input.wallet : "cash";
 
   const { data: cat, error: catError } = await supabase
     .from("categories")
-    .upsert({ name: category, kind, color: colorFor(category) }, { onConflict: "user_id,name" })
+    .upsert({ name: category, kind, color: catalog.colorFor(category) }, { onConflict: "user_id,name" })
     .select("id")
     .single();
   if (catError) return FAILED;
@@ -81,7 +81,7 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     note: note || category,
     occurred_on: input.date,
     wallet,
-    subcategory: validSub(category, input.sub),
+    subcategory: catalog.validSub(category, input.sub),
   };
 
   if (input.id) {

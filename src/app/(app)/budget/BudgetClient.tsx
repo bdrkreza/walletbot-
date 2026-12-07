@@ -4,10 +4,10 @@ import { ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } 
 import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
+import { useCatalog } from "@/components/CatalogProvider";
 import { CatGlyph } from "@/components/CatIcon";
 import { CategoryTile, GroupHeader } from "@/components/CategoryPicker";
 import { Modal, Sheet } from "@/components/Sheet";
-import { groupsFor } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
 import { bn, money, taka } from "@/lib/format";
 import { saveBudget, saveMonthlyBudget, saveSalary, type SaveBudgetResult } from "./actions";
@@ -373,6 +373,7 @@ function AllBudgetsSheet({
   onEdit: (row: BudgetRow) => void;
   onEditTotal: () => void;
 }) {
+  const catalog = useCatalog();
   const byName = new Map(rows.map((r) => [r.name, r]));
   const set = rows.filter((r) => r.budget).length;
 
@@ -400,7 +401,7 @@ function AllBudgetsSheet({
           </button>
         )}
 
-        {groupsFor("expense").map((g) => (
+        {catalog.groupsFor("expense").map((g) => (
           <section key={g.id}>
             <GroupHeader group={g} />
             <div className="grid grid-cols-4 gap-x-1 gap-y-3">

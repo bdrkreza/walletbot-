@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { EXPENSE_CATEGORIES, colorFor } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import { bn, taka, todayDhaka } from "@/lib/format";
 import { getSettings, getTransactions } from "@/lib/queries";
 import { addSalaryIfDue, SALARY_CATEGORY, salaryDate } from "@/lib/salary";
@@ -14,7 +14,8 @@ export interface SaveBudgetResult {
 
 /** Sets (or, with null or 0, removes) one expense category's monthly budget. */
 export async function saveBudget(name: string, amount: number | null): Promise<SaveBudgetResult> {
-  if (!(EXPENSE_CATEGORIES as readonly string[]).includes(name)) {
+  const catalog = await getCatalog();
+  if (!catalog.names("expense").includes(name)) {
     return { ok: false, message: "ক্যাটাগরিটি পাওয়া যায়নি।" };
   }
   if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount >= 1e9)) {
@@ -26,7 +27,7 @@ export async function saveBudget(name: string, amount: number | null): Promise<S
     {
       name,
       kind: "expense",
-      color: colorFor(name),
+      color: catalog.colorFor(name),
       monthly_budget: amount && amount > 0 ? Math.round(amount * 100) / 100 : null,
     },
     { onConflict: "user_id,name" },

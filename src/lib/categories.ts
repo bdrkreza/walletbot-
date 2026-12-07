@@ -23,6 +23,10 @@ export interface CategoryDef {
   icon: string;
   color: string;
   tile: string;
+  /** Tile tint, set only on the user's own categories (they have no Tailwind tile). */
+  tint?: string;
+  /** The categories row id of a user's own category. */
+  customId?: string;
   subs: SubCategory[];
 }
 
@@ -342,70 +346,227 @@ export const GROUPS: CategoryGroup[] = [
   },
 ];
 
-export const ALL_CATEGORIES: CategoryDef[] = GROUPS.flatMap((g) => g.categories);
-const BY_NAME = new Map(ALL_CATEGORIES.map((c) => [c.name, c]));
-const GROUP_OF = new Map(GROUPS.flatMap((g) => g.categories.map((c) => [c.name, g] as const)));
+/* ---------- The user's own categories ---------- */
 
-export const groupsFor = (kind: Kind) => GROUPS.filter((g) => g.kind === kind);
-export const categoryDef = (name: string) => BY_NAME.get(name) ?? null;
-export const groupOf = (name: string) => GROUP_OF.get(name) ?? null;
+/** A category the user made, as stored in the categories table. */
+export interface CustomCategory {
+  id: string;
+  name: string;
+  kind: Kind;
+  /** Icon name, one of CUSTOM_ICONS. */
+  icon: string;
+  /** One of CUSTOM_COLORS' colours. */
+  color: string;
+  /** The id of the group it sits in. */
+  group: string;
+  subs: { id: string; name: string }[];
+}
 
-export const EXPENSE_CATEGORIES: readonly string[] = ALL_CATEGORIES.filter((c) => c.kind === "expense").map((c) => c.name);
-export const INCOME_CATEGORIES: readonly string[] = ALL_CATEGORIES.filter((c) => c.kind === "income").map((c) => c.name);
+/** Icons a user's category can take (names as in components/CatIcon). */
+export const CUSTOM_ICONS = [
+  "paw", "wifi", "dumbbell", "baby", "plane", "gift", "coffee", "phone",
+  "music", "game", "scissors", "wrench", "shirt", "fuel", "tv", "leaf",
+  "laptop", "pill", "school", "home", "car", "utensils", "briefcase", "coins",
+] as const;
 
-export const colorFor = (name: string) => BY_NAME.get(name)?.color ?? "#64748B";
+/** Colours a user's category can take: the icon's colour and its round tile's tint. */
+export const CUSTOM_COLORS = [
+  { color: "#059669", tint: "#ecfdf5" },
+  { color: "#0284c7", tint: "#f0f9ff" },
+  { color: "#ea580c", tint: "#fff7ed" },
+  { color: "#d97706", tint: "#fffbeb" },
+  { color: "#e11d48", tint: "#fff1f2" },
+  { color: "#7c3aed", tint: "#f5f3ff" },
+  { color: "#db2777", tint: "#fdf2f8" },
+  { color: "#0d9488", tint: "#f0fdfa" },
+  { color: "#4f46e5", tint: "#eef2ff" },
+  { color: "#475569", tint: "#f1f5f9" },
+] as const;
 
-/** Icon name (see components/CatIcon) and Tailwind tile classes per category. */
+export const NAME_MAX = 24;
+export const SUBS_MAX = 12;
+
+const tintOf = (color: string) =>
+  CUSTOM_COLORS.find((c) => c.color === color.toLowerCase())?.tint ?? "#f1f5f9";
+
+/** The group a new category lands in when its own is unknown. */
+const fallbackGroup = (kind: Kind) => GROUPS.filter((g) => g.kind === kind).at(-1)!;
+
+const BUILT_IN = new Set(GROUPS.flatMap((g) => g.categories.map((c) => c.name)));
+
+/** True for a name the app's own catalog already uses. */
+export const isBuiltIn = (name: string) => BUILT_IN.has(name);
+
+function customDef(c: CustomCategory): CategoryDef {
+  return {
+    name: c.name,
+    slug: `my-${c.id}`,
+    en: "",
+    kind: c.kind,
+    icon: c.icon,
+    color: c.color,
+    tile: "",
+    tint: tintOf(c.color),
+    customId: c.id,
+    subs: c.subs.map((s) => ({ ...s, en: "" })),
+  };
+}
+
+/** Icon name and colours per category. */
 export interface CategoryStyle {
   icon: string;
+  /** Tailwind tile classes, for the app's own categories. */
   tile: string;
+  /** Icon colour and tile tint, for the user's own categories. */
+  color?: string;
+  tint?: string;
   short: string;
 }
-
-export function styleFor(name: string): CategoryStyle {
-  const c = BY_NAME.get(name) ?? BY_NAME.get("অন্যান্য")!;
-  return { icon: c.icon, tile: c.tile, short: BY_NAME.has(name) ? c.name : name };
-}
-
-export const subsOf = (name: string) => BY_NAME.get(name)?.subs ?? [];
-
-/** The type's id when the category has it, otherwise null. */
-export const validSub = (category: string, id: unknown) =>
-  typeof id === "string" && subsOf(category).some((s) => s.id === id) ? id : null;
-
-export const subName = (category: string, id: string | null | undefined) =>
-  (id && subsOf(category).find((s) => s.id === id)?.name) || null;
-
-/** "যাতায়াত › রিকশা ও CNG", or just the category when no type is set. */
-export const categoryLabel = (category: string, sub?: string | null) => {
-  const s = subName(category, sub);
-  return s ? `${category} › ${s}` : category;
-};
-
-/** URL slugs, so category pages have plain ASCII paths (/categories/food). */
-export const slugFor = (name: string) => BY_NAME.get(name)?.slug ?? "other";
-export const CATEGORY_SLUGS = ALL_CATEGORIES.map((c) => c.slug);
-
-/** The category name for a slug, or null when no category has it. */
-export const categoryBySlug = (slug: string) => ALL_CATEGORIES.find((c) => c.slug === slug)?.name ?? null;
-
-export const kindOf = (name: string): Kind => BY_NAME.get(name)?.kind ?? "expense";
 
 export interface SearchHit {
   category: CategoryDef;
   sub: SubCategory | null;
 }
 
-/** Categories and types whose Bangla name or English words contain the query. */
-export function searchCategories(query: string, kind: Kind): SearchHit[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const has = (...texts: string[]) => texts.some((t) => t.toLowerCase().includes(q));
-  const hits: SearchHit[] = [];
-  for (const c of ALL_CATEGORIES) {
-    if (c.kind !== kind) continue;
-    if (has(c.name, c.en)) hits.push({ category: c, sub: null });
-    for (const s of c.subs) if (has(s.name, s.en)) hits.push({ category: c, sub: s });
+/** The app's categories plus the user's own: everything that reads the list goes through one. */
+export interface Catalog {
+  custom: CustomCategory[];
+  all: CategoryDef[];
+  groupsFor: (kind: Kind) => CategoryGroup[];
+  categoryDef: (name: string) => CategoryDef | null;
+  groupOf: (name: string) => CategoryGroup | null;
+  /** Category names of a kind, in catalog order. */
+  names: (kind: Kind) => string[];
+  colorFor: (name: string) => string;
+  styleFor: (name: string) => CategoryStyle;
+  subsOf: (name: string) => SubCategory[];
+  /** The type's id when the category has it, otherwise null. */
+  validSub: (category: string, id: unknown) => string | null;
+  subName: (category: string, id: string | null | undefined) => string | null;
+  /** "যাতায়াত › রিকশা ও CNG", or just the category when no type is set. */
+  categoryLabel: (category: string, sub?: string | null) => string;
+  /** URL slug, so category pages have plain ASCII paths (/categories/food). */
+  slugFor: (name: string) => string;
+  /** The category name for a slug, or null when no category has it. */
+  categoryBySlug: (slug: string) => string | null;
+  kindOf: (name: string) => Kind;
+  /** Categories and types whose Bangla name or English words contain the query. */
+  searchCategories: (query: string, kind: Kind) => SearchHit[];
+}
+
+function build(custom: CustomCategory[]): Catalog {
+  const extra = new Map<string, CategoryDef[]>();
+  const kept: CustomCategory[] = [];
+  for (const c of custom) {
+    if (BUILT_IN.has(c.name)) continue;
+    const g = GROUPS.find((x) => x.id === c.group && x.kind === c.kind) ?? fallbackGroup(c.kind);
+    extra.set(g.id, [...(extra.get(g.id) ?? []), customDef(c)]);
+    kept.push(c);
   }
-  return hits;
+  const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories, ...(extra.get(g.id) ?? [])] }));
+  const all = groups.flatMap((g) => g.categories);
+  const byName = new Map(all.map((c) => [c.name, c]));
+  const groupOfName = new Map(groups.flatMap((g) => g.categories.map((c) => [c.name, g] as const)));
+  const other = byName.get("অন্যান্য")!;
+
+  const subsOf = (name: string) => byName.get(name)?.subs ?? [];
+  const subName = (category: string, id: string | null | undefined) =>
+    (id && subsOf(category).find((s) => s.id === id)?.name) || null;
+
+  return {
+    custom: kept,
+    all,
+    groupsFor: (kind) => groups.filter((g) => g.kind === kind),
+    categoryDef: (name) => byName.get(name) ?? null,
+    groupOf: (name) => groupOfName.get(name) ?? null,
+    names: (kind) => all.filter((c) => c.kind === kind).map((c) => c.name),
+    colorFor: (name) => byName.get(name)?.color ?? "#64748B",
+    styleFor: (name) => {
+      const c = byName.get(name) ?? other;
+      return { icon: c.icon, tile: c.tile, color: c.tint ? c.color : undefined, tint: c.tint, short: byName.has(name) ? c.name : name };
+    },
+    subsOf,
+    validSub: (category, id) => (typeof id === "string" && subsOf(category).some((s) => s.id === id) ? id : null),
+    subName,
+    categoryLabel: (category, sub) => {
+      const s = subName(category, sub);
+      return s ? `${category} › ${s}` : category;
+    },
+    slugFor: (name) => byName.get(name)?.slug ?? "other",
+    categoryBySlug: (slug) => all.find((c) => c.slug === slug)?.name ?? null,
+    kindOf: (name) => byName.get(name)?.kind ?? "expense",
+    searchCategories: (query, kind) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const has = (...texts: string[]) => texts.some((t) => t.toLowerCase().includes(q));
+      const hits: SearchHit[] = [];
+      for (const c of all) {
+        if (c.kind !== kind) continue;
+        if (has(c.name, c.en)) hits.push({ category: c, sub: null });
+        for (const s of c.subs) if (has(s.name, s.en)) hits.push({ category: c, sub: s });
+      }
+      return hits;
+    },
+  };
+}
+
+const built = new WeakMap<CustomCategory[], Catalog>();
+
+/** The catalog with these user categories; the same list gives the same object. */
+export function catalogFor(custom: CustomCategory[]): Catalog {
+  let c = built.get(custom);
+  if (!c) {
+    c = build(custom);
+    built.set(custom, c);
+  }
+  return c;
+}
+
+/** The app's own categories alone. */
+export const BASE_CATALOG = build([]);
+
+export const ALL_CATEGORIES = BASE_CATALOG.all;
+/** Slugs of the app's own categories, for pages known at build time. */
+export const CATEGORY_SLUGS = ALL_CATEGORIES.map((c) => c.slug);
+export const colorFor = BASE_CATALOG.colorFor;
+
+/* ---------- Suggestions for a new category's look ---------- */
+
+const HINTS: { words: string[]; icon: (typeof CUSTOM_ICONS)[number]; group: string }[] = [
+  { words: ["internet", "wifi", "ইন্টারনেট", "ওয়াইফাই", "net", "broadband"], icon: "wifi", group: "essentials" },
+  { words: ["mobile", "phone", "মোবাইল", "ফোন", "recharge", "রিচার্জ"], icon: "phone", group: "essentials" },
+  { words: ["pet", "cat", "dog", "বিড়াল", "কুকুর", "পোষা", "পাখি"], icon: "paw", group: "lifestyle" },
+  { words: ["gym", "জিম", "fitness", "ব্যায়াম", "খেলা", "sport"], icon: "dumbbell", group: "lifestyle" },
+  { words: ["baby", "child", "বাচ্চা", "শিশু", "সন্তান"], icon: "baby", group: "essentials" },
+  { words: ["travel", "tour", "trip", "ভ্রমণ", "ট্যুর", "বেড়ানো", "plane", "বিমান"], icon: "plane", group: "lifestyle" },
+  { words: ["gift", "উপহার", "গিফট"], icon: "gift", group: "other" },
+  { words: ["tea", "coffee", "চা", "কফি", "নাস্তা", "snack"], icon: "coffee", group: "food" },
+  { words: ["music", "গান", "spotify"], icon: "music", group: "lifestyle" },
+  { words: ["game", "গেম", "gaming"], icon: "game", group: "lifestyle" },
+  { words: ["salon", "সেলুন", "চুল", "hair", "parlour", "পার্লার"], icon: "scissors", group: "lifestyle" },
+  { words: ["repair", "মেরামত", "সার্ভিস", "mechanic", "মিস্ত্রি"], icon: "wrench", group: "essentials" },
+  { words: ["cloth", "কাপড়", "জামা", "পোশাক", "dress"], icon: "shirt", group: "lifestyle" },
+  { words: ["fuel", "petrol", "তেল", "পেট্রোল", "অকটেন", "gas", "গ্যাস"], icon: "fuel", group: "essentials" },
+  { words: ["tv", "netflix", "dish", "ডিশ", "টিভি"], icon: "tv", group: "lifestyle" },
+  { words: ["garden", "বাগান", "গাছ", "plant"], icon: "leaf", group: "lifestyle" },
+  { words: ["laptop", "computer", "কম্পিউটার", "software", "app"], icon: "laptop", group: "lifestyle" },
+  { words: ["medicine", "ওষুধ", "pharmacy"], icon: "pill", group: "essentials" },
+  { words: ["course", "কোর্স", "tuition", "টিউশন", "বই", "book"], icon: "school", group: "essentials" },
+  { words: ["car", "গাড়ি", "bike", "বাইক"], icon: "car", group: "essentials" },
+  { words: ["office", "অফিস", "কাজ", "business"], icon: "briefcase", group: "essentials" },
+];
+
+/** A look for a new category from its name: icon, colour and group. */
+export function suggestLook(name: string, kind: Kind) {
+  const n = name.trim().toLowerCase();
+  const hit = HINTS.find((h) => h.words.some((w) => n.includes(w)));
+  const groups = GROUPS.filter((g) => g.kind === kind);
+  const group = (hit && groups.find((g) => g.id === hit.group)) ?? fallbackGroup(kind);
+  // A colour that follows from the name, so the same name always gets the same one.
+  const seed = [...n].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  return {
+    icon: hit?.icon ?? CUSTOM_ICONS[seed % CUSTOM_ICONS.length],
+    color: CUSTOM_COLORS[seed % CUSTOM_COLORS.length].color as string,
+    group: group.id,
+  };
 }

@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
-import { colorFor, EXPENSE_CATEGORIES, INCOME_CATEGORIES, styleFor } from "@/lib/categories";
+import type { Catalog } from "@/lib/categories";
+import { useCatalog } from "@/components/CatalogProvider";
 import { parseAmountInput } from "@/lib/budget";
 import type { EntryType, ParsedEntry } from "@/lib/parse";
 import type { TxRow } from "@/lib/queries";
@@ -26,8 +27,8 @@ const TYPE_LABEL: Record<EntryType, string> = {
 
 const isDebt = (t: EntryType) => t === "debt_lent" || t === "debt_borrowed";
 const title = (e: ParsedEntry) => (isDebt(e.type) ? e.person?.trim() || "অজানা" : e.category);
-const colorOf = (e: ParsedEntry) =>
-  isDebt(e.type) ? (e.type === "debt_lent" ? "#12805a" : "#c2432b") : colorFor(e.category);
+const colorOf = (e: ParsedEntry, catalog: Catalog) =>
+  isDebt(e.type) ? (e.type === "debt_lent" ? "#12805a" : "#c2432b") : catalog.colorFor(e.category);
 
 type Phase = "idle" | "thinking" | "review" | "saving" | "done";
 
@@ -45,6 +46,7 @@ interface SavedIds {
 
 export default function VoiceClient({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow[] }) {
   const router = useRouter();
+  const catalog = useCatalog();
   const { openEntry, toast } = useAppUI();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
@@ -203,7 +205,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
                     />
                   ) : (
                     <div className="flex items-center gap-3 py-3">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorOf(e) }} />
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorOf(e, catalog) }} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-semibold leading-tight">{title(e)}</p>
                         <p className="truncate text-[12px] text-[#5B6B63]">
@@ -271,9 +273,9 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
                   const sub = [r.note && r.note !== name ? r.note : "", walletMeta(r.wallet).label].filter(Boolean).join(" · ");
                   return (
                     <div key={r.id} className={`flex items-center gap-3 py-3.5 ${i ? "border-t border-[#E6EAE4]" : ""}`}>
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorFor(name) }} />
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: catalog.colorFor(name) }} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[16px] font-semibold leading-tight">{styleFor(name).short}</p>
+                        <p className="truncate text-[16px] font-semibold leading-tight">{catalog.styleFor(name).short}</p>
                         <p className="truncate text-[13px] text-[#5B6B63]">{sub}</p>
                       </div>
                       <b className={`whitespace-nowrap text-[16px] font-bold ${inc ? "text-[#12805A]" : "text-[#B42318]"}`}>
@@ -322,6 +324,7 @@ function EntryEditor({
   onDone: (next: ParsedEntry) => void;
   onRemove: () => void;
 }) {
+  const catalog = useCatalog();
   const [type, setType] = useState<EntryType>(entry.type);
   const [amountText, setAmountText] = useState(String(entry.amount));
   const [category, setCategory] = useState(entry.category);
@@ -332,7 +335,7 @@ function EntryEditor({
   const amount = parseAmountInput(amountText);
   const amountOk = amount !== null && Number.isFinite(amount) && amount > 0 && amount < 1e9;
   const list: readonly string[] =
-    type === "expense" ? EXPENSE_CATEGORIES : type === "income" ? INCOME_CATEGORIES : [];
+    type === "expense" || type === "income" ? catalog.names(type) : [];
   // Keep a category the parser chose even if it is not one of the usual ones.
   const options = list.includes(category) ? list : [category, ...list];
 
@@ -340,7 +343,7 @@ function EntryEditor({
     setType(t);
     if (isDebt(t)) setCategory("ধার");
     else {
-      const list: readonly string[] = t === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+      const list = catalog.names(t);
       if (!list.includes(category)) setCategory(list[0]);
     }
   }

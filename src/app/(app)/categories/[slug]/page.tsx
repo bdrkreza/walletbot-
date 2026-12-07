@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { CATEGORY_SLUGS, categoryBySlug, kindOf } from "@/lib/categories";
+import { CATEGORY_SLUGS } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import { catOf } from "@/lib/category-stats";
 import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
 import { getBudgets, getTransactions } from "@/lib/queries";
@@ -13,7 +14,7 @@ type Props = {
   searchParams: Promise<{ m?: string }>;
 };
 
-// Every category has a known slug, so each path is known at build time.
+// The app's own categories are known at build time; the user's own render on request.
 export function generateStaticParams() {
   return CATEGORY_SLUGS.map((slug) => ({ slug }));
 }
@@ -28,12 +29,12 @@ export default function CategoryPage(props: Props) {
 
 async function Category({ params, searchParams }: Props) {
   const [{ slug }, { m }] = await Promise.all([params, searchParams]);
-  const name = categoryBySlug(slug);
-  if (!name) notFound();
-  const kind = kindOf(name);
-
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
+  const catalog = await getCatalog();
+  const name = catalog.categoryBySlug(slug);
+  if (!name) notFound();
+  const kind = catalog.kindOf(name);
   const month = isMonth(m) ? m : currentMonth();
   const [rows, lastRows, budgets] = await Promise.all([
     getTransactions(supabase, month),

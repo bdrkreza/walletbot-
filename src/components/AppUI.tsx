@@ -2,9 +2,9 @@
 
 import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/(app)/entry-actions";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, groupOf, subName } from "@/lib/categories";
+import { useCatalog } from "./CatalogProvider";
 import { parseAmountInput } from "@/lib/budget";
 import { todayDhaka } from "@/lib/format";
 import { WALLETS, type WalletId } from "@/lib/wallets";
@@ -74,7 +74,10 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={ui}>
       {children}
 
-      {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} onClose={() => setSheet(null)} toast={toast} />}
+      {/* The sheet reads the category catalog, which may still be on its way. */}
+      <Suspense fallback={null}>
+        {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} onClose={() => setSheet(null)} toast={toast} />}
+      </Suspense>
 
       {ask && (
         <Modal label={ask.title} narrow onClose={() => !asking && setAsk(null)}>
@@ -150,6 +153,7 @@ function EntrySheet({
   toast: (m: string) => void;
 }) {
   const router = useRouter();
+  const catalog = useCatalog();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
   const [category, setCategory] = useState(tx?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
@@ -168,9 +172,9 @@ function EntrySheet({
     // An unusual category an old entry has stays until another is picked.
     if (tx && tx.kind === m && category === tx.category) return;
     const fallback =
-      m === "income" && !INCOME_CATEGORIES.includes(category)
+      m === "income" && !catalog.names("income").includes(category)
         ? "বেতন"
-        : m === "expense" && !EXPENSE_CATEGORIES.includes(category)
+        : m === "expense" && !catalog.names("expense").includes(category)
           ? "খাবার"
           : null;
     if (fallback) {
@@ -290,9 +294,9 @@ function EntrySheet({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-slate-900">
                     {category}
-                    {sub && <span className="text-slate-500"> › {subName(category, sub)}</span>}
+                    {sub && <span className="text-slate-500"> › {catalog.subName(category, sub)}</span>}
                   </span>
-                  <span className="block truncate text-[11px] text-slate-400">{groupOf(category)?.name ?? "খাত"} · বদলাতে ট্যাপ করুন</span>
+                  <span className="block truncate text-[11px] text-slate-400">{catalog.groupOf(category)?.name ?? "খাত"} · বদলাতে ট্যাপ করুন</span>
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
               </button>

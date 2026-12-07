@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories";
+import { useCatalog } from "@/components/CatalogProvider";
 import { updateTransaction, type EditState } from "./actions";
 
 export interface EditDefaults {
@@ -20,11 +20,12 @@ const field =
   "h-12 w-full rounded-2xl border border-line bg-card px-4 outline-none focus:border-brand";
 
 export default function EditForm({ tx }: { tx: EditDefaults }) {
+  const catalog = useCatalog();
   const [state, action, pending] = useActionState(updateTransaction, initial);
   const [kind, setKind] = useState(tx.kind);
   const [category, setCategory] = useState(tx.category);
 
-  const list: readonly string[] = kind === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  const list = catalog.names(kind);
   // A category outside the standard lists stays selectable only for its own original kind.
   const options =
     kind === tx.kind && tx.category && !list.includes(tx.category)
@@ -34,7 +35,7 @@ export default function EditForm({ tx }: { tx: EditDefaults }) {
   function chooseKind(next: "expense" | "income") {
     setKind(next);
     const nextList: readonly string[] =
-      next === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+      catalog.names(next);
     if (!nextList.includes(category) && !(next === tx.kind && category === tx.category)) {
       setCategory(nextList[0]);
     }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { colorFor, validSub } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import type { ParsedEntry } from "@/lib/parse";
 import { writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
@@ -38,6 +38,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_entries" }, { status: 400 });
   }
 
+  const catalog = await getCatalog();
   const saved = { transactions: [] as string[], debts: [] as string[] };
 
   for (const e of entries) {
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
     const { data: cat, error: catError } = await supabase
       .from("categories")
       .upsert(
-        { name: category, kind: e.type, color: colorFor(category) },
+        { name: category, kind: e.type, color: catalog.colorFor(category) },
         { onConflict: "user_id,name" },
       )
       .select("id")
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
       raw_text: rawText,
       occurred_on: e.date,
       wallet: isWallet(e.wallet) ? e.wallet : "cash",
-      subcategory: validSub(category, e.subcategory),
+      subcategory: catalog.validSub(category, e.subcategory),
     };
     const { data: tx, error } = await writeTx(row, (v) => supabase.from("transactions").insert(v).select("id").single());
     if (error || !tx) return NextResponse.json({ error: "save_failed" }, { status: 500 });

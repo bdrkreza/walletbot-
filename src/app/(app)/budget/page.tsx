@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { EXPENSE_CATEGORIES, colorFor } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
 import { getBudgets, getSettings, getTransactions, type TxRow } from "@/lib/queries";
 import BudgetClient, { type BudgetRow } from "./BudgetClient";
@@ -31,19 +31,20 @@ async function Budget({ searchParams }: { searchParams: Params }) {
   // Read request data (cookies) before the clock so this renders at request time.
   const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
-  const [budgets, rows, lastRows, settings] = await Promise.all([
+  const [budgets, rows, lastRows, settings, catalog] = await Promise.all([
     getBudgets(supabase),
     getTransactions(supabase, month),
     getTransactions(supabase, shiftMonth(month, -1)),
     getSettings(supabase),
+    getCatalog(),
   ]);
 
   const spent = spentByCategory(rows);
   const lastSpent = spentByCategory(lastRows);
 
-  const data: BudgetRow[] = EXPENSE_CATEGORIES.map((name) => ({
+  const data: BudgetRow[] = catalog.names("expense").map((name) => ({
     name,
-    color: colorFor(name),
+    color: catalog.colorFor(name),
     budget: budgets[name] ?? null,
     spent: spent.get(name) ?? 0,
     lastMonth: lastSpent.get(name) ?? 0,

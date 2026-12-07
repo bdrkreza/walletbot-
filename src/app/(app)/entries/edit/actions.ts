@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, colorFor } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import { parseAmountInput } from "@/lib/budget";
 import { writeTx } from "@/lib/queries";
 
@@ -55,13 +55,12 @@ export async function updateTransaction(
 
   let categoryId: string | undefined;
   if (!unchanged) {
-    const allowed: readonly string[] =
-      kind === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
-    if (!allowed.includes(category)) return { message: "ক্যাটাগরি বেছে নিন।" };
+    const catalog = await getCatalog();
+    if (!catalog.names(kind).includes(category)) return { message: "ক্যাটাগরি বেছে নিন।" };
 
     const { data: cat, error } = await supabase
       .from("categories")
-      .upsert({ name: category, kind, color: colorFor(category) }, { onConflict: "user_id,name" })
+      .upsert({ name: category, kind, color: catalog.colorFor(category) }, { onConflict: "user_id,name" })
       .select("id")
       .single();
     if (error) return { message: "সেভ হয়নি। আবার চেষ্টা করুন।" };

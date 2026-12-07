@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { ALL_CATEGORIES, validSub } from "./categories";
+import { ALL_CATEGORIES, BASE_CATALOG, type Catalog } from "./categories";
 import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
 
 export type EntryType = "expense" | "income" | "debt_lent" | "debt_borrowed";
@@ -115,7 +115,7 @@ function isValidEntry(e: ParsedEntry): boolean {
   );
 }
 
-function clean(raw: string): ParseResult {
+function clean(raw: string, catalog: Catalog): ParseResult {
   const parsed = JSON.parse(raw) as ParseResult;
   return {
     entries: (Array.isArray(parsed.entries) ? parsed.entries : [])
@@ -123,7 +123,7 @@ function clean(raw: string): ParseResult {
       .map((e) => ({
         ...e,
         wallet: isWallet(e.wallet) ? e.wallet : "cash",
-        subcategory: validSub(e.category, e.subcategory),
+        subcategory: catalog.validSub(e.category, e.subcategory),
       })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
   };
@@ -141,9 +141,22 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   return res.json();
 }
 
-const userText = (text: string, today: string) => `Today's date: ${today}\n\nMessage: ${text}`;
+/** What one parse needs besides the text: today's date and the user's categories. */
+interface Ctx {
+  today: string;
+  catalog: Catalog;
+}
 
-async function viaGroq(key: string, text: string, today: string): Promise<ParseResult> {
+/** The user's own categories, in the list's format; they are valid choices too. */
+const ownCategories = (catalog: Catalog) =>
+  catalog.custom.length === 0
+    ? ""
+    : "\n\nThe user's own categories, also valid (same format as the list):\n" +
+      catalog.custom.map((c) => `  ${c.kind}: ${c.name} [${c.subs.map((s) => `${s.id}=${s.name}`).join(", ")}]`).join("\n");
+
+const userText = (text: string, ctx: Ctx) => `Today's date: ${ctx.today}${ownCategories(ctx.catalog)}\n\nMessage: ${text}`;
+
+async function viaGroq(key: string, text: string, ctx: Ctx): Promise<ParseResult> {
   const data = await post(
     "https://api.groq.com/openai/v1/chat/completions",
     { Authorization: `Bearer ${key}` },
@@ -151,7 +164,7 @@ async function viaGroq(key: string, text: string, today: string): Promise<ParseR
       model: GROQ_MODEL,
       messages: [
         { role: "system", content: SYSTEM },
-        { role: "user", content: userText(text, today) },
+        { role: "user", content: userText(text, ctx) },
       ],
       response_format: {
         type: "json_schema",
@@ -161,17 +174,17 @@ async function viaGroq(key: string, text: string, today: string): Promise<ParseR
   );
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new ParseError("failed", "Groq: empty response");
-  return clean(content);
+  return clean(content, ctx.catalog);
 }
 
-async function viaGemini(key: string, text: string, today: string): Promise<ParseResult> {
+async function viaGemini(key: string, text: string, ctx: Ctx): Promise<ParseResult> {
   const call = (model: string) =>
     post(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       { "x-goog-api-key": key },
       {
         systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: "user", parts: [{ text: userText(text, today) }] }],
+        contents: [{ role: "user", parts: [{ text: userText(text, ctx) }] }],
         generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA },
       },
     );
@@ -187,10 +200,10 @@ async function viaGemini(key: string, text: string, today: string): Promise<Pars
   const parts: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
   const content = parts.map((p) => p.text ?? "").join("");
   if (!content) throw new ParseError("failed", "Gemini: empty response");
-  return clean(content);
+  return clean(content, ctx.catalog);
 }
 
-async function viaClaude(text: string, today: string): Promise<ParseResult> {
+async function viaClaude(text: string, ctx: Ctx): Promise<ParseResult> {
   const client = new Anthropic();
   try {
     const response = await client.messages.create({
@@ -198,26 +211,27 @@ async function viaClaude(text: string, today: string): Promise<ParseResult> {
       max_tokens: 2000,
       system: SYSTEM,
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-      messages: [{ role: "user", content: userText(text, today) }],
+      messages: [{ role: "user", content: userText(text, ctx) }],
     });
     if (response.stop_reason === "refusal") {
       return { entries: [], reply: "দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।" };
     }
     const block = response.content.find((b) => b.type === "text");
     if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
-    return clean(block.text);
+    return clean(block.text, ctx.catalog);
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
     throw error;
   }
 }
 
-export async function parseEntries(text: string, today: string): Promise<ParseResult> {
+export async function parseEntries(text: string, today: string, catalog: Catalog = BASE_CATALOG): Promise<ParseResult> {
+  const ctx: Ctx = { today, catalog };
   const env = process.env;
   const providers: [string, () => Promise<ParseResult>][] = [];
-  if (env.GROQ_API_KEY) providers.push(["groq", () => viaGroq(env.GROQ_API_KEY!, text, today)]);
-  if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, today)]);
-  if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, today)]);
+  if (env.GROQ_API_KEY) providers.push(["groq", () => viaGroq(env.GROQ_API_KEY!, text, ctx)]);
+  if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, ctx)]);
+  if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, ctx)]);
 
   if (providers.length === 0) {
     throw new ParseError("not_configured", "Set GROQ_API_KEY or GEMINI_API_KEY");

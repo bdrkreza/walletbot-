@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "./categories";
+import type { Catalog } from "./categories";
 import type { TxRow } from "./queries";
 
 export interface CategoryStat {
@@ -19,6 +19,7 @@ export const catOf = (r: TxRow) => r.category?.name ?? (r.kind === "income" ? "à
  * nothing this month come last, in their usual order.
  */
 export function categoryStats(
+  catalog: Catalog,
   rows: TxRow[],
   kind: "expense" | "income",
   lastRows: TxRow[] = [],
@@ -38,7 +39,7 @@ export function categoryStats(
   const now = sum(rows);
   const last = sum(lastRows);
   const all = [...now.values()].reduce((a, b) => a + b.total, 0);
-  const names: string[] = [...(kind === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES)];
+  const names = catalog.names(kind);
   for (const n of now.keys()) if (!names.includes(n)) names.push(n);
 
   return names

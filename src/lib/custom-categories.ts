@@ -1,0 +1,51 @@
+import { cache } from "react";
+import { catalogFor, type Catalog, type CustomCategory, type Kind } from "./categories";
+import { missingColumn } from "./queries";
+import { createClient } from "./supabase/server";
+
+type Row = {
+  id: string;
+  name: string;
+  kind: Kind;
+  color: string;
+  icon: string | null;
+  group_id: string | null;
+  subs: unknown;
+};
+
+const subsOf = (value: unknown): CustomCategory["subs"] =>
+  Array.isArray(value)
+    ? value.filter(
+        (s): s is { id: string; name: string } =>
+          !!s && typeof s === "object" && typeof s.id === "string" && typeof s.name === "string",
+      )
+    : [];
+
+/**
+ * The user's own categories, once per request. Empty until the custom-categories
+ * migration has run, so the app keeps working without it.
+ */
+export const getCustomCategories = cache(async (): Promise<CustomCategory[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .select("id, name, kind, color, icon, group_id, subs")
+    .eq("custom", true)
+    .order("created_at");
+  if (error) {
+    if (missingColumn(error, "custom") || missingColumn(error, "icon")) return [];
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    color: r.color,
+    icon: r.icon ?? "layers",
+    group: r.group_id ?? "",
+    subs: subsOf(r.subs),
+  }));
+});
+
+/** The app's categories plus the user's own, once per request. */
+export const getCatalog = cache(async (): Promise<Catalog> => catalogFor(await getCustomCategories()));

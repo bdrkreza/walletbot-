@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getCatalog } from "@/lib/custom-categories";
 import { ParseError, parseEntries } from "@/lib/parse";
 
 // A provider call can take several seconds, and a fallback may follow; don't let the platform default cut it off.
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const source: "text" | "voice" = body?.source === "voice" ? "voice" : "text";
 
   try {
-    const result = await parseEntries(text, todayInDhaka());
+    const result = await parseEntries(text, todayInDhaka(), await getCatalog());
 
     // Persist the exchange so the chat survives a reload. If this fails the chat still
     // works for this session, so don't fail the request.

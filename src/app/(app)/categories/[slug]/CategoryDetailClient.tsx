@@ -4,7 +4,7 @@ import { ArrowDownRight, ArrowLeft, ArrowUpRight, CalendarDays, Hash, Pencil, Re
 import Link from "next/link";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
-import { colorFor, subName, subsOf } from "@/lib/categories";
+import { useCatalog } from "@/components/CatalogProvider";
 import { change } from "@/lib/category-stats";
 import { bn, money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
@@ -33,7 +33,8 @@ export default function CategoryDetailClient({
   today: number;
 }) {
   const { openEntry } = useAppUI();
-  const color = colorFor(name);
+  const catalog = useCatalog();
+  const color = catalog.colorFor(name);
   const total = rows.reduce((a, r) => a + r.amount, 0);
   const diff = change(total, lastMonth);
   const isExpense = kind === "expense";
@@ -46,14 +47,14 @@ export default function CategoryDetailClient({
   // Totals per type; entries without one share a "সাধারণ" row.
   const byType = new Map<string | null, { total: number; count: number }>();
   for (const r of rows) {
-    const key = subName(name, r.sub) ? r.sub : null;
+    const key = catalog.subName(name, r.sub) ? r.sub : null;
     const cur = byType.get(key) ?? { total: 0, count: 0 };
     cur.total += r.amount;
     cur.count += 1;
     byType.set(key, cur);
   }
   const types = [...byType.entries()].sort((a, b) => b[1].total - a[1].total);
-  const unused = subsOf(name).filter((s) => !byType.has(s.id));
+  const unused = catalog.subsOf(name).filter((s) => !byType.has(s.id));
 
   const pct = budget ? (total / budget) * 100 : null;
   const back = `/categories${month ? `?m=${month}` : ""}`;
@@ -145,7 +146,7 @@ export default function CategoryDetailClient({
       </section>
 
       {/* By type */}
-      {subsOf(name).length > 0 && (
+      {catalog.subsOf(name).length > 0 && (
         <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white p-4">
           <h3 className="mb-3 text-xs font-bold text-slate-800">ধরন অনুযায়ী</h3>
           {types.length > 0 && (
@@ -154,7 +155,7 @@ export default function CategoryDetailClient({
                 <div key={id ?? "none"}>
                   <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
                     <span className="truncate font-semibold text-slate-700">
-                      {subName(name, id) ?? "সাধারণ"} <span className="font-num text-[10px] font-normal text-slate-400">×{bn(s.count)}</span>
+                      {catalog.subName(name, id) ?? "সাধারণ"} <span className="font-num text-[10px] font-normal text-slate-400">×{bn(s.count)}</span>
                     </span>
                     <span className="font-num shrink-0 font-bold text-slate-900">
                       {money(s.total)} <span className="text-[10px] font-normal text-slate-400">{Math.round((s.total / total) * 100)}%</span>
@@ -219,7 +220,7 @@ export default function CategoryDetailClient({
                   <p className="truncate text-xs font-bold text-slate-900">{r.note || name}</p>
                   <span className="mt-0.5 flex items-center gap-1.5">
                     <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{w.label}</span>
-                    {subName(name, r.sub) && <span className="truncate text-[10px] text-slate-400">{subName(name, r.sub)}</span>}
+                    {catalog.subName(name, r.sub) && <span className="truncate text-[10px] text-slate-400">{catalog.subName(name, r.sub)}</span>}
                   </span>
                 </div>
                 <span className={`font-num shrink-0 text-xs font-extrabold ${isExpense ? "text-rose-600" : "text-emerald-600"}`}>
