@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronRight, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
+import { ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
-import CatIcon from "@/components/CatIcon";
+import { CatGlyph } from "@/components/CatIcon";
 import { CategoryTile, GroupHeader } from "@/components/CategoryPicker";
 import { Modal, Sheet } from "@/components/Sheet";
 import { groupsFor } from "@/lib/categories";
@@ -29,6 +30,99 @@ export interface SalarySetting {
 
 const BRAND = "#12805a";
 const CARD = "card-shadow rounded-2xl border border-slate-900/6 bg-white";
+
+/** Latin digits with Indian grouping, no taka sign: "12,000". */
+const num = (n: number) => Math.round(n).toLocaleString("en-IN");
+
+const LEVEL = {
+  ok: { line: "#059669", fill: "#d1fae5", deep: "#065f46", label: "নিরাপদ" },
+  warn: { line: "#d97706", fill: "#fef3c7", deep: "#92400e", label: "৮০%+ সতর্ক" },
+  over: { line: "#e11d48", fill: "#ffe4e6", deep: "#9f1239", label: "সীমা পার" },
+} as const;
+
+const levelOf = (pct: number) => (pct >= 100 ? "over" : pct >= 80 ? "warn" : "ok");
+
+/** The month's share of the limit used, as a ring. */
+function Ring({ pct }: { pct: number }) {
+  const c = 2 * Math.PI * 60;
+  return (
+    <div className="relative h-32 w-32 shrink-0">
+      <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" aria-hidden="true">
+        <circle cx="70" cy="70" r="60" fill="none" stroke="#eef2f1" strokeWidth="14" />
+        {pct > 0 && (
+          <circle
+            cx="70"
+            cy="70"
+            r="60"
+            fill="none"
+            stroke={LEVEL[levelOf(pct)].line}
+            strokeWidth="14"
+            strokeLinecap="round"
+            strokeDasharray={`${(c * Math.min(pct, 100)) / 100} ${c}`}
+            className="transition-[stroke-dasharray] duration-700 ease-out"
+          />
+        )}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-num text-2xl font-extrabold text-slate-900">{pct}%</span>
+        <span className="text-[11px] text-slate-500">ব্যবহৃত</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A category's round icon as a jar: it fills from the bottom with the share of
+ * the limit spent, with a wave on top. `mark` draws a dashed line at another share.
+ */
+function Jar({
+  name,
+  pct,
+  big = false,
+  mark = null,
+  icon,
+}: {
+  name: string;
+  pct: number;
+  big?: boolean;
+  mark?: number | null;
+  icon?: ReactNode;
+}) {
+  const l = LEVEL[levelOf(pct)];
+  const h = Math.min(Math.max(pct, 0), 100);
+  const wave = "M0 6 Q15 0 30 6 T60 6 T90 6 T120 6";
+  return (
+    <span
+      className={`relative block shrink-0 overflow-hidden rounded-full border-[2.5px] bg-white transition-colors ${big ? "h-28 w-28" : "h-20 w-20"}`}
+      style={{ borderColor: l.line }}
+      aria-hidden="true"
+    >
+      <span
+        className="absolute inset-x-0 bottom-0 transition-[height,background-color] duration-700 ease-out"
+        style={{ height: `${h}%`, background: l.fill }}
+      >
+        {h > 0 && h < 100 && (
+          <svg viewBox="0 0 120 10" preserveAspectRatio="none" className="absolute inset-x-0 -top-[7px] h-2 w-full">
+            <path d={`${wave} V10 H0Z`} fill={l.fill} className="transition-[fill] duration-700" />
+            <path d={wave} fill="none" stroke={l.line} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+          </svg>
+        )}
+      </span>
+      {mark !== null && mark > 0 && (
+        <span
+          className="absolute inset-x-0 border-t-2 border-dashed border-slate-400/70"
+          style={{ bottom: `${Math.min(mark, 100)}%` }}
+        />
+      )}
+      <span className="absolute inset-0 flex flex-col items-center justify-center gap-px">
+        {icon ?? <CatGlyph name={name} className={big ? "h-7 w-7" : "h-5 w-5"} />}
+        <span className={`font-num font-extrabold ${big ? "text-[15px]" : "text-[11px]"}`} style={{ color: l.deep }}>
+          {pct}%
+        </span>
+      </span>
+    </span>
+  );
+}
 
 export default function BudgetClient({
   rows,
@@ -61,6 +155,7 @@ export default function BudgetClient({
 
   const catTotal = budgeted.reduce((s, r) => s + r.budget!, 0);
   const catUsed = budgeted.reduce((s, r) => s + r.spent, 0);
+  const unset = rows.length - budgeted.length;
 
   // With a total budget, the summary covers every expense; otherwise the budgeted categories.
   const totalMode = monthlyBudget !== null;
@@ -115,113 +210,112 @@ export default function BudgetClient({
         </p>
       )}
 
-      <div className={`${CARD} space-y-2.5 p-4`}>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-700">{totalMode ? "সর্বমোট মাসিক বাজেট" : "খাতভিত্তিক বাজেটের মোট"}</span>
-          <span className={`font-num text-xs font-extrabold ${pct >= 100 ? "text-rose-700" : pct >= 80 ? "text-amber-700" : "text-emerald-700"}`}>
-            {pct}% ব্যবহৃত
-          </span>
-        </div>
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-          <div
-            className={`h-2.5 rounded-full transition-all duration-500 ${
-              pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-linear-to-r from-emerald-500 to-teal-600"
-            }`}
-            style={{ width: `${Math.min(pct, 100)}%` }}
-          />
-        </div>
-        <div className="font-num flex items-center justify-between text-[11px] text-slate-500">
-          <span>
-            খরচ: <strong className="text-slate-900">{money(used)}</strong>
-          </span>
-          <span>
-            মোট সীমা: <strong className="text-slate-900">{money(total)}</strong>
-          </span>
-        </div>
-        {total > 0 && daysLeft > 0 && (
-          <p className={`rounded-xl px-3 py-2 text-[11px] ${left > 0 ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
-            {left > 0 ? (
-              <>
-                বাকি <b className="font-num">{money(left)}</b> · {bn(daysLeft)} দিনে দিনে{" "}
-                <b className="font-num">{money(Math.floor(left / daysLeft))}</b> পর্যন্ত খরচ করা যায়
-              </>
-            ) : (
-              <>
-                সীমার চেয়ে <b className="font-num">{money(-left)}</b> বেশি খরচ হয়েছে
-              </>
+      <section className={`${CARD} p-4`}>
+        <div className="flex items-center gap-4">
+          <Ring pct={pct} />
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div>
+              <p className="text-[11px] text-slate-500">খরচ / মোট সীমা</p>
+              <p className="font-num text-[15px] font-extrabold text-slate-900">
+                {money(used)} <span className="font-semibold text-slate-500">/ {num(total)}</span>
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-slate-500">{total === 0 ? "সীমা" : left >= 0 ? "বাকি আছে" : "সীমার চেয়ে বেশি"}</p>
+              <p className={`font-num text-lg font-extrabold ${total === 0 ? "text-slate-400" : left >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                {total === 0 ? "দেওয়া নেই" : money(Math.abs(left))}
+              </p>
+            </div>
+            {total > 0 && daysLeft > 0 && left > 0 && (
+              <p className="rounded-xl bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800">
+                দিনে <b className="font-num">{money(Math.floor(left / daysLeft))}</b> পর্যন্ত খরচ করা যায়
+              </p>
             )}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => setEditingTotal(true)}
-          disabled={settingsMissing}
-          className="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-50"
-        >
-          {totalMode ? "মোট বাজেট বদলান" : "মাসের মোট বাজেট দিন"}
-        </button>
-      </div>
-
-      <div className="space-y-2.5">
-        {budgeted.length === 0 ? (
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+          <span className="text-[11px] text-slate-500">{totalMode ? "মাসের সব খরচ ধরে" : "সীমা দেওয়া খাতগুলো ধরে"}</span>
           <button
             type="button"
-            onClick={() => setEditingAll(true)}
-            className="w-full rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500"
+            onClick={() => setEditingTotal(true)}
+            disabled={settingsMissing}
+            className="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-50"
           >
-            এখনো কোনো খাতে সীমা দেওয়া নেই। <b className="text-emerald-700">বাজেট সেট</b> চেপে দিন, যেমন খাবারে ৫০০০।
+            {totalMode ? "মোট বাজেট বদলান" : "মাসের মোট বাজেট দিন"}
           </button>
-        ) : (
-          budgeted.map((r) => {
-            const lim = r.budget!;
-            const p = Math.round((r.spent / lim) * 100);
-            const level = p >= 100 ? "over" : p >= 80 ? "warn" : "ok";
-            return (
+        </div>
+      </section>
+
+      {budgeted.length === 0 ? (
+        <button
+          type="button"
+          onClick={() => setEditingAll(true)}
+          className="w-full rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500"
+        >
+          এখনো কোনো খাতে সীমা দেওয়া নেই। <b className="text-emerald-700">বাজেট সেট</b> চেপে দিন, যেমন খাবারে ৫০০০।
+        </button>
+      ) : (
+        <section className={`${CARD} px-2 pb-4 pt-3.5`}>
+          <div className="flex items-center justify-between gap-2 px-2 pb-3">
+            <h3 className="text-[13px] font-bold text-slate-700">খাতভিত্তিক সীমা</h3>
+            <span className="text-[11px] text-slate-500">পানি যত উপরে, খরচ তত বেশি</span>
+          </div>
+          <div className="grid grid-cols-3 gap-y-4">
+            {budgeted.map((r) => {
+              const p = Math.round((r.spent / r.budget!) * 100);
+              return (
+                <button
+                  key={r.name}
+                  type="button"
+                  onClick={() => setEditing(r)}
+                  aria-label={`${r.name}: ${money(r.spent)} খরচ, সীমা ${money(r.budget!)}। সীমা বদলান`}
+                  className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-center transition hover:bg-slate-50 active:scale-95"
+                >
+                  <Jar name={r.name} pct={p} />
+                  <span className="mt-0.5 w-full truncate text-xs font-bold text-slate-900">{r.name}</span>
+                  <span className="font-num -mt-0.5 text-[10px] text-slate-500">
+                    {num(r.spent)} / {num(r.budget!)}
+                  </span>
+                </button>
+              );
+            })}
+            {unset > 0 && (
               <button
-                key={r.name}
                 type="button"
-                onClick={() => setEditing(r)}
-                aria-label={`${r.name}: সীমা বদলান`}
-                className={`${CARD} block w-full space-y-2 p-3.5 text-left`}
+                onClick={() => setEditingAll(true)}
+                aria-label={`সীমা দিন: ${bn(unset)}টি খাতে সীমা নেই`}
+                className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-center transition hover:bg-slate-50 active:scale-95"
               >
-                <span className="flex items-center justify-between">
-                  <span className="flex items-center gap-2">
-                    <CatIcon name={r.name} />
-                    <span>
-                      <span className="block text-xs font-bold text-slate-900">{r.name}</span>
-                      <span className="font-num text-[10px] text-slate-400">বাকি আছে: {money(Math.max(0, lim - r.spent))}</span>
-                    </span>
-                  </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                      level === "over" ? "bg-rose-50 text-rose-700" : level === "warn" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"
-                    }`}
-                  >
-                    {level === "over" ? "সীমা অতিক্রম!" : level === "warn" ? `সতর্কতা (${p}%)` : `নিরাপদ (${p}%)`}
-                  </span>
+                <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-emerald-600">
+                  <Plus className="h-7 w-7" strokeWidth={2.2} />
                 </span>
-                <span className="block h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                  <span
-                    className={`block h-2 rounded-full transition-all duration-500 ${
-                      level === "over" ? "bg-rose-600" : level === "warn" ? "bg-amber-500" : "bg-emerald-500"
-                    }`}
-                    style={{ width: `${Math.min(100, p)}%` }}
-                  />
-                </span>
-                <span className="font-num flex justify-between text-[11px] text-slate-500">
-                  <span>
-                    ব্যয়: <strong className="text-slate-800">{money(r.spent)}</strong>
-                  </span>
-                  <span>বাজেট: {money(lim)}</span>
-                </span>
+                <span className="mt-0.5 text-xs font-bold text-emerald-700">সীমা দিন</span>
+                <span className="-mt-0.5 text-[10px] text-slate-500">{bn(unset)}টি খাত</span>
               </button>
-            );
-          })
-        )}
-      </div>
+            )}
+            <Link
+              href="/categories"
+              className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-center transition hover:bg-slate-50 active:scale-95"
+            >
+              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                <LayoutGrid className="h-7 w-7" strokeWidth={2} />
+              </span>
+              <span className="mt-0.5 text-xs font-bold text-slate-900">সব খাত</span>
+              <span className="-mt-0.5 text-[10px] text-slate-500">দেখুন</span>
+            </Link>
+          </div>
+          <div className="mt-4 flex justify-center gap-3.5 text-[11px] text-slate-600">
+            {(["ok", "warn", "over"] as const).map((l) => (
+              <span key={l} className="flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full" style={{ background: LEVEL[l].line }} />
+                {LEVEL[l].label}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
       <SalaryCard salary={salary} disabled={settingsMissing} onEdit={() => setEditingSalary(true)} />
-
       {editingAll && (
         <AllBudgetsSheet
           rows={rows}
@@ -250,6 +344,7 @@ export default function BudgetClient({
           step={1000}
           presets={[20000, 30000, 50000]}
           onSave={saveMonthlyBudget}
+          jarIcon={<Target className="h-7 w-7 text-emerald-600" />}
           onClose={() => setEditingTotal(false)}
           onSaved={editingAll ? savedInGrid : saved}
         />
@@ -482,30 +577,35 @@ function BudgetSheet({
   color,
   onClose,
   children,
-  popup = false,
+  jar,
 }: {
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   color: string;
   onClose: () => void;
   children: ReactNode;
-  /** Centered popup instead of a bottom sheet. */
-  popup?: boolean;
+  /** A centered popup headed by this jar, instead of a bottom sheet. */
+  jar?: ReactNode;
 }) {
-  if (popup)
+  if (jar)
     return (
       <Modal label={title} onClose={onClose}>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="বন্ধ করুন"
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:text-slate-800"
+        >
+          <X className="h-4 w-4" />
+        </button>
         <div className="flex flex-col gap-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} />
-              {title}
-            </h3>
-            <button type="button" onClick={onClose} aria-label="বন্ধ করুন" className="rounded-xl bg-slate-100 p-1.5 text-slate-500 hover:text-slate-800">
-              <X className="h-4 w-4" />
-            </button>
+          <div className="flex flex-col items-center gap-2 text-center">
+            {jar}
+            <div>
+              <h3 className="text-base font-bold text-slate-900">{title}</h3>
+              <p className="text-xs text-slate-500">{subtitle}</p>
+            </div>
           </div>
-          <p className="-mt-2 text-xs text-slate-500">{subtitle}</p>
           {children}
         </div>
       </Modal>
@@ -535,6 +635,7 @@ function EditSheet({
   step: stepSize = STEP,
   presets = PRESETS,
   onSave,
+  jarIcon,
   onClose,
   onSaved,
 }: {
@@ -544,6 +645,8 @@ function EditSheet({
   presets?: number[];
   /** Defaults to saving this category's budget. */
   onSave?: (amount: number | null) => Promise<SaveBudgetResult>;
+  /** In place of the category's icon, e.g. for the month's total. */
+  jarIcon?: ReactNode;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -572,13 +675,30 @@ function EditSheet({
 
   const rest = amount !== null ? amount - row.spent : 0;
 
+  // The jar follows the typed limit; a dashed line keeps the saved one in view.
+  const share = (limit: number | null) => (limit ? Math.round((row.spent / limit) * 100) : null);
+  const oldPct = share(row.budget);
+  const newPct = share(amount) ?? oldPct ?? 0;
+  const changed = row.budget !== null && amount !== null && amount !== row.budget;
+
   return (
     <BudgetSheet
       title={row.name}
-      subtitle={`এ মাসে খরচ ${taka(row.spent)}${row.lastMonth > 0 ? ` · গত মাসে ${taka(row.lastMonth)}` : ""}`}
+      subtitle={
+        <>
+          এ মাসে খরচ {taka(row.spent)}
+          {row.lastMonth > 0 && ` · গত মাসে ${taka(row.lastMonth)}`}
+          {changed && oldPct !== null && (
+            <>
+              {" "}
+              · আগের সীমায় <b style={{ color: LEVEL[levelOf(oldPct)].deep }}>{bn(oldPct)}%</b>
+            </>
+          )}
+        </>
+      }
       color={row.color}
       onClose={onClose}
-      popup
+      jar={<Jar name={row.name} pct={newPct} mark={changed ? oldPct : null} big icon={jarIcon} />}
     >
         <form
           onSubmit={(e) => {

@@ -40,6 +40,14 @@ const ICONS: Record<string, LucideIcon> = {
   "hand-heart": HandHeart,
 };
 
+/** Just the category's icon in its colour, without the tile. */
+export function CatGlyph({ name, className = "h-5 w-5" }: { name: string; className?: string }) {
+  const s = styleFor(name);
+  const Icon = ICONS[s.icon] ?? Layers;
+  const color = s.tile.split(" ").find((c) => c.startsWith("text-")) ?? "text-slate-600";
+  return <Icon className={`${className} ${color}`} aria-hidden="true" />;
+}
+
 /** A category's icon in its coloured tile, as on the transaction cards. */
 export default function CatIcon({
   name,
