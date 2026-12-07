@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
-import { styleFor } from "@/lib/categories";
+import { categoryLabel } from "@/lib/categories";
 import { money } from "@/lib/format";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
@@ -344,7 +344,7 @@ export default function ChatClient({
                               <p className="truncate text-[11px] text-slate-500">
                                 {debt
                                   ? "বাকি/পাওনা তালিকায়"
-                                  : `${styleFor(e.category).short} · ${walletMeta(e.wallet).label} · ${TYPE_LABEL[e.type]}`}
+                                  : `${categoryLabel(e.category, e.subcategory)} · ${walletMeta(e.wallet).label} · ${TYPE_LABEL[e.type]}`}
                               </p>
                             </div>
                             <span

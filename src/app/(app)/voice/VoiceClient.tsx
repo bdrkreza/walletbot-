@@ -417,6 +417,7 @@ function EntryEditor({
               type,
               amount: amount as number,
               category: isDebt(type) ? "ধার" : category,
+              subcategory: !isDebt(type) && category === entry.category ? (entry.subcategory ?? null) : null,
               person: isDebt(type) ? person.trim() || null : null,
               note: note.trim(),
               wallet: isDebt(type) ? "cash" : wallet,

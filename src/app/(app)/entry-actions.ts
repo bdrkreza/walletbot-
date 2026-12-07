@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, colorFor } from "@/lib/categories";
-import { missingWallet } from "@/lib/queries";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, colorFor, validSub } from "@/lib/categories";
+import { writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
 export interface ActionResult {
@@ -19,6 +19,8 @@ export interface EntryInput {
   date: string;
   note: string;
   category?: string;
+  /** Type id within the category; anything the category does not have is dropped. */
+  sub?: string | null;
   wallet?: string;
   person?: string;
   direction?: "lent" | "borrowed";
@@ -72,22 +74,26 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     .single();
   if (catError) return FAILED;
 
-  const row = { category_id: cat.id, kind, amount, note: note || category, occurred_on: input.date };
+  const row = {
+    category_id: cat.id,
+    kind,
+    amount,
+    note: note || category,
+    occurred_on: input.date,
+    wallet,
+    subcategory: validSub(category, input.sub),
+  };
 
   if (input.id) {
     if (!UUID.test(input.id)) return { ok: false, message: "এন্ট্রিটি পাওয়া যায়নি।" };
     // RLS limits the update to the signed-in user's own rows.
-    const update = (values: object) => supabase.from("transactions").update(values).eq("id", input.id!);
-    let { error } = await update({ ...row, wallet });
-    if (missingWallet(error)) ({ error } = await update(row));
+    const { error } = await writeTx(row, (v) => supabase.from("transactions").update(v).eq("id", input.id!));
     if (error) return FAILED;
     refreshAll();
     return { ok: true, message: "লেনদেন আপডেট হয়েছে" };
   }
 
-  const insert = (values: object) => supabase.from("transactions").insert(values);
-  let { error } = await insert({ ...row, wallet, source: "text" });
-  if (missingWallet(error)) ({ error } = await insert({ ...row, source: "text" }));
+  const { error } = await writeTx({ ...row, source: "text" }, (v) => supabase.from("transactions").insert(v));
   if (error) return FAILED;
   refreshAll();
   return { ok: true, message: "নতুন হিসাব সংরক্ষিত হয়েছে" };

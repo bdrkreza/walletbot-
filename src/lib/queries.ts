@@ -49,14 +49,48 @@ export interface TxRow {
   source: "text" | "voice";
   occurred_on: string;
   wallet: WalletId;
+  /** The type within the category (see lib/categories), when one was chosen. */
+  sub: string | null;
   category: { name: string; color: string } | null;
 }
 
 const TX_COLS = "id, kind, amount, note, source, occurred_on, created_at, categories(name, color)";
 
-/** True when the wallet column is missing because its migration has not run yet. */
-export const missingWallet = (error: { code?: string; message?: string } | null) =>
-  !!error && (error.code === "42703" || error.code === "PGRST204") && /wallet/.test(error.message ?? "");
+type DbError = { code?: string; message?: string } | null;
+
+/** True when a column is missing because its migration has not run yet. */
+export const missingColumn = (error: DbError, column: string) =>
+  !!error && (error.code === "42703" || error.code === "PGRST204") && (error.message ?? "").includes(column);
+
+export const missingWallet = (error: DbError) => missingColumn(error, "wallet");
+
+/** Transaction columns added by later migrations; reads and writes work without them. */
+const OPTIONAL_COLS = ["wallet", "subcategory"];
+
+/** Runs a transaction select, dropping optional columns the database does not have yet. */
+async function selectTx<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
+  let optional = OPTIONAL_COLS;
+  for (;;) {
+    const res = await run([TX_COLS, ...optional].join(", "));
+    const missing = optional.find((c) => missingColumn(res.error, c));
+    if (!missing) return res;
+    optional = optional.filter((c) => c !== missing);
+  }
+}
+
+/** Runs a transaction insert or update, dropping optional columns the database does not have yet. */
+export async function writeTx<R extends { error: DbError }>(
+  values: Record<string, unknown>,
+  run: (values: Record<string, unknown>) => PromiseLike<R>,
+): Promise<R> {
+  let v = values;
+  for (;;) {
+    const res = await run(v);
+    const missing = OPTIONAL_COLS.find((c) => c in v && missingColumn(res.error, c));
+    if (!missing) return res;
+    v = Object.fromEntries(Object.entries(v).filter(([k]) => k !== missing));
+  }
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toTx(r: any): TxRow {
@@ -68,6 +102,7 @@ function toTx(r: any): TxRow {
     source: r.source as TxRow["source"],
     occurred_on: r.occurred_on as string,
     wallet: isWallet(r.wallet) ? r.wallet : "cash",
+    sub: typeof r.subcategory === "string" ? r.subcategory : null,
     category: r.categories as { name: string; color: string } | null,
   };
 }
@@ -103,8 +138,7 @@ export async function getTransactionsBetween(
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false });
 
-  let { data, error } = await run(`${TX_COLS}, wallet`);
-  if (missingWallet(error)) ({ data, error } = await run(TX_COLS));
+  const { data, error } = await selectTx(run);
   if (error) throw new Error(error.message);
   return (data ?? []).map(toTx);
 }
@@ -114,8 +148,7 @@ export async function getTransaction(
   id: string,
 ): Promise<TxRow | null> {
   const run = (cols: string) => supabase.from("transactions").select(cols).eq("id", id).maybeSingle();
-  let { data, error } = await run(`${TX_COLS}, wallet`);
-  if (missingWallet(error)) ({ data, error } = await run(TX_COLS));
+  const { data, error } = await selectTx(run);
   if (error) throw new Error(error.message);
   return data ? toTx(data) : null;
 }

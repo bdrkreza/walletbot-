@@ -5,13 +5,16 @@ import {
   Coins,
   Gift,
   GraduationCap,
+  HandHeart,
   HeartPulse,
   Home,
   Layers,
   Receipt,
   ShoppingBag,
   ShoppingBasket,
+  Sparkles,
   Store,
+  Users,
   Utensils,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +35,9 @@ const ICONS: Record<string, LucideIcon> = {
   store: Store,
   gift: Gift,
   coins: Coins,
+  users: Users,
+  sparkles: Sparkles,
+  "hand-heart": HandHeart,
 };
 
 /** A category's icon in its coloured tile, as on the transaction cards. */
@@ -40,12 +46,12 @@ export default function CatIcon({
   size = "md",
 }: {
   name: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
 }) {
   const s = styleFor(name);
   const Icon = ICONS[s.icon] ?? Layers;
-  const box = size === "lg" ? "h-10 w-10 rounded-2xl" : size === "md" ? "h-8 w-8 rounded-xl" : "h-7 w-7 rounded-lg";
-  const icon = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
+  const box = size === "xl" ? "h-12 w-12 rounded-2xl" : size === "lg" ? "h-10 w-10 rounded-2xl" : size === "md" ? "h-8 w-8 rounded-xl" : "h-7 w-7 rounded-lg";
+  const icon = size === "sm" ? "h-3.5 w-3.5" : size === "xl" ? "h-5 w-5" : "h-4 w-4";
   return (
     <span className={`${box} ${s.tile} flex shrink-0 items-center justify-center`} aria-hidden="true">
       <Icon className={icon} />

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletIcon from "@/components/WalletIcon";
-import { colorFor, slugFor, styleFor } from "@/lib/categories";
+import { colorFor, slugFor, subName } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import { money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
@@ -78,6 +78,7 @@ export default function HomeClient({
       (filter === "all" || r.kind === filter) &&
       (!q ||
         catName(r).toLowerCase().includes(q) ||
+        (subName(catName(r), r.sub) ?? "").includes(q) ||
         (r.note ?? "").toLowerCase().includes(q) ||
         walletMeta(r.wallet).label.includes(q)),
   );
@@ -323,7 +324,7 @@ export default function HomeClient({
                         {isIncome ? "+" : "-"}
                         {money(r.amount)}
                       </span>
-                      <span className="block text-[10px] text-slate-400">{styleFor(name).short}</span>
+                      <span className="block max-w-24 truncate text-[10px] text-slate-400">{subName(name, r.sub) ?? name}</span>
                     </div>
                     <div className="flex flex-col gap-1 border-l border-slate-100 pl-1">
                       <button
@@ -334,6 +335,7 @@ export default function HomeClient({
                             kind: r.kind,
                             amount: r.amount,
                             category: name,
+                            sub: r.sub,
                             wallet: r.wallet,
                             date: r.occurred_on,
                             note: r.note ?? "",

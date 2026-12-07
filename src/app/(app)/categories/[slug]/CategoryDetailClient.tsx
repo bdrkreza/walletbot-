@@ -4,7 +4,7 @@ import { ArrowDownRight, ArrowLeft, ArrowUpRight, CalendarDays, Hash, Pencil, Re
 import Link from "next/link";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
-import { colorFor } from "@/lib/categories";
+import { colorFor, subName, subsOf } from "@/lib/categories";
 import { change } from "@/lib/category-stats";
 import { bn, money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
@@ -43,16 +43,17 @@ export default function CategoryDetailClient({
   for (const r of rows) daily[Number(r.occurred_on.slice(8, 10)) - 1] += r.amount;
   const peak = Math.max(...daily, 1);
 
-  // Where the money went, by note.
-  const byNote = new Map<string, { total: number; count: number }>();
+  // Totals per type; entries without one share a "সাধারণ" row.
+  const byType = new Map<string | null, { total: number; count: number }>();
   for (const r of rows) {
-    const key = (r.note || name).trim();
-    const cur = byNote.get(key) ?? { total: 0, count: 0 };
+    const key = subName(name, r.sub) ? r.sub : null;
+    const cur = byType.get(key) ?? { total: 0, count: 0 };
     cur.total += r.amount;
     cur.count += 1;
-    byNote.set(key, cur);
+    byType.set(key, cur);
   }
-  const notes = [...byNote.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 5);
+  const types = [...byType.entries()].sort((a, b) => b[1].total - a[1].total);
+  const unused = subsOf(name).filter((s) => !byType.has(s.id));
 
   const pct = budget ? (total / budget) * 100 : null;
   const back = `/categories${month ? `?m=${month}` : ""}`;
@@ -143,25 +144,41 @@ export default function CategoryDetailClient({
         </div>
       </section>
 
-      {/* By note */}
-      {notes.length > 0 && (
+      {/* By type */}
+      {subsOf(name).length > 0 && (
         <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white p-4">
-          <h3 className="mb-3 text-xs font-bold text-slate-800">কোথায় {isExpense ? "খরচ হয়েছে" : "থেকে এসেছে"}</h3>
-          <div className="space-y-3">
-            {notes.map(([note, s]) => (
-              <div key={note}>
-                <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
-                  <span className="truncate font-semibold text-slate-700">
-                    {note} <span className="font-num text-[10px] font-normal text-slate-400">×{bn(s.count)}</span>
+          <h3 className="mb-3 text-xs font-bold text-slate-800">ধরন অনুযায়ী</h3>
+          {types.length > 0 && (
+            <div className="space-y-3">
+              {types.map(([id, s]) => (
+                <div key={id ?? "none"}>
+                  <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+                    <span className="truncate font-semibold text-slate-700">
+                      {subName(name, id) ?? "সাধারণ"} <span className="font-num text-[10px] font-normal text-slate-400">×{bn(s.count)}</span>
+                    </span>
+                    <span className="font-num shrink-0 font-bold text-slate-900">
+                      {money(s.total)} <span className="text-[10px] font-normal text-slate-400">{Math.round((s.total / total) * 100)}%</span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full" style={{ width: `${(s.total / total) * 100}%`, background: color }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {unused.length > 0 && (
+            <div className={types.length > 0 ? "mt-3.5 border-t border-slate-100 pt-3" : ""}>
+              <p className="mb-1.5 text-[10px] font-semibold text-slate-400">এই মাসে {isExpense ? "খরচ" : "আয়"} হয়নি</p>
+              <div className="flex flex-wrap gap-1.5">
+                {unused.map((s) => (
+                  <span key={s.id} className="rounded-full border border-dashed border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-400">
+                    {s.name}
                   </span>
-                  <span className="font-num shrink-0 font-bold text-slate-900">{money(s.total)}</span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div className="h-full rounded-full" style={{ width: `${(s.total / total) * 100}%`, background: color }} />
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -186,6 +203,7 @@ export default function CategoryDetailClient({
                     kind: r.kind,
                     amount: r.amount,
                     category: name,
+                    sub: r.sub,
                     wallet: r.wallet,
                     date: r.occurred_on,
                     note: r.note ?? "",
@@ -199,7 +217,10 @@ export default function CategoryDetailClient({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-slate-900">{r.note || name}</p>
-                  <span className={`mt-0.5 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{w.label}</span>
+                  <span className="mt-0.5 flex items-center gap-1.5">
+                    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{w.label}</span>
+                    {subName(name, r.sub) && <span className="truncate text-[10px] text-slate-400">{subName(name, r.sub)}</span>}
+                  </span>
                 </div>
                 <span className={`font-num shrink-0 text-xs font-extrabold ${isExpense ? "text-rose-600" : "text-emerald-600"}`}>
                   {isExpense ? "-" : "+"}

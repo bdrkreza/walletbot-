@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, Trash2 } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/(app)/entry-actions";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, styleFor } from "@/lib/categories";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, groupOf, subName } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
 import { todayDhaka } from "@/lib/format";
 import { WALLETS, type WalletId } from "@/lib/wallets";
+import CategoryPicker from "./CategoryPicker";
 import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
@@ -19,6 +20,7 @@ export interface EditableTx {
   kind: "expense" | "income";
   amount: number;
   category: string;
+  sub: string | null;
   wallet: WalletId;
   date: string;
   note: string;
@@ -151,6 +153,8 @@ function EntrySheet({
   const [mode, setMode] = useState<Mode>(initialMode);
   const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
   const [category, setCategory] = useState(tx?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
+  const [sub, setSub] = useState<string | null>(tx?.sub ?? null);
+  const [picking, setPicking] = useState(false);
   const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? "cash");
   const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
   const [person, setPerson] = useState("");
@@ -159,14 +163,20 @@ function EntrySheet({
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
-  const list: readonly string[] = mode === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  // Keep an unusual category an old entry has, so editing does not silently change it.
-  const cats = tx && tx.kind === mode && !list.includes(tx.category) ? [tx.category, ...list] : list;
-
   function chooseMode(m: Mode) {
     setMode(m);
-    if (m === "income" && !(INCOME_CATEGORIES as readonly string[]).includes(category)) setCategory("বেতন");
-    if (m === "expense" && !(EXPENSE_CATEGORIES as readonly string[]).includes(category)) setCategory("খাবার");
+    // An unusual category an old entry has stays until another is picked.
+    if (tx && tx.kind === m && category === tx.category) return;
+    const fallback =
+      m === "income" && !INCOME_CATEGORIES.includes(category)
+        ? "বেতন"
+        : m === "expense" && !EXPENSE_CATEGORIES.includes(category)
+          ? "খাবার"
+          : null;
+    if (fallback) {
+      setCategory(fallback);
+      setSub(null);
+    }
   }
 
   function addQuick(n: number) {
@@ -182,7 +192,7 @@ function EntrySheet({
       return;
     }
     setError("");
-    const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, wallet, person, direction };
+    const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction };
     start(async () => {
       const res = await saveEntry(input);
       if (!res.ok) {
@@ -196,7 +206,26 @@ function EntrySheet({
   }
 
   return (
-    <Sheet title={tx ? "হিসাব সম্পাদনা করুন" : "নতুন হিসাব যোগ করুন"} onClose={onClose}>
+    <Sheet
+      title={tx ? "হিসাব সম্পাদনা করুন" : "নতুন হিসাব যোগ করুন"}
+      onClose={onClose}
+      overlay={
+        picking &&
+        mode !== "due" && (
+          <CategoryPicker
+            kind={mode}
+            category={category}
+            sub={sub}
+            onClose={() => setPicking(false)}
+            onDone={(c, t) => {
+              setCategory(c);
+              setSub(t);
+              setPicking(false);
+            }}
+          />
+        )
+      }
+    >
       <form onSubmit={submit} className="space-y-4 p-5">
         <div className={`grid gap-1.5 rounded-2xl bg-slate-100 p-1 ${tx ? "grid-cols-2" : "grid-cols-3"}`}>
           {(
@@ -251,27 +280,22 @@ function EntrySheet({
         {mode !== "due" ? (
           <div className="space-y-4">
             <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">খাত নির্বাচন করুন (Category)</p>
-              <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="খাত">
-                {cats.map((c) => {
-                  const active = category === c;
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setCategory(c)}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition ${
-                        active ? "border-emerald-600 bg-emerald-50/80 ring-1 ring-emerald-600" : "border-slate-200 bg-white hover:bg-slate-50"
-                      }`}
-                    >
-                      <CatIcon name={c} size="sm" />
-                      <span className="w-full truncate text-[10px] font-bold text-slate-700">{styleFor(c).short}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">খাত ও ধরন (Category)</p>
+              <button
+                type="button"
+                onClick={() => setPicking(true)}
+                className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 text-left transition hover:border-emerald-400"
+              >
+                <CatIcon name={category} size="lg" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-slate-900">
+                    {category}
+                    {sub && <span className="text-slate-500"> › {subName(category, sub)}</span>}
+                  </span>
+                  <span className="block truncate text-[11px] text-slate-400">{groupOf(category)?.name ?? "খাত"} · বদলাতে ট্যাপ করুন</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </button>
             </div>
 
             <div>

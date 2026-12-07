@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { colorFor } from "@/lib/categories";
+import { colorFor, validSub } from "@/lib/categories";
 import type { ParsedEntry } from "@/lib/parse";
-import { missingWallet } from "@/lib/queries";
+import { writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,11 +73,10 @@ export async function POST(request: Request) {
       source,
       raw_text: rawText,
       occurred_on: e.date,
+      wallet: isWallet(e.wallet) ? e.wallet : "cash",
+      subcategory: validSub(category, e.subcategory),
     };
-    const insert = (values: object) => supabase.from("transactions").insert(values).select("id").single();
-    let { data: tx, error } = await insert({ ...row, wallet: isWallet(e.wallet) ? e.wallet : "cash" });
-    // Wallet migration not applied yet: save without it.
-    if (missingWallet(error)) ({ data: tx, error } = await insert(row));
+    const { data: tx, error } = await writeTx(row, (v) => supabase.from("transactions").insert(v).select("id").single());
     if (error || !tx) return NextResponse.json({ error: "save_failed" }, { status: 500 });
     saved.transactions.push(tx.id as string);
   }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, colorFor } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
+import { writeTx } from "@/lib/queries";
 
 export interface EditState {
   message: string;
@@ -67,16 +68,17 @@ export async function updateTransaction(
     categoryId = cat.id as string;
   }
 
-  const { error } = await supabase
-    .from("transactions")
-    .update({
+  // A new category's types differ from the old one's, so its type is cleared.
+  const { error } = await writeTx(
+    {
       kind,
       amount,
       note,
       occurred_on: date,
-      ...(categoryId ? { category_id: categoryId } : {}),
-    })
-    .eq("id", id);
+      ...(categoryId ? { category_id: categoryId, subcategory: null } : {}),
+    },
+    (v) => supabase.from("transactions").update(v).eq("id", id),
+  );
   if (error) return { message: "সেভ হয়নি। আবার চেষ্টা করুন।" };
 
   revalidatePath("/entries");

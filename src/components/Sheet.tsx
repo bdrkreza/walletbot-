@@ -12,11 +12,14 @@ export function Sheet({
   onClose,
   children,
   tall = true,
+  overlay,
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   tall?: boolean;
+  /** Another sheet opened from this one, shown over it rather than inside its scroll area. */
+  overlay?: ReactNode;
 }) {
   const titleId = useId();
   return (
@@ -47,6 +50,7 @@ export function Sheet({
         </div>
         {children}
       </div>
+      {overlay}
     </div>
   );
 }

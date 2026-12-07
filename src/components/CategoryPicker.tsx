@@ -1,0 +1,335 @@
+"use client";
+
+import { ArrowRight, Check, Search, X } from "lucide-react";
+import Link from "next/link";
+import { Fragment, useState, type ReactNode } from "react";
+import { bn } from "@/lib/format";
+import {
+  categoryDef,
+  groupOf,
+  groupsFor,
+  searchCategories,
+  subName,
+  type CategoryDef,
+  type CategoryGroup,
+  type Kind,
+} from "@/lib/categories";
+import CatIcon from "./CatIcon";
+import { Sheet } from "./Sheet";
+
+/* ---------- Pieces shared with the /categories page ---------- */
+
+export function GroupHeader({
+  group,
+  aside,
+}: {
+  group: CategoryGroup;
+  aside?: ReactNode;
+}) {
+  return (
+    <div className="mb-2 flex items-center gap-2">
+      <span
+        className={`h-2.5 w-2.5 shrink-0 rounded-[4px] ${group.dot}`}
+        aria-hidden="true"
+      />
+      <h4 className="shrink-0 text-xs font-bold text-slate-800">
+        {group.name}
+      </h4>
+      <span className="h-px flex-1 bg-slate-200/80" aria-hidden="true" />
+      {aside ?? (
+        <span className="font-num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+          {bn(group.categories.length)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A category tile: icon, name and a line under it. Renders a link when given href. */
+export function CategoryTile({
+  name,
+  line,
+  selected = false,
+  dim = false,
+  href,
+  onClick,
+  label,
+}: {
+  name: string;
+  line: ReactNode;
+  selected?: boolean;
+  dim?: boolean;
+  href?: string;
+  onClick?: () => void;
+  label?: string;
+}) {
+  const cls = `relative flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border px-2 pb-2.5 pt-3 text-center transition ${
+    selected
+      ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500"
+      : `border-slate-200/80 bg-white hover:border-emerald-300 ${dim ? "opacity-60 hover:opacity-100" : ""}`
+  }`;
+  const body = (
+    <>
+      {selected && (
+        <span className="absolute right-1.5 top-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-emerald-600 text-white">
+          <Check className="h-3 w-3" strokeWidth={3} />
+        </span>
+      )}
+      <CatIcon name={name} size="xl" />
+      <span className="w-full truncate text-xs font-bold text-slate-800">
+        {name}
+      </span>
+      <span
+        className={`font-num -mt-1 w-full truncate text-[10px] ${selected ? "font-semibold text-emerald-700" : "text-slate-400"}`}
+      >
+        {line}
+      </span>
+    </>
+  );
+  if (href)
+    return (
+      <Link href={href} className={cls} aria-label={label}>
+        {body}
+      </Link>
+    );
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      aria-label={label}
+      className={cls}
+    >
+      {body}
+    </button>
+  );
+}
+
+/** Splits a list into rows of three, the grid's width. */
+export const rowsOf = <T,>(list: T[]) =>
+  Array.from({ length: Math.ceil(list.length / 3) }, (_, i) =>
+    list.slice(i * 3, i * 3 + 3),
+  );
+
+const typesLine = (c: CategoryDef) => `${bn(c.subs.length)}টি ধরন`;
+
+/* ---------- The picker ---------- */
+
+export default function CategoryPicker({
+  kind,
+  category,
+  sub,
+  onDone,
+  onClose,
+}: {
+  kind: Kind;
+  category: string;
+  sub: string | null;
+  onDone: (category: string, sub: string | null) => void;
+  onClose: () => void;
+}) {
+  const [cat, setCat] = useState(category);
+  const [type, setType] = useState<string | null>(sub);
+  // The category whose types are showing.
+  const [open, setOpen] = useState<string | null>(
+    categoryDef(category)?.subs.length ? category : null,
+  );
+  const [query, setQuery] = useState("");
+
+  const hits = searchCategories(query, kind);
+  const group = groupOf(cat);
+
+  function tap(name: string) {
+    if (name !== cat) {
+      setCat(name);
+      setType(null);
+      setOpen(name);
+    } else {
+      setOpen(open === name ? null : name);
+    }
+  }
+
+  return (
+    <Sheet title="খাত বেছে নিন" onClose={onClose}>
+      <div className="space-y-4 px-5 pb-4 pt-3">
+        <p className="-mt-1 text-[11px] text-slate-500">
+          খাতে ট্যাপ করে তার ধরন দেখুন। বাংলা বা English-এ খুঁজুন।
+        </p>
+
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="খাত খুঁজুন"
+            placeholder="খুঁজুন, যেমন: bazar, uber, ওষুধ"
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-9 text-sm transition focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="খোঁজা মুছুন"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {query ? (
+          hits.length === 0 ? (
+            <p className="rounded-2xl bg-slate-50 p-6 text-center text-xs font-semibold text-slate-500">
+              কিছু পাওয়া যায়নি
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80">
+              {hits.map((h) => {
+                const active =
+                  cat === h.category.name && type === (h.sub?.id ?? null);
+                return (
+                  <button
+                    key={`${h.category.name}/${h.sub?.id ?? ""}`}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setCat(h.category.name);
+                      setType(h.sub?.id ?? null);
+                      setOpen(h.category.name);
+                      setQuery("");
+                    }}
+                    className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition ${active ? "bg-emerald-50" : "bg-white hover:bg-slate-50"}`}
+                  >
+                    <CatIcon name={h.category.name} size="md" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-bold text-slate-800">
+                        {h.sub ? h.sub.name : h.category.name}
+                      </span>
+                      <span className="block truncate text-[10px] text-slate-400">
+                        {h.sub ? h.category.name : typesLine(h.category)} ·{" "}
+                        {groupOf(h.category.name)?.name}
+                      </span>
+                    </span>
+                    {active && <Check className="h-4 w-4 text-emerald-600" />}
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : (
+          groupsFor(kind).map((g) => (
+            <section key={g.id}>
+              <GroupHeader group={g} />
+              <div className="grid grid-cols-3 gap-2">
+                {rowsOf(g.categories).map((row, i) => (
+                  <Fragment key={i}>
+                    {row.map((c) => (
+                      <CategoryTile
+                        key={c.name}
+                        name={c.name}
+                        selected={cat === c.name}
+                        line={
+                          cat === c.name && type
+                            ? subName(c.name, type)
+                            : typesLine(c)
+                        }
+                        onClick={() => tap(c.name)}
+                      />
+                    ))}
+                    {row.some((c) => c.name === open) && (
+                      <TypeChips
+                        def={categoryDef(open!)!}
+                        type={cat === open ? type : null}
+                        onPick={(id) => {
+                          setCat(open!);
+                          setType(id);
+                        }}
+                      />
+                    )}
+                  </Fragment>
+                ))}
+              </div>
+            </section>
+          ))
+        )}
+      </div>
+
+      {/* Choice and confirm, pinned to the sheet's bottom */}
+      <div className="sticky bottom-0 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-sm">
+        <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-2 pl-2.5">
+          <CatIcon name={cat} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold text-slate-900">
+              {cat}
+              {type && (
+                <span className="text-slate-500"> › {subName(cat, type)}</span>
+              )}
+            </p>
+            <p className="truncate text-[10px] text-slate-400">
+              {kind === "expense" ? "ব্যয়" : "আয়"}
+              {group ? ` · ${group.name}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onDone(cat, type)}
+            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-95"
+          >
+            ঠিক আছে <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** The open category's types, spanning the grid under its row. */
+function TypeChips({
+  def,
+  type,
+  onPick,
+}: {
+  def: CategoryDef;
+  type: string | null;
+  onPick: (id: string | null) => void;
+}) {
+  const chip = (active: boolean) =>
+    `rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
+      active
+        ? "border-emerald-600 bg-emerald-600 text-white"
+        : "border-slate-200 bg-white text-slate-700 hover:border-emerald-400"
+    }`;
+  return (
+    <div
+      className="col-span-3 animate-fade rounded-2xl bg-slate-50 p-3"
+      role="group"
+      aria-label={`${def.name}: ধরন`}
+    >
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        {def.name}: ধরন
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          aria-pressed={type === null}
+          onClick={() => onPick(null)}
+          className={chip(type === null)}
+        >
+          সাধারণ
+        </button>
+        {def.subs.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-pressed={type === s.id}
+            onClick={() => onPick(s.id)}
+            className={chip(type === s.id)}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

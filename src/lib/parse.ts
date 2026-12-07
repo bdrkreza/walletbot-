@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "./categories";
+import { ALL_CATEGORIES, validSub } from "./categories";
 import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
 
 export type EntryType = "expense" | "income" | "debt_lent" | "debt_borrowed";
@@ -8,6 +8,8 @@ export interface ParsedEntry {
   type: EntryType;
   amount: number;
   category: string;
+  /** Type id within the category, or null. Older saved cards do not have it. */
+  subcategory?: string | null;
   note: string;
   person: string | null;
   date: string; // YYYY-MM-DD
@@ -35,6 +37,16 @@ const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 /** Per-provider time limit, so a slow first provider still leaves time for the next. */
 const TIMEOUT_MS = 9_000;
 
+const CATEGORY_LIST = (["expense", "income"] as const)
+  .map(
+    (kind) =>
+      `  ${kind}:\n` +
+      ALL_CATEGORIES.filter((c) => c.kind === kind)
+        .map((c) => `    ${c.name} [${c.subs.map((s) => `${s.id}=${s.name}`).join(", ")}]`)
+        .join("\n"),
+  )
+  .join("\n");
+
 const SYSTEM = `You are the entry parser for My Wallet, a personal accounting app for Bangladeshi users.
 The user writes or speaks (voice transcripts) in Bangla, Banglish (Bangla in English letters), or English.
 Turn their message into structured accounting entries.
@@ -43,7 +55,8 @@ Rules:
 - One message can hold several entries ("bazar 500, rickshaw 60" is two entries).
 - type: "expense" (money spent), "income" (money received: salary, gift, sales), "debt_lent" (user gave someone a loan, they will get it back), "debt_borrowed" (user took a loan, must repay).
 - amount: a positive number in taka. Understand Bangla digits (০-৯), words (পাঁচশো = 500, দেড় হাজার = 1500, দশ টাকা = 10) and shorthand (5k = 5000).
-- category: for expense pick one of: ${EXPENSE_CATEGORIES.join(", ")}. For income pick one of: ${INCOME_CATEGORIES.join(", ")}. For debts use "ধার".
+- category and subcategory: pick the category from the list below for the entry's type, and the subcategory id in [brackets] that fits best, or "" when none clearly fits. For debts use category "ধার" and subcategory "".
+${CATEGORY_LIST}
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
 - wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts use "cash".
@@ -65,12 +78,13 @@ const SCHEMA = {
           },
           amount: { type: "number" },
           category: { type: "string" },
+          subcategory: { type: "string" },
           note: { type: "string" },
           person: { type: ["string", "null"] },
           date: { type: "string" },
           wallet: { type: "string", enum: [...WALLET_IDS] },
         },
-        required: ["type", "amount", "category", "note", "person", "date", "wallet"],
+        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet"],
         additionalProperties: false,
       },
     },
@@ -106,7 +120,11 @@ function clean(raw: string): ParseResult {
   return {
     entries: (Array.isArray(parsed.entries) ? parsed.entries : [])
       .filter(isValidEntry)
-      .map((e) => ({ ...e, wallet: isWallet(e.wallet) ? e.wallet : "cash" })),
+      .map((e) => ({
+        ...e,
+        wallet: isWallet(e.wallet) ? e.wallet : "cash",
+        subcategory: validSub(e.category, e.subcategory),
+      })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
   };
 }
