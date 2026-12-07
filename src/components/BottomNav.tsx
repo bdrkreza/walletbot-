@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { AI_PATHS } from "./HeaderBar";
 
 const TABS: { href: string; label: string; icon: LucideIcon; also?: string[] }[] = [
-  { href: "/", label: "হোম", icon: Home, also: ["/dues"] },
+  { href: "/", label: "হোম", icon: Home, also: ["/dues", "/categories"] },
   { href: "/dashboard", label: "বিশ্লেষণ", icon: PieChart },
   { href: "/budget", label: "বাজেট", icon: Target },
   { href: "/account", label: "অ্যাকাউন্ট", icon: UserRound },
@@ -17,7 +17,7 @@ export default function BottomNav() {
   const aiActive = AI_PATHS.includes(pathname);
 
   const tab = (t: (typeof TABS)[number]) => {
-    const active = pathname === t.href || !!t.also?.includes(pathname);
+    const active = pathname === t.href || !!t.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`));
     const Icon = t.icon;
     return (
       <Link

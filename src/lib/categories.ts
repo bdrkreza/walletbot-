@@ -58,3 +58,34 @@ const STYLES: Record<string, CategoryStyle> = {
 
 export const styleFor = (name: string): CategoryStyle =>
   STYLES[name] ?? { ...STYLES["অন্যান্য"], short: name };
+
+/** URL slugs, so category pages have plain ASCII paths (/categories/food). */
+const SLUGS: Record<string, string> = {
+  খাবার: "food",
+  বাজার: "groceries",
+  যাতায়াত: "transport",
+  বিল: "bills",
+  "বাসা ভাড়া": "rent",
+  চিকিৎসা: "health",
+  শিক্ষা: "education",
+  কেনাকাটা: "shopping",
+  বিনোদন: "entertainment",
+  অন্যান্য: "other",
+  বেতন: "salary",
+  ব্যবসা: "business",
+  উপহার: "gifts",
+  "অন্যান্য আয়": "other-income",
+};
+
+export const slugFor = (name: string) => SLUGS[name] ?? "other";
+
+export const CATEGORY_SLUGS = Object.values(SLUGS);
+
+/** The category name for a slug, or null when no category has it. */
+export function categoryBySlug(slug: string): string | null {
+  for (const [name, s] of Object.entries(SLUGS)) if (s === slug) return name;
+  return null;
+}
+
+export const kindOf = (name: string): "expense" | "income" =>
+  (INCOME_CATEGORIES as readonly string[]).includes(name) ? "income" : "expense";

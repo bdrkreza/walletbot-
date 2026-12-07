@@ -6,6 +6,7 @@ import {
   MessageSquareX,
   Mic,
   Pencil,
+  LayoutGrid,
   Target,
   UserRound,
   Users,
@@ -128,6 +129,7 @@ export default function AccountClient({
         <div className={`${CARD} divide-y divide-slate-100`}>
           <Row icon={Target} tile="bg-emerald-50 text-emerald-700" title="মাসের মোট বাজেট" sub={budgetText} href="/budget" />
           <Row icon={Wallet} tile="bg-teal-50 text-teal-600" title="মাসিক বেতন (নিজে থেকে যোগ)" sub={salaryText} href="/budget" />
+          <Row icon={LayoutGrid} tile="bg-violet-50 text-violet-600" title="খাতসমূহ" sub="খাতভিত্তিক আয়-ব্যয়" href="/categories" />
           <Row icon={Users} tile="bg-amber-50 text-amber-700" title="বাকি ও পাওনা" sub="ধার দেওয়া-নেওয়ার তালিকা" href="/dues" />
         </div>
       </div>

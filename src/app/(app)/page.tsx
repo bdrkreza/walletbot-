@@ -23,5 +23,5 @@ async function Home({ searchParams }: { searchParams: Params }) {
   const [rows, debts] = await Promise.all([getTransactions(supabase, month), getOpenDebts(supabase)]);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
   for (const d of debts) dues[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
-  return <HomeClient key={month} rows={rows} dues={dues} />;
+  return <HomeClient key={month} rows={rows} dues={dues} month={month === currentMonth() ? null : month} />;
 }

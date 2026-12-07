@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowDownCircle, ArrowDownLeft, ArrowUpCircle, ArrowUpRight, ChevronRight, Eye, EyeOff, MessageCircle, Pencil, Plus, Receipt, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDownCircle, ArrowDownLeft, ArrowUpCircle, ArrowUpRight, ChevronRight, Eye, EyeOff, LayoutGrid, MessageCircle, Pencil, Plus, Receipt, Search, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletIcon from "@/components/WalletIcon";
-import { styleFor } from "@/lib/categories";
+import { colorFor, slugFor, styleFor } from "@/lib/categories";
+import { categoryStats } from "@/lib/category-stats";
 import { money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { WALLETS, walletMeta, type WalletId } from "@/lib/wallets";
@@ -33,7 +34,16 @@ export interface DuesSummary {
   people: number;
 }
 
-export default function HomeClient({ rows, dues }: { rows: TxRow[]; dues: DuesSummary }) {
+export default function HomeClient({
+  rows,
+  dues,
+  month,
+}: {
+  rows: TxRow[];
+  dues: DuesSummary;
+  /** YYYY-MM when not the current month, to keep it in links. */
+  month: string | null;
+}) {
   const { openEntry, toast, confirm } = useAppUI();
   const [hidden, setHidden] = useState(false);
   const [wallet, setWallet] = useState<WalletId | "all">("all");
@@ -55,6 +65,12 @@ export default function HomeClient({ rows, dues }: { rows: TxRow[]; dues: DuesSu
     for (const r of rows) out.set(r.wallet, (out.get(r.wallet) ?? 0) + (r.kind === "income" ? r.amount : -r.amount));
     return out;
   }, [rows]);
+
+  const topCats = categoryStats(scoped, "expense")
+    .filter((s) => s.total > 0)
+    .slice(0, 6);
+  const catHref = (name?: string) =>
+    `/categories${name ? `/${slugFor(name)}` : ""}${month ? `?m=${month}` : ""}`;
 
   const q = query.trim().toLowerCase();
   const list = scoped.filter(
@@ -201,6 +217,45 @@ export default function HomeClient({ rows, dues }: { rows: TxRow[]; dues: DuesSu
           <ChevronRight className="h-4 w-4" />
         </span>
       </Link>
+
+      {/* Spending by category */}
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">খাত অনুযায়ী খরচ</h3>
+          <Link href={catHref()} className="flex items-center text-[11px] font-semibold text-emerald-600 hover:underline">
+            সব খাত <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        {topCats.length === 0 ? (
+          <Link
+            href={catHref()}
+            className="flex items-center gap-2.5 rounded-2xl border border-dashed border-slate-200 bg-white/60 p-3 text-[11px] font-semibold text-slate-500"
+          >
+            <LayoutGrid className="h-4 w-4" /> এই মাসে এখনো কোনো খরচ নেই, খাতগুলো দেখুন
+          </Link>
+        ) : (
+          <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
+            {topCats.map((s) => (
+              <Link
+                key={s.name}
+                href={catHref(s.name)}
+                className="card-shadow relative w-28 shrink-0 overflow-hidden rounded-2xl border border-slate-900/6 bg-white p-3 transition hover:-translate-y-px hover:border-emerald-200"
+              >
+                <span
+                  className="pointer-events-none absolute -right-5 -top-5 h-14 w-14 rounded-full opacity-15"
+                  style={{ background: colorFor(s.name) }}
+                />
+                <CatIcon name={s.name} size="md" />
+                <span className="mt-2 block truncate text-[11px] font-medium text-slate-500">{s.name}</span>
+                <span className="font-num block truncate text-xs font-extrabold text-slate-900">{shown(s.total)}</span>
+                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-slate-100">
+                  <span className="block h-full rounded-full" style={{ width: `${s.share}%`, background: colorFor(s.name) }} />
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Transactions */}
       <section className="space-y-2.5">
