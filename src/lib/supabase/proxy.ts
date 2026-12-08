@@ -28,10 +28,10 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Validates the token with Supabase and refreshes it if needed.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Refreshes the token if needed and checks its signature against the project's public key
+  // (fetched once, then cached), so most requests make no round trip to Supabase Auth.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));

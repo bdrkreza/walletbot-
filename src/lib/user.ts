@@ -1,5 +1,8 @@
-import type { User } from "@supabase/supabase-js";
+import type { UserMetadata } from "@supabase/supabase-js";
 import { phoneFromEmail } from "./phone";
+
+/** A user from getUser(), or the claims from getClaims(): both carry these. */
+type User = { email?: string; user_metadata?: UserMetadata };
 
 /** The name the user gave (sign-up form, Google, or the account page), or "". */
 export function userName(user: User | null): string {

@@ -8,9 +8,9 @@ import HeaderBar, { type BudgetAlert } from "./HeaderBar";
 /** App header with this month's budget alerts behind the bell. */
 export default async function AppHeader() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // The name and email are in the signed token: no round trip to Supabase Auth.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
   const name = userName(user);
   const shown = displayName(user);
 

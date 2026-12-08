@@ -10,6 +10,8 @@ export async function updateName(name: string): Promise<{ ok: boolean; message: 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ data: { full_name: clean } });
   if (error) return { ok: false, message: "সেভ হয়নি। আবার চেষ্টা করুন।" };
+  // The header reads the name from the session token, so get one that carries the new name.
+  await supabase.auth.refreshSession();
   revalidatePath("/", "layout");
   return { ok: true, message: "নাম সেভ হয়েছে" };
 }
