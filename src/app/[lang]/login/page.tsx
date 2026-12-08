@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Eye, EyeOff, Smartphone } from "lucide-react";
+import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Mail, Smartphone } from "lucide-react";
 import { useT } from "@/components/LangProvider";
 import { createClient } from "@/lib/supabase/client";
 import { normalizePhone, phoneToEmail } from "@/lib/phone";
@@ -38,6 +38,20 @@ function WalletMark({ size }: { size: number }) {
   );
 }
 
+/** The number typed after +880: "1712345678" or, out of habit, "01712345678". */
+function normalizeLocalPhone(input: string): string | null {
+  const v = input.trim();
+  return normalizePhone(v) ?? normalizePhone(`0${v}`);
+}
+
+function BangladeshFlag() {
+  return (
+    <span className="relative inline-block h-3 w-4.5 rounded-xs bg-[#006a4e]" aria-hidden="true">
+      <span className="absolute top-0.5 left-1.25 h-2 w-2 rounded-full bg-[#f42a41]" />
+    </span>
+  );
+}
+
 const inputClass =
   "min-h-13 w-full rounded-2xl border-[1.5px] border-line bg-white px-4 text-base outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/12";
 
@@ -56,28 +70,30 @@ function LoginCard() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState("");
+  // The form asks for a mobile number (after a fixed +880) or, if chosen, an email.
+  const [method, setMethod] = useState<"phone" | "email">("phone");
+
+  const normalizedPhone = method === "phone" ? normalizeLocalPhone(phone) : null;
 
   async function submitPhone(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
     const id = phone.trim();
     let loginEmail: string;
-    if (id.includes("@")) {
+    if (method === "email") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) {
         setFormError(t("সঠিক ইমেইল দিন।", "Enter a valid email."));
         return;
       }
       loginEmail = id.toLowerCase();
     } else {
-      const normalized = normalizePhone(id);
-      if (!normalized) {
-        setFormError(
-          t("সঠিক ইমেইল বা মোবাইল নম্বর দিন (যেমন 017XXXXXXXX)।", "Enter a valid email or mobile number (e.g. 017XXXXXXXX)."),
-        );
+      if (!normalizedPhone) {
+        setFormError(t("সঠিক মোবাইল নম্বর দিন (যেমন 1712345678)।", "Enter a valid mobile number (e.g. 1712345678)."));
         return;
       }
-      loginEmail = phoneToEmail(normalized);
+      loginEmail = phoneToEmail(normalizedPhone);
     }
     if (mode === "signup" && !fullName.trim()) {
       setFormError(t("আপনার নাম দিন।", "Enter your name."));
@@ -220,6 +236,18 @@ function LoginCard() {
     );
   }
 
+  function switchMethod() {
+    setMethod((m) => (m === "phone" ? "email" : "phone"));
+    setPhone("");
+    setFormError("");
+  }
+
+  function readCapsLock(e: React.KeyboardEvent<HTMLInputElement>) {
+    setCapsLock(e.getModifierState("CapsLock"));
+  }
+
+  const idLabel = method === "phone" ? t("মোবাইল নম্বর", "Mobile number") : t("ইমেইল", "Email");
+
   return (
     <div className="flex w-full max-w-sm flex-1 animate-fade flex-col">
       <button
@@ -234,14 +262,7 @@ function LoginCard() {
         <ArrowLeft className="h-5.5 w-5.5" aria-hidden="true" />
       </button>
 
-      <h1 className="mt-6 text-3xl leading-tight font-bold">
-        {mode === "login" ? t("লগইন করুন", "Log in") : t("নতুন অ্যাকাউন্ট", "Create account")}
-      </h1>
-      <p className="mt-2 text-base text-muted">
-        {t("মোবাইল নম্বর বা ইমেইল আর পাসওয়ার্ড দিন।", "Enter your mobile number or email and a password.")}
-      </p>
-
-      <div className="mt-6 grid grid-cols-2 rounded-full bg-[#e6ece9] p-1 text-[15px] font-semibold">
+      <div className="mt-4 flex gap-7 border-b border-[#e3e8e5]">
         {(["login", "signup"] as const).map((m) => (
           <button
             key={m}
@@ -251,16 +272,18 @@ function LoginCard() {
               setFormError("");
             }}
             aria-pressed={mode === m}
-            className={`min-h-11 rounded-full transition ${mode === m ? "bg-white text-foreground shadow-sm" : "text-muted"}`}
+            className={`-mb-px min-h-12 border-b-[3px] text-[22px] transition ${
+              mode === m ? "border-brand font-bold text-foreground" : "border-transparent font-semibold text-[#6b7a73]"
+            }`}
           >
             {m === "login" ? t("লগইন", "Log in") : t("সাইন আপ", "Sign up")}
           </button>
         ))}
       </div>
 
-      <form onSubmit={submitPhone} className="mt-5 flex flex-col gap-4">
+      <form onSubmit={submitPhone} className="mt-7 flex flex-col gap-5.5" noValidate>
         {mode === "signup" && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             <label htmlFor="login-name" className="text-sm font-semibold">
               {t("আপনার নাম", "Your name")}
             </label>
@@ -271,26 +294,59 @@ function LoginCard() {
               value={fullName}
               maxLength={60}
               onChange={(e) => setFullName(e.target.value)}
-              className={inputClass}
+              className={`${inputClass} min-h-14`}
             />
           </div>
         )}
-        <div className="flex flex-col gap-1.5">
+
+        <div className="flex flex-col gap-2">
           <label htmlFor="login-id" className="text-sm font-semibold">
-            {t("মোবাইল নম্বর বা ইমেইল", "Mobile number or email")}
+            {idLabel}
           </label>
-          <input
-            id="login-id"
-            type="text"
-            autoComplete="username"
-            autoCapitalize="none"
-            placeholder="017XXXXXXXX"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className={inputClass}
-          />
+          {method === "phone" ? (
+            <div className="flex min-h-14 items-center rounded-2xl border-[1.5px] border-line bg-white transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/12">
+              <span className="font-num flex items-center gap-1.5 self-stretch border-r border-line pr-3 pl-3.5 text-base font-bold">
+                <BangladeshFlag />
+                +880
+              </span>
+              <input
+                id="login-id"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                placeholder="1712345678"
+                maxLength={14}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                aria-describedby={normalizedPhone ? "login-id-ok" : undefined}
+                className="font-num min-w-0 flex-1 bg-transparent px-3 text-[17px] font-medium outline-none focus-visible:outline-none"
+              />
+              {normalizedPhone && (
+                <span className="mr-3 flex h-6.5 w-6.5 items-center justify-center rounded-full bg-brand" aria-hidden="true">
+                  <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />
+                </span>
+              )}
+            </div>
+          ) : (
+            <input
+              id="login-id"
+              type="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              placeholder="name@example.com"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className={`${inputClass} min-h-14`}
+            />
+          )}
+          {normalizedPhone && (
+            <span id="login-id-ok" className="text-[13px] font-semibold text-[#0b6b4a]">
+              {t("নম্বর ঠিক আছে", "Number looks right")}
+            </span>
+          )}
         </div>
-        <div className="flex flex-col gap-1.5">
+
+        <div className="flex flex-col gap-2">
           <label htmlFor="login-password" className="text-sm font-semibold">
             {t("পাসওয়ার্ড", "Password")}
           </label>
@@ -302,21 +358,34 @@ function LoginCard() {
               placeholder={mode === "signup" ? t("কমপক্ষে ৬ অক্ষর", "At least 6 characters") : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className={`${inputClass} pr-13`}
+              onKeyDown={readCapsLock}
+              onKeyUp={readCapsLock}
+              onBlur={() => setCapsLock(false)}
+              aria-describedby={capsLock ? "login-caps" : undefined}
+              className={`${inputClass} min-h-14 pr-13`}
             />
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? t("পাসওয়ার্ড লুকান", "Hide password") : t("পাসওয়ার্ড দেখুন", "Show password")}
-              className="absolute inset-y-0 right-1 flex w-11 items-center justify-center text-muted hover:text-foreground"
+              className="absolute inset-y-0 right-1.5 flex w-11 items-center justify-center text-muted hover:text-foreground"
             >
               {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
             </button>
           </div>
+          {capsLock && (
+            <span
+              id="login-caps"
+              className="inline-flex items-center gap-1.5 self-start rounded-full bg-[#fff4dc] px-2.5 py-1 text-[13px] font-semibold text-[#7a4f00]"
+            >
+              <ArrowBigUp className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("Caps Lock চালু আছে", "Caps Lock is on")}
+            </span>
+          )}
         </div>
 
         {formError && (
-          <p role="alert" className="text-sm text-[#c2432b]">
+          <p role="alert" className="-mb-2 text-sm text-[#c2432b]">
             {formError}
           </p>
         )}
@@ -324,15 +393,56 @@ function LoginCard() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-1 min-h-13 w-full rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
+          className="mt-1 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full bg-brand px-5 text-[17px] font-semibold text-white shadow-[0_10px_24px_rgba(18,128,90,0.22)] transition disabled:opacity-60"
         >
           {loading
             ? t("অপেক্ষা করুন…", "Please wait…")
             : mode === "login"
               ? t("লগইন করুন", "Log in")
               : t("অ্যাকাউন্ট খুলুন", "Create account")}
+          {!loading && <ArrowRight className="h-5 w-5" aria-hidden="true" />}
         </button>
       </form>
+
+      <div className="mt-auto flex flex-col items-center gap-4 pt-10">
+        {googleError}
+        <div className="flex w-full items-center gap-3 text-sm text-muted">
+          <span className="h-px flex-1 bg-[#e3e8e5]" />
+          {t("অথবা চালিয়ে যান", "Or continue with")}
+          <span className="h-px flex-1 bg-[#e3e8e5]" />
+        </div>
+        <div className="flex gap-4">
+          <button
+            type="button"
+            onClick={signInWithGoogle}
+            disabled={loading}
+            aria-label={t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
+            className="flex h-16 w-16 items-center justify-center rounded-[20px] border border-[#e3e8e5] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_6px_16px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 disabled:opacity-60"
+          >
+            <GoogleLogo size={28} />
+          </button>
+          <button
+            type="button"
+            onClick={switchMethod}
+            disabled={loading}
+            aria-label={
+              method === "phone"
+                ? t("ইমেইল দিয়ে চালিয়ে যান", "Continue with email")
+                : t("মোবাইল নম্বর দিয়ে চালিয়ে যান", "Continue with mobile number")
+            }
+            className="flex h-16 w-16 items-center justify-center rounded-[20px] border border-[#e3e8e5] bg-white text-brand shadow-[0_1px_2px_rgba(15,23,42,0.05),0_6px_16px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 disabled:opacity-60"
+          >
+            {method === "phone" ? (
+              <Mail className="h-6.5 w-6.5" aria-hidden="true" />
+            ) : (
+              <Smartphone className="h-6.5 w-6.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        <p className="text-sm text-muted">
+          {method === "phone" ? t("Google বা ইমেইল দিয়ে", "With Google or email") : t("Google বা মোবাইল নম্বর দিয়ে", "With Google or mobile number")}
+        </p>
+      </div>
     </div>
   );
 }
