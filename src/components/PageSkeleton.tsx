@@ -1,4 +1,7 @@
-export default function PageSkeleton() {
+import { getT } from "@/lib/i18n-server";
+
+export default async function PageSkeleton() {
+  const t = await getT();
   return (
     <div className="flex animate-pulse flex-col gap-4 px-4 pt-3.5" aria-busy="true">
       <div className="h-44 rounded-3xl bg-slate-200/80" />
@@ -10,7 +13,7 @@ export default function PageSkeleton() {
       </div>
       <div className="h-16 rounded-2xl bg-slate-200/60" />
       <div className="h-16 rounded-2xl bg-slate-200/60" />
-      <span className="sr-only">লোড হচ্ছে…</span>
+      <span className="sr-only">{t("লোড হচ্ছে…", "Loading…")}</span>
     </div>
   );
 }

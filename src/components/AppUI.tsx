@@ -3,11 +3,13 @@
 import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { saveEntry, type EntryInput } from "@/app/(app)/entry-actions";
+import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import { useCatalog } from "./CatalogProvider";
+import { useLang, useT } from "./LangProvider";
+import { nameIn } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
-import { todayDhaka } from "@/lib/format";
-import { WALLETS, type WalletId } from "@/lib/wallets";
+import { bn, todayDhaka } from "@/lib/format";
+import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
 import CategoryPicker from "./CategoryPicker";
 import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
@@ -49,6 +51,7 @@ export function useAppUI() {
 }
 
 export default function AppUIProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; key: number } | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [ask, setAsk] = useState<Confirm | null>(null);
@@ -94,7 +97,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
                 disabled={asking}
                 className="flex-1 rounded-xl bg-slate-100 py-2.5 text-xs font-bold text-slate-700"
               >
-                বাতিল
+                {t("বাতিল", "Cancel")}
               </button>
               <button
                 type="button"
@@ -107,7 +110,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
                 }
                 className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white disabled:opacity-60"
               >
-                {asking ? "মুছছি…" : ask.confirmLabel}
+                {asking ? t("মুছছি…", "Deleting…") : ask.confirmLabel}
               </button>
             </div>
           </div>
@@ -154,6 +157,8 @@ function EntrySheet({
 }) {
   const router = useRouter();
   const catalog = useCatalog();
+  const t = useT();
+  const lang = useLang();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
   const [category, setCategory] = useState(tx?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
@@ -192,7 +197,7 @@ function EntrySheet({
     e.preventDefault();
     const value = parseAmountInput(amount);
     if (value === null || !Number.isFinite(value) || value <= 0) {
-      setError("টাকার পরিমাণ দিন।");
+      setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
       return;
     }
     setError("");
@@ -211,7 +216,7 @@ function EntrySheet({
 
   return (
     <Sheet
-      title={tx ? "হিসাব সম্পাদনা করুন" : "নতুন হিসাব যোগ করুন"}
+      title={tx ? t("হিসাব সম্পাদনা করুন", "Edit entry") : t("নতুন হিসাব যোগ করুন", "Add an entry")}
       onClose={onClose}
       overlay={
         picking &&
@@ -221,9 +226,9 @@ function EntrySheet({
             category={category}
             sub={sub}
             onClose={() => setPicking(false)}
-            onDone={(c, t) => {
+            onDone={(c, s) => {
               setCategory(c);
-              setSub(t);
+              setSub(s);
               setPicking(false);
             }}
           />
@@ -234,9 +239,9 @@ function EntrySheet({
         <div className={`grid gap-1.5 rounded-2xl bg-slate-100 p-1 ${tx ? "grid-cols-2" : "grid-cols-3"}`}>
           {(
             [
-              ["expense", "ব্যয় (Expense)"],
-              ["income", "আয় (Income)"],
-              ...(tx ? [] : [["due", "বাকি/পাওনা"]]),
+              ["expense", t("ব্যয় (Expense)", "Expense")],
+              ["income", t("আয় (Income)", "Income")],
+              ...(tx ? [] : [["due", t("বাকি/পাওনা", "Dues")]]),
             ] as [Mode, string][]
           ).map(([m, label]) => (
             <button
@@ -253,7 +258,7 @@ function EntrySheet({
 
         <div>
           <label htmlFor="entryAmount" className="mb-1 block text-xs font-bold text-slate-700">
-            টাকার পরিমাণ (Amount) *
+            {t("টাকার পরিমাণ (Amount)", "Amount")} *
           </label>
           <div className="relative">
             <span className="font-num absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-extrabold text-slate-400">৳</span>
@@ -275,7 +280,7 @@ function EntrySheet({
                 onClick={() => addQuick(n)}
                 className="font-num flex-1 rounded-xl bg-slate-100 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-700"
               >
-                + ৳{n.toLocaleString("bn-BD")}
+                + ৳{bn(n, lang)}
               </button>
             ))}
           </div>
@@ -284,7 +289,7 @@ function EntrySheet({
         {mode !== "due" ? (
           <div className="space-y-4">
             <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">খাত ও ধরন (Category)</p>
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">{t("খাত ও ধরন (Category)", "Category")}</p>
               <button
                 type="button"
                 onClick={() => setPicking(true)}
@@ -293,18 +298,22 @@ function EntrySheet({
                 <CatIcon name={category} size="lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-slate-900">
-                    {category}
-                    {sub && <span className="text-slate-500"> › {catalog.subName(category, sub)}</span>}
+                    {nameIn(category, lang)}
+                    {sub && <span className="text-slate-500"> › {catalog.subName(category, sub, lang)}</span>}
                   </span>
-                  <span className="block truncate text-[11px] text-slate-400">{catalog.groupOf(category)?.name ?? "খাত"} · বদলাতে ট্যাপ করুন</span>
+                  <span className="block truncate text-[11px] text-slate-400">{t(
+                      `${catalog.groupOf(category)?.name ?? "খাত"} · বদলাতে ট্যাপ করুন`,
+                      `${nameIn(catalog.groupOf(category)?.name ?? "", lang) || "Category"} · Tap to change`,
+                    )}
+                  </span>
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
               </button>
             </div>
 
             <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">ওয়ালেট / মাধ্যম (Wallet)</p>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="ওয়ালেট">
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">{t("ওয়ালেট / মাধ্যম (Wallet)", "Wallet")}</p>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")}>
                 {WALLETS.map((w) => {
                   const active = wallet === w.id;
                   return (
@@ -319,7 +328,7 @@ function EntrySheet({
                       }`}
                     >
                       <WalletIcon id={w.id} size="sm" />
-                      <span className="truncate text-xs font-bold">{w.label}</span>
+                      <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
                     </button>
                   );
                 })}
@@ -329,7 +338,7 @@ function EntrySheet({
         ) : (
           <div className="space-y-3.5">
             <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">বাকির ধরন (Due Type)</p>
+              <p className="mb-1.5 block text-xs font-bold text-slate-700">{t("বাকির ধরন (Due Type)", "Type")}</p>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -340,7 +349,7 @@ function EntrySheet({
                   }`}
                 >
                   <ArrowDownCircle className="h-4 w-4" />
-                  পাবো (ধার দিয়েছি)
+                  {t("পাবো (ধার দিয়েছি)", "I lent")}
                 </button>
                 <button
                   type="button"
@@ -351,20 +360,20 @@ function EntrySheet({
                   }`}
                 >
                   <ArrowUpCircle className="h-4 w-4" />
-                  দেবো (ধার নিয়েছি)
+                  {t("দেবো (ধার নিয়েছি)", "I borrowed")}
                 </button>
               </div>
             </div>
             <div>
               <label htmlFor="duePerson" className="mb-1 block text-xs font-bold text-slate-700">
-                ব্যক্তির নাম (Person Name) *
+                {t("ব্যক্তির নাম (Person Name)", "Person's name")} *
               </label>
               <input
                 id="duePerson"
                 value={person}
                 onChange={(e) => setPerson(e.target.value)}
                 maxLength={60}
-                placeholder="যেমন: তানভীর হাসান, রাকিব..."
+                placeholder={t("যেমন: তানভীর হাসান, রাকিব...", "e.g. Tanvir Hasan, Rakib...")}
                 className={`${field} px-3.5 py-2.5 text-sm`}
               />
             </div>
@@ -374,7 +383,7 @@ function EntrySheet({
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label htmlFor="entryDate" className="mb-1 block text-xs font-bold text-slate-700">
-              তারিখ (Date)
+              {t("তারিখ (Date)", "Date")}
             </label>
             <input
               id="entryDate"
@@ -387,14 +396,14 @@ function EntrySheet({
           </div>
           <div>
             <label htmlFor="entryNote" className="mb-1 block text-xs font-bold text-slate-700">
-              নোট (Note)
+              {t("নোট (Note)", "Note")}
             </label>
             <input
               id="entryNote"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={100}
-              placeholder="সংক্ষিপ্ত বিবরণ..."
+              placeholder={t("সংক্ষিপ্ত বিবরণ...", "Short description...")}
               className={`${field} px-3 py-2 text-xs`}
             />
           </div>
@@ -411,7 +420,7 @@ function EntrySheet({
           disabled={pending}
           className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
         >
-          {pending ? "সংরক্ষণ হচ্ছে…" : "হিসাব সংরক্ষণ করুন (Save)"}
+          {pending ? t("সংরক্ষণ হচ্ছে…", "Saving…") : t("হিসাব সংরক্ষণ করুন (Save)", "Save entry")}
         </button>
       </form>
     </Sheet>

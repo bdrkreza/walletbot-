@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { useT } from "./LangProvider";
 
 /**
  * Bottom sheet over the app shell, as in the design. Positioned against the shell
@@ -21,10 +22,11 @@ export function Sheet({
   /** Another sheet opened from this one, shown over it rather than inside its scroll area. */
   overlay?: ReactNode;
 }) {
+  const t = useT();
   const titleId = useId();
   return (
     <div className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 backdrop-blur-[2px]">
-      <button type="button" aria-label="বন্ধ করুন" onClick={onClose} className="absolute inset-0 cursor-default" />
+      <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
       <div
         role="dialog"
         aria-modal="true"
@@ -41,7 +43,7 @@ export function Sheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="বন্ধ করুন"
+              aria-label={t("বন্ধ করুন", "Close")}
               className="rounded-xl bg-slate-100 p-1.5 text-slate-500 hover:text-slate-800"
             >
               <X className="h-4 w-4" />
@@ -67,9 +69,10 @@ export function Modal({
   label: string;
   narrow?: boolean;
 }) {
+  const t = useT();
   return (
     <div className="absolute inset-0 z-50 flex animate-fade items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]">
-      <button type="button" aria-label="বন্ধ করুন" onClick={onClose} className="absolute inset-0 cursor-default" />
+      <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
       <div
         role="dialog"
         aria-modal="true"

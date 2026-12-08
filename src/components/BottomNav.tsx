@@ -3,26 +3,30 @@
 import { Home, Mic, PieChart, Target, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { T } from "@/lib/i18n";
 import { AI_PATHS } from "./HeaderBar";
+import { useT } from "./LangProvider";
 
-const TABS: { href: string; label: string; icon: LucideIcon; also?: string[] }[] = [
-  { href: "/", label: "হোম", icon: Home, also: ["/dues", "/categories"] },
-  { href: "/dashboard", label: "বিশ্লেষণ", icon: PieChart },
-  { href: "/budget", label: "বাজেট", icon: Target },
-  { href: "/account", label: "অ্যাকাউন্ট", icon: UserRound },
+const TABS = (t: T): { href: string; label: string; icon: LucideIcon; also?: string[] }[] => [
+  { href: "/", label: t("হোম", "Home"), icon: Home, also: ["/dues", "/categories"] },
+  { href: "/dashboard", label: t("বিশ্লেষণ", "Analytics"), icon: PieChart },
+  { href: "/budget", label: t("বাজেট", "Budget"), icon: Target },
+  { href: "/account", label: t("অ্যাকাউন্ট", "Account"), icon: UserRound },
 ];
 
 export default function BottomNav() {
+  const t = useT();
+  const tabs = TABS(t);
   const pathname = usePathname();
   const aiActive = AI_PATHS.includes(pathname);
 
-  const tab = (t: (typeof TABS)[number]) => {
-    const active = pathname === t.href || !!t.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-    const Icon = t.icon;
+  const tab = (x: (typeof tabs)[number]) => {
+    const active = pathname === x.href || !!x.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+    const Icon = x.icon;
     return (
       <Link
-        key={t.href}
-        href={t.href}
+        key={x.href}
+        href={x.href}
         aria-current={active ? "page" : undefined}
         className="group flex flex-col items-center justify-center gap-0.5 py-1"
       >
@@ -33,22 +37,22 @@ export default function BottomNav() {
         >
           <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
         </span>
-        <span className={`text-[11px] ${active ? "font-bold text-emerald-700" : "font-semibold text-slate-500"}`}>{t.label}</span>
+        <span className={`text-[11px] ${active ? "font-bold text-emerald-700" : "font-semibold text-slate-500"}`}>{x.label}</span>
       </Link>
     );
   };
 
   return (
     <nav
-      aria-label="প্রধান নেভিগেশন"
+      aria-label={t("প্রধান নেভিগেশন", "Main navigation")}
       className="relative z-45 shrink-0 border-t border-slate-900/6 bg-white/88 px-2 pb-2.5 pt-1.5 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] backdrop-blur-lg backdrop-saturate-[1.4] sm:pb-3"
     >
       <div className="grid grid-cols-5 items-end">
-        {tab(TABS[0])}
-        {tab(TABS[1])}
+        {tab(tabs[0])}
+        {tab(tabs[1])}
         <Link
           href="/voice"
-          aria-label="AI সহকারী: বলে হিসাব রাখুন"
+          aria-label={t("AI সহকারী: বলে হিসাব রাখুন", "AI assistant: track by voice")}
           aria-current={aiActive ? "page" : undefined}
           className="-mt-8 flex flex-col items-center justify-center gap-1"
         >
@@ -61,10 +65,10 @@ export default function BottomNav() {
           >
             <Mic className="h-7 w-7" strokeWidth={2.2} />
           </span>
-          <span className={`text-[11px] font-bold ${aiActive ? "text-emerald-800" : "text-emerald-700"}`}>AI সহকারী</span>
+          <span className={`text-[11px] font-bold ${aiActive ? "text-emerald-800" : "text-emerald-700"}`}>{t("AI সহকারী", "AI assistant")}</span>
         </Link>
-        {tab(TABS[2])}
-        {tab(TABS[3])}
+        {tab(tabs[2])}
+        {tab(tabs[3])}
       </div>
     </nav>
   );

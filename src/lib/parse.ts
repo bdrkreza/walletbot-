@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ALL_CATEGORIES, BASE_CATALOG, type Catalog } from "./categories";
 import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
+import { tFor, type Lang } from "./i18n";
 
 export type EntryType = "expense" | "income" | "debt_lent" | "debt_borrowed";
 
@@ -145,6 +146,7 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
 interface Ctx {
   today: string;
   catalog: Catalog;
+  lang: Lang;
 }
 
 /** The user's own categories, in the list's format; they are valid choices too. */
@@ -154,7 +156,12 @@ const ownCategories = (catalog: Catalog) =>
     : "\n\nThe user's own categories, also valid (same format as the list):\n" +
       catalog.custom.map((c) => `  ${c.kind}: ${c.name} [${c.subs.map((s) => `${s.id}=${s.name}`).join(", ")}]`).join("\n");
 
-const userText = (text: string, ctx: Ctx) => `Today's date: ${ctx.today}${ownCategories(ctx.catalog)}\n\nMessage: ${text}`;
+/** The app shows English: the reply and any question should be in English too. */
+const IN_ENGLISH =
+  "\n\nThe user has the app in English: write reply and note in English. Category and subcategory stay exactly as listed.";
+
+const userText = (text: string, ctx: Ctx) =>
+  `Today's date: ${ctx.today}${ownCategories(ctx.catalog)}${ctx.lang === "en" ? IN_ENGLISH : ""}\n\nMessage: ${text}`;
 
 async function viaGroq(key: string, text: string, ctx: Ctx): Promise<ParseResult> {
   const data = await post(
@@ -214,7 +221,10 @@ async function viaClaude(text: string, ctx: Ctx): Promise<ParseResult> {
       messages: [{ role: "user", content: userText(text, ctx) }],
     });
     if (response.stop_reason === "refusal") {
-      return { entries: [], reply: "দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।" };
+      return {
+        entries: [],
+        reply: tFor(ctx.lang)("দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।", "Sorry, I couldn't understand that message. Please write it again."),
+      };
     }
     const block = response.content.find((b) => b.type === "text");
     if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
@@ -225,8 +235,13 @@ async function viaClaude(text: string, ctx: Ctx): Promise<ParseResult> {
   }
 }
 
-export async function parseEntries(text: string, today: string, catalog: Catalog = BASE_CATALOG): Promise<ParseResult> {
-  const ctx: Ctx = { today, catalog };
+export async function parseEntries(
+  text: string,
+  today: string,
+  catalog: Catalog = BASE_CATALOG,
+  lang: Lang = "bn",
+): Promise<ParseResult> {
+  const ctx: Ctx = { today, catalog, lang };
   const env = process.env;
   const providers: [string, () => Promise<ParseResult>][] = [];
   if (env.GROQ_API_KEY) providers.push(["groq", () => viaGroq(env.GROQ_API_KEY!, text, ctx)]);

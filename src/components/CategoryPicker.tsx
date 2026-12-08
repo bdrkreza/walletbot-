@@ -3,10 +3,12 @@
 import { ArrowRight, Check, Plus, Search, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState, useTransition, type ReactNode } from "react";
-import { createCategory } from "@/app/(app)/categories/actions";
+import { createCategory } from "@/app/[lang]/(app)/categories/actions";
 import { bn } from "@/lib/format";
+import type { Lang, T } from "@/lib/i18n";
 import {
   CUSTOM_COLORS,
+  nameIn,
   suggestLook,
   type CategoryDef,
   type CategoryGroup,
@@ -16,6 +18,7 @@ import {
 import { useAddToCatalog, useCatalog } from "./CatalogProvider";
 import CategoryForm from "./CategoryForm";
 import CatIcon, { LookIcon } from "./CatIcon";
+import { useLang, useT } from "./LangProvider";
 import { Sheet } from "./Sheet";
 
 /* ---------- Pieces shared with the /categories page ---------- */
@@ -27,6 +30,7 @@ export function GroupHeader({
   group: CategoryGroup;
   aside?: ReactNode;
 }) {
+  const lang = useLang();
   return (
     <div className="mb-2 flex items-center gap-2">
       <span
@@ -34,12 +38,12 @@ export function GroupHeader({
         aria-hidden="true"
       />
       <h4 className="shrink-0 text-xs font-bold text-slate-800">
-        {group.name}
+        {nameIn(group.name, lang)}
       </h4>
       <span className="h-px flex-1 bg-slate-200/80" aria-hidden="true" />
       {aside ?? (
         <span className="font-num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-          {bn(group.categories.length)}
+          {bn(group.categories.length, lang)}
         </span>
       )}
     </div>
@@ -67,6 +71,7 @@ export function CategoryTile({
   onClick?: () => void;
   label?: string;
 }) {
+  const lang = useLang();
   const cls = `group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-1 text-center transition ${
     dim && !selected ? "opacity-55 hover:opacity-100" : ""
   }`;
@@ -85,7 +90,7 @@ export function CategoryTile({
         )}
       </span>
       <span className={`line-clamp-2 text-[11px] font-semibold leading-tight ${selected ? "text-emerald-700" : "text-slate-700"}`}>
-        {name}
+        {nameIn(name, lang)}
       </span>
       <span className={`font-num -mt-1 w-full truncate text-[10px] ${selected ? "font-semibold text-emerald-700" : "text-slate-400"}`}>
         {line}
@@ -114,6 +119,7 @@ export const rowsOf = <T,>(list: T[]) =>
 
 /** "+ নতুন খাত": a dashed round tile at the end of a group. */
 export function NewCategoryTile({ onClick }: { onClick: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -125,14 +131,18 @@ export function NewCategoryTile({ onClick }: { onClick: () => void }) {
           <Plus className="h-6 w-6" strokeWidth={2.2} />
         </span>
       </span>
-      <span className="text-[11px] font-semibold leading-tight text-emerald-700">নতুন খাত</span>
-      <span className="-mt-1 text-[10px] text-slate-400">নিজে বানান</span>
+      <span className="text-[11px] font-semibold leading-tight text-emerald-700">{t("নতুন খাত", "New category")}</span>
+      <span className="-mt-1 text-[10px] text-slate-400">{t("নিজে বানান", "Make your own")}</span>
     </button>
   );
 }
 
-export const typesLine = (c: CategoryDef) =>
-  c.subs.length ? `${bn(c.subs.length)}টি ধরন` : c.customId ? "নিজের খাত" : "ধরন নেই";
+export const typesLine = (c: CategoryDef, t: T, lang: Lang) =>
+  c.subs.length
+    ? t(`${bn(c.subs.length)}টি ধরন`, `${bn(c.subs.length, lang)} ${c.subs.length === 1 ? "type" : "types"}`)
+    : c.customId
+      ? t("নিজের খাত", "Your own")
+      : t("ধরন নেই", "No types");
 
 /* ---------- The picker ---------- */
 
@@ -150,6 +160,8 @@ export default function CategoryPicker({
   onClose: () => void;
 }) {
   const catalog = useCatalog();
+  const t = useT();
+  const lang = useLang();
   const addToCatalog = useAddToCatalog();
   const [cat, setCat] = useState(category);
   const [type, setType] = useState<string | null>(sub);
@@ -204,7 +216,7 @@ export default function CategoryPicker({
 
   return (
     <Sheet
-      title="খাত বেছে নিন"
+      title={t("খাত বেছে নিন", "Choose a category")}
       onClose={onClose}
       overlay={
         form && (
@@ -220,7 +232,7 @@ export default function CategoryPicker({
     >
       <div className="space-y-4 px-5 pb-4 pt-3">
         <p className="-mt-1 text-[11px] text-slate-500">
-          খাতে ট্যাপ করে তার ধরন দেখুন। বাংলা বা English-এ খুঁজুন।
+          {t("খাতে ট্যাপ করে তার ধরন দেখুন। বাংলা বা English-এ খুঁজুন।", "Tap a category to see its types. Search in English or Bangla.")}
         </p>
 
         <div className="relative">
@@ -229,15 +241,15 @@ export default function CategoryPicker({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="খাত খুঁজুন"
-            placeholder="খুঁজুন, যেমন: bazar, uber, ওষুধ"
+            aria-label={t("খাত খুঁজুন", "Search categories")}
+            placeholder={t("খুঁজুন, যেমন: bazar, uber, ওষুধ", "Search, e.g. groceries, uber, medicine")}
             className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-9 text-sm transition focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              aria-label="খোঁজা মুছুন"
+              aria-label={t("খোঁজা মুছুন", "Clear search")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-700"
             >
               <X className="h-4 w-4" />
@@ -250,12 +262,12 @@ export default function CategoryPicker({
           {hits.length === 0 ? (
             !canMake && (
               <p className="rounded-2xl bg-slate-50 p-6 text-center text-xs font-semibold text-slate-500">
-                কিছু পাওয়া যায়নি
+                {t("কিছু পাওয়া যায়নি", "Nothing found")}
               </p>
             )
           ) : (
             <div className="space-y-2">
-            {canMake && <p className="text-[11px] font-bold text-slate-500">আগে থেকেই আছে</p>}
+            {canMake && <p className="text-[11px] font-bold text-slate-500">{t("আগে থেকেই আছে", "Already there")}</p>}
             <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80">
               {hits.map((h) => {
                 const active =
@@ -276,11 +288,13 @@ export default function CategoryPicker({
                     <CatIcon name={h.category.name} size="md" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-bold text-slate-800">
-                        {h.sub ? h.sub.name : h.category.name}
+                        {nameIn(h.sub ? h.sub.name : h.category.name, lang)}
                       </span>
                       <span className="block truncate text-[10px] text-slate-400">
-                        {h.sub ? `${h.category.name} খাতের ধরন` : typesLine(h.category)} ·{" "}
-                        {catalog.groupOf(h.category.name)?.name}
+                        {h.sub
+                          ? t(`${h.category.name} খাতের ধরন`, `Type in ${nameIn(h.category.name, lang)}`)
+                          : typesLine(h.category, t, lang)}{" "}
+                        · {nameIn(catalog.groupOf(h.category.name)?.name ?? "", lang)}
                       </span>
                     </span>
                     {active && <Check className="h-4 w-4 text-emerald-600" />}
@@ -293,7 +307,9 @@ export default function CategoryPicker({
           {canMake && (
             <section className="space-y-2">
               <p className="text-[11px] font-bold text-slate-500">
-                {hits.length ? "অথবা আলাদা খাত বানান" : "এই নামে কোনো খাত নেই, বানিয়ে নিন"}
+                {hits.length
+                  ? t("অথবা আলাদা খাত বানান", "Or make a separate category")
+                  : t("এই নামে কোনো খাত নেই, বানিয়ে নিন", "No category by this name. Make one")}
               </p>
               <div className="space-y-3 rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 p-3.5">
                 <div className="flex items-center gap-3">
@@ -306,13 +322,16 @@ export default function CategoryPicker({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-slate-900">{wanted}</p>
                     <p className="text-[11px] text-slate-500">
-                      নতুন খাত · {catalog.groupsFor(kind).find((g) => g.id === look.group)?.name} গ্রুপে
+                      {(() => {
+                        const groupName = nameIn(catalog.groupsFor(kind).find((g) => g.id === look.group)?.name ?? "", lang);
+                        return t(`নতুন খাত · ${groupName} গ্রুপে`, `New category · in ${groupName}`);
+                      })()}
                     </p>
                   </div>
                 </div>
                 <p className="flex items-center gap-1.5 text-[11px] text-emerald-800">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  নাম দেখে আইকন, রং আর গ্রুপ বেছে দেওয়া হয়েছে
+                  {t("নাম দেখে আইকন, রং আর গ্রুপ বেছে দেওয়া হয়েছে", "Icon, colour and group picked from the name")}
                 </p>
                 {error && (
                   <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
@@ -325,7 +344,7 @@ export default function CategoryPicker({
                     onClick={() => setForm({ name: wanted, group: look.group })}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:border-emerald-400"
                   >
-                    নিজে সাজান
+                    {t("নিজে সাজান", "Customise")}
                   </button>
                   <button
                     type="button"
@@ -333,7 +352,7 @@ export default function CategoryPicker({
                     disabled={pending}
                     className="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
                   >
-                    {pending ? "তৈরি হচ্ছে…" : "খাত বানিয়ে বেছে নিন"}
+                    {pending ? t("তৈরি হচ্ছে…", "Creating…") : t("খাত বানিয়ে বেছে নিন", "Create and choose")}
                   </button>
                 </div>
               </div>
@@ -354,8 +373,8 @@ export default function CategoryPicker({
                         selected={cat === c.name}
                         line={
                           cat === c.name && type
-                            ? catalog.subName(c.name, type)
-                            : typesLine(c)
+                            ? catalog.subName(c.name, type, lang)
+                            : typesLine(c, t, lang)
                         }
                         onClick={() => tap(c.name)}
                       />
@@ -385,14 +404,14 @@ export default function CategoryPicker({
           <CatIcon name={cat} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold text-slate-900">
-              {cat}
+              {nameIn(cat, lang)}
               {type && (
-                <span className="text-slate-500"> › {catalog.subName(cat, type)}</span>
+                <span className="text-slate-500"> › {catalog.subName(cat, type, lang)}</span>
               )}
             </p>
             <p className="truncate text-[10px] text-slate-400">
-              {kind === "expense" ? "ব্যয়" : "আয়"}
-              {group ? ` · ${group.name}` : ""}
+              {kind === "expense" ? t("ব্যয়", "Expense") : t("আয়", "Income")}
+              {group ? ` · ${nameIn(group.name, lang)}` : ""}
             </p>
           </div>
           <button
@@ -400,7 +419,7 @@ export default function CategoryPicker({
             onClick={() => onDone(cat, type)}
             className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-95"
           >
-            ঠিক আছে <ArrowRight className="h-4 w-4" />
+            {t("ঠিক আছে", "Done")} <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -418,6 +437,9 @@ function TypeChips({
   type: string | null;
   onPick: (id: string | null) => void;
 }) {
+  const t = useT();
+  const lang = useLang();
+  const defName = nameIn(def.name, lang);
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
       active
@@ -428,10 +450,10 @@ function TypeChips({
     <div
       className="col-span-4 animate-fade rounded-2xl bg-slate-50 p-3"
       role="group"
-      aria-label={`${def.name}: ধরন`}
+      aria-label={t(`${def.name}: ধরন`, `${defName}: types`)}
     >
       <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-        {def.name}: ধরন
+        {t(`${def.name}: ধরন`, `${defName}: types`)}
       </p>
       <div className="flex flex-wrap gap-1.5">
         <button
@@ -440,7 +462,7 @@ function TypeChips({
           onClick={() => onPick(null)}
           className={chip(type === null)}
         >
-          সাধারণ
+          {t("সাধারণ", "General")}
         </button>
         {def.subs.map((s) => (
           <button
@@ -450,7 +472,7 @@ function TypeChips({
             onClick={() => onPick(s.id)}
             className={chip(type === s.id)}
           >
-            {s.name}
+            {nameIn(s.name, lang)}
           </button>
         ))}
       </div>

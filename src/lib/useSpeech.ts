@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { getSpeechCtor, noopSubscribe, VOICE_ERRORS, VOICE_LANG, type SpeechRecognitionLike } from "./speech";
+import { useLang, useT } from "@/components/LangProvider";
+import { getSpeechCtor, noopSubscribe, voiceErrors, VOICE_LANG, type SpeechRecognitionLike } from "./speech";
 
 /**
- * Bangla speech input. `start` begins listening; `stop` ends it and hands what was
+ * Speech input in the page's language. `start` begins listening; `stop` ends it and hands what was
  * heard to `onHeard`; `cancel` ends it and drops it.
  */
 export function useSpeech(onHeard: (text: string) => void) {
+  const t = useT();
+  const lang = useLang();
   const supported = useSyncExternalStore(noopSubscribe, () => getSpeechCtor() !== null, () => true);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
@@ -29,7 +32,7 @@ export function useSpeech(onHeard: (text: string) => void) {
     cancelled.current = false;
 
     const rec = new Ctor();
-    rec.lang = VOICE_LANG;
+    rec.lang = lang === "en" ? "en-IN" : VOICE_LANG;
     rec.interimResults = true;
     rec.continuous = false;
 
@@ -44,13 +47,13 @@ export function useSpeech(onHeard: (text: string) => void) {
     rec.onerror = (e) => {
       if (e.error === "aborted") return;
       failed = true;
-      setError(VOICE_ERRORS[e.error] ?? "ভয়েস কাজ করেনি। আবার চেষ্টা করুন।");
+      setError(voiceErrors(t)[e.error] ?? t("ভয়েস কাজ করেনি। আবার চেষ্টা করুন।", "Voice didn't work. Please try again."));
     };
     rec.onend = () => {
       recRef.current = null;
       setListening(false);
       if (!failed && !cancelled.current && heard) handler.current(heard);
-      else if (!failed && !cancelled.current) setError("কিছু শুনতে পাইনি। আবার মাইক চেপে বলুন।");
+      else if (!failed && !cancelled.current) setError(t("কিছু শুনতে পাইনি। আবার মাইক চেপে বলুন।", "I didn't hear anything. Tap the mic and say it again."));
     };
 
     recRef.current = rec;
@@ -60,7 +63,7 @@ export function useSpeech(onHeard: (text: string) => void) {
     } catch {
       recRef.current = null;
       setListening(false);
-      setError("ভয়েস শুরু করা যায়নি। আবার চেষ্টা করুন।");
+      setError(t("ভয়েস শুরু করা যায়নি। আবার চেষ্টা করুন।", "Couldn't start voice. Please try again."));
     }
   }
 

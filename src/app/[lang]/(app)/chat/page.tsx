@@ -1,0 +1,48 @@
+import { Suspense } from "react";
+import { createClient } from "@/lib/supabase/server";
+import { getLang } from "@/lib/i18n-server";
+import { currentMonth, todayDhaka, weekdayLine } from "@/lib/format";
+import { getChatHistory, getOpenDebts, getTransactions, type HistoryMsg } from "@/lib/queries";
+import { userName } from "@/lib/user";
+import ChatClient, { type ChatContext } from "./ChatClient";
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={<div className="h-full bg-ai" />}>
+      <Chat />
+    </Suspense>
+  );
+}
+
+async function Chat() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // A history failure (e.g. table not created yet) shouldn't take the whole chat down.
+  let history: HistoryMsg[] = [];
+  const context: ChatContext = { income: 0, expense: 0, toReceive: 0, toPay: 0 };
+  const [h, rows, debts] = await Promise.allSettled([
+    getChatHistory(supabase),
+    getTransactions(supabase, currentMonth()),
+    getOpenDebts(supabase),
+  ]);
+  if (h.status === "fulfilled") history = h.value;
+  else console.error("chat history load failed", h.reason);
+  if (rows.status === "fulfilled") {
+    for (const r of rows.value) context[r.kind] += r.amount;
+  }
+  if (debts.status === "fulfilled") {
+    for (const d of debts.value) context[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
+  }
+
+  return (
+    <ChatClient
+      name={userName(user)}
+      history={history}
+      context={context}
+      dateLine={weekdayLine(todayDhaka(), await getLang())}
+    />
+  );
+}

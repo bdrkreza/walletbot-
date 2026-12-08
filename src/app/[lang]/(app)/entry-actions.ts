@@ -1,0 +1,149 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getCatalog } from "@/lib/custom-categories";
+import { actionT } from "@/lib/i18n-action";
+import type { T } from "@/lib/i18n";
+import { writeTx } from "@/lib/queries";
+import { isWallet } from "@/lib/wallets";
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface EntryInput {
+  /** Set to edit an existing transaction. */
+  id?: string;
+  mode: "expense" | "income" | "due";
+  amount: number;
+  date: string;
+  note: string;
+  category?: string;
+  /** Type id within the category; anything the category does not have is dropped. */
+  sub?: string | null;
+  wallet?: string;
+  person?: string;
+  direction?: "lent" | "borrowed";
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const failed = (t: T): ActionResult => ({ ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") });
+
+const validDate = (d: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+
+/** Every page shows money, so refresh them all. */
+const refreshAll = () => revalidatePath("/[lang]", "layout");
+
+/** Adds or edits a transaction, or adds a debt, from the "নতুন হিসাব" sheet. */
+export async function saveEntry(input: EntryInput): Promise<ActionResult> {
+  const t = await actionT();
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e9) {
+    return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
+  }
+  if (!validDate(input.date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
+  const note = String(input.note ?? "").trim().slice(0, 100);
+  const supabase = await createClient();
+
+  if (input.mode === "due") {
+    const direction = input.direction === "borrowed" ? "borrowed" : "lent";
+    const person = String(input.person ?? "").trim().slice(0, 60);
+    if (!person) return { ok: false, message: t("ব্যক্তির নাম দিন।", "Enter the person's name.") };
+    const { error } = await supabase.from("debts").insert({
+      person,
+      direction,
+      amount,
+      // A note the user did not write is stored in the language they use the app in.
+      note: note || (direction === "lent" ? t("ধার দেওয়া হয়েছে", "Lent") : t("ধার নেওয়া হয়েছে", "Borrowed")),
+      occurred_on: input.date,
+    });
+    if (error) return failed(t);
+    refreshAll();
+    return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added") };
+  }
+
+  const kind = input.mode === "income" ? "income" : "expense";
+  const catalog = await getCatalog();
+  const category = String(input.category ?? "");
+  if (!catalog.names(kind).includes(category)) return { ok: false, message: t("খাত নির্বাচন করুন।", "Choose a category.") };
+  const wallet = isWallet(input.wallet) ? input.wallet : "cash";
+
+  const { data: cat, error: catError } = await supabase
+    .from("categories")
+    .upsert({ name: category, kind, color: catalog.colorFor(category) }, { onConflict: "user_id,name" })
+    .select("id")
+    .single();
+  if (catError) return failed(t);
+
+  const row = {
+    category_id: cat.id,
+    kind,
+    amount,
+    note: note || category,
+    occurred_on: input.date,
+    wallet,
+    subcategory: catalog.validSub(category, input.sub),
+  };
+
+  if (input.id) {
+    if (!UUID.test(input.id)) return { ok: false, message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
+    // RLS limits the update to the signed-in user's own rows.
+    const { error } = await writeTx(row, (v) => supabase.from("transactions").update(v).eq("id", input.id!));
+    if (error) return failed(t);
+    refreshAll();
+    return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated") };
+  }
+
+  const { error } = await writeTx({ ...row, source: "text" }, (v) => supabase.from("transactions").insert(v));
+  if (error) return failed(t);
+  refreshAll();
+  return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved") };
+}
+
+export async function deleteTx(id: string): Promise<ActionResult> {
+  const t = await actionT();
+  if (!UUID.test(id)) return { ok: false, message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
+  const supabase = await createClient();
+  const { error } = await supabase.from("transactions").delete().eq("id", id);
+  if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  refreshAll();
+  return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+}
+
+/** Undo of a just-saved voice/chat entry: removes the rows it created. */
+export async function undoSaved(ids: { transactions: string[]; debts: string[] }): Promise<ActionResult> {
+  const t = await actionT();
+  const tx = (ids?.transactions ?? []).filter((x) => UUID.test(x));
+  const debts = (ids?.debts ?? []).filter((x) => UUID.test(x));
+  const supabase = await createClient();
+  const results = await Promise.all([
+    tx.length ? supabase.from("transactions").delete().in("id", tx) : null,
+    debts.length ? supabase.from("debts").delete().in("id", debts) : null,
+  ]);
+  if (results.some((r) => r?.error)) return { ok: false, message: t("ফেরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't undo. Please try again.") };
+  refreshAll();
+  return { ok: true, message: t("এন্ট্রি বাতিল করা হয়েছে", "Entry undone") };
+}
+
+export async function setDebtSettled(id: string, settled: boolean): Promise<ActionResult> {
+  const t = await actionT();
+  if (!UUID.test(id)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  const supabase = await createClient();
+  const { error } = await supabase.from("debts").update({ settled }).eq("id", id);
+  if (error) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  refreshAll();
+  return { ok: true, message: settled ? t("হিসাব পরিশোধিত হয়েছে", "Marked as settled") : t("হিসাব আবার চালু হয়েছে", "Marked as open again") };
+}
+
+export async function deleteDebtById(id: string): Promise<ActionResult> {
+  const t = await actionT();
+  if (!UUID.test(id)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  const supabase = await createClient();
+  const { error } = await supabase.from("debts").delete().eq("id", id);
+  if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  refreshAll();
+  return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+}

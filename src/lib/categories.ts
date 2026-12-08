@@ -6,6 +6,8 @@
  * so their names can change freely but their ids cannot.
  */
 
+import type { Lang } from "./i18n";
+
 export type Kind = "expense" | "income";
 
 export interface SubCategory {
@@ -346,6 +348,105 @@ export const GROUPS: CategoryGroup[] = [
   },
 ];
 
+/* ---------- English names ---------- */
+
+/** English for the app's own groups, categories and types, keyed by their Bangla name. */
+const EN_NAMES: Record<string, string> = {
+  "দরকারি": "Essentials",
+  "খাবার-দাবার": "Food & drink",
+  "জীবনযাপন": "Lifestyle",
+  "নিয়মিত আয়": "Regular income",
+  "বাসা ভাড়া": "Rent",
+  "বিল": "Bills",
+  "যাতায়াত": "Transport",
+  "চিকিৎসা": "Health",
+  "শিক্ষা": "Education",
+  "পরিবার": "Family",
+  "বাজার": "Groceries",
+  "খাবার": "Food",
+  "কেনাকাটা": "Shopping",
+  "বিনোদন": "Entertainment",
+  "ব্যক্তিগত যত্ন": "Personal care",
+  "দান-সদকা": "Charity",
+  "অন্যান্য": "Other",
+  "বেতন": "Salary",
+  "ব্যবসা": "Business",
+  "উপহার": "Gifts",
+  "অন্যান্য আয়": "Other income",
+  "ধার": "Loan",
+  "সার্ভিস চার্জ": "Service charge",
+  "মেরামত": "Repairs",
+  "আসবাব": "Furniture",
+  "বিদ্যুৎ": "Electricity",
+  "গ্যাস": "Gas",
+  "পানি": "Water",
+  "ইন্টারনেট": "Internet",
+  "মোবাইল রিচার্জ": "Mobile recharge",
+  "ডিশ / টিভি": "Dish / TV",
+  "রিকশা ও CNG": "Rickshaw & CNG",
+  "বাস": "Bus",
+  "উবার / পাঠাও": "Uber / Pathao",
+  "ট্রেন ও লঞ্চ": "Train & launch",
+  "তেল / জ্বালানি": "Fuel",
+  "গাড়ি মেরামত": "Vehicle repairs",
+  "ডাক্তার": "Doctor",
+  "ওষুধ": "Medicine",
+  "টেস্ট": "Tests",
+  "হাসপাতাল": "Hospital",
+  "স্কুল / কলেজ ফি": "School / college fees",
+  "প্রাইভেট / কোচিং": "Tutoring / coaching",
+  "বই-খাতা": "Books & stationery",
+  "কোর্স": "Courses",
+  "সন্তান": "Children",
+  "বাবা-মা": "Parents",
+  "কাজের লোক": "Household help",
+  "আত্মীয়স্বজন": "Relatives",
+  "চাল-ডাল": "Rice & lentils",
+  "মাছ-মাংস": "Fish & meat",
+  "সবজি-ফল": "Vegetables & fruit",
+  "মুদি": "Groceries",
+  "দুধ-ডিম": "Milk & eggs",
+  "নাস্তা": "Breakfast & snacks",
+  "দুপুরের খাবার": "Lunch",
+  "রাতের খাবার": "Dinner",
+  "রেস্টুরেন্ট": "Restaurants",
+  "চা-কফি": "Tea & coffee",
+  "ফুড ডেলিভারি": "Food delivery",
+  "পোশাক": "Clothes",
+  "জুতা": "Shoes",
+  "ইলেকট্রনিক্স": "Electronics",
+  "ঘরের জিনিস": "Household items",
+  "সিনেমা": "Movies",
+  "ঘোরাঘুরি": "Outings & trips",
+  "সাবস্ক্রিপশন": "Subscriptions",
+  "খেলাধুলা": "Sports",
+  "সেলুন / পার্লার": "Salon / parlour",
+  "প্রসাধনী": "Cosmetics",
+  "জিম": "Gym",
+  "দান": "Donations",
+  "জাকাত": "Zakat",
+  "মসজিদ / মাদ্রাসা": "Mosque / madrasa",
+  "উপহার দেওয়া": "Gifts given",
+  "ফি / জরিমানা": "Fees / fines",
+  "বিবিধ": "Misc",
+  "মাসিক বেতন": "Monthly salary",
+  "বোনাস": "Bonus",
+  "ওভারটাইম": "Overtime",
+  "বিক্রি": "Sales",
+  "ফ্রিল্যান্সিং": "Freelancing",
+  "ভাড়া আদায়": "Rent received",
+  "পরিবার থেকে": "From family",
+  "ঈদ সালামি": "Eid salami",
+  "সুদ / মুনাফা": "Interest / profit",
+  "ফেরত": "Refunds",
+};
+
+/**
+ * A group, category or type name in the page's language. Names stay Bangla in the
+ * database; the user's own categories keep the name they gave.
+ */
+export const nameIn = (name: string, lang: Lang) => (lang === "en" ? (EN_NAMES[name] ?? name) : name);
+
 /* ---------- The user's own categories ---------- */
 
 /** A category the user made, as stored in the categories table. */
@@ -442,9 +543,10 @@ export interface Catalog {
   subsOf: (name: string) => SubCategory[];
   /** The type's id when the category has it, otherwise null. */
   validSub: (category: string, id: unknown) => string | null;
-  subName: (category: string, id: string | null | undefined) => string | null;
-  /** "যাতায়াত › রিকশা ও CNG", or just the category when no type is set. */
-  categoryLabel: (category: string, sub?: string | null) => string;
+  /** The type's name, in `lang` when given (default Bangla). */
+  subName: (category: string, id: string | null | undefined, lang?: Lang) => string | null;
+  /** "যাতায়াত › রিকশা ও CNG", or just the category when no type is set; in `lang` when given. */
+  categoryLabel: (category: string, sub?: string | null, lang?: Lang) => string;
   /** URL slug, so category pages have plain ASCII paths (/categories/food). */
   slugFor: (name: string) => string;
   /** The category name for a slug, or null when no category has it. */
@@ -470,8 +572,10 @@ function build(custom: CustomCategory[]): Catalog {
   const other = byName.get("অন্যান্য")!;
 
   const subsOf = (name: string) => byName.get(name)?.subs ?? [];
-  const subName = (category: string, id: string | null | undefined) =>
-    (id && subsOf(category).find((s) => s.id === id)?.name) || null;
+  const subName = (category: string, id: string | null | undefined, lang: Lang = "bn") => {
+    const name = (id && subsOf(category).find((s) => s.id === id)?.name) || null;
+    return name && nameIn(name, lang);
+  };
 
   return {
     custom: kept,
@@ -488,9 +592,10 @@ function build(custom: CustomCategory[]): Catalog {
     subsOf,
     validSub: (category, id) => (typeof id === "string" && subsOf(category).some((s) => s.id === id) ? id : null),
     subName,
-    categoryLabel: (category, sub) => {
-      const s = subName(category, sub);
-      return s ? `${category} › ${s}` : category;
+    categoryLabel: (category, sub, lang = "bn") => {
+      const s = subName(category, sub, lang);
+      const c = nameIn(category, lang);
+      return s ? `${c} › ${s}` : c;
     },
     slugFor: (name) => byName.get(name)?.slug ?? "other",
     categoryBySlug: (slug) => all.find((c) => c.slug === slug)?.name ?? null,
@@ -502,8 +607,8 @@ function build(custom: CustomCategory[]): Catalog {
       const hits: SearchHit[] = [];
       for (const c of all) {
         if (c.kind !== kind) continue;
-        if (has(c.name, c.en)) hits.push({ category: c, sub: null });
-        for (const s of c.subs) if (has(s.name, s.en)) hits.push({ category: c, sub: s });
+        if (has(c.name, c.en, nameIn(c.name, "en"))) hits.push({ category: c, sub: null });
+        for (const s of c.subs) if (has(s.name, s.en, nameIn(s.name, "en"))) hits.push({ category: c, sub: s });
       }
       return hits;
     },

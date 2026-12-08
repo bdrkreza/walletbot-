@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowUp, BotMessageSquare, Keyboard, Mic, MoreVertical, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
+import { useT } from "@/components/LangProvider";
 
 export interface MenuItem {
   label: string;
@@ -16,7 +17,7 @@ export function AiScreen({
   dateLine,
   title,
   menu = [],
-  back = { href: "/", label: "হোম" },
+  back: backProp,
   listening,
   children,
   controls,
@@ -30,12 +31,14 @@ export function AiScreen({
   children: ReactNode;
   controls: ReactNode;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
+  const back = backProp ?? { href: "/", label: t("হোম", "Home") };
 
   return (
     <section aria-label={title} className={`flex h-full flex-col bg-ai text-ai-ink ${listening ? "listening" : ""}`}>
       <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4">
-        <Link href={back.href} aria-label={`ফিরে যান: ${back.label}`} className="round-btn h-11! w-11! shrink-0">
+        <Link href={back.href} aria-label={t(`ফিরে যান: ${back.label}`, `Back to ${back.label}`)} className="round-btn h-11! w-11! shrink-0">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="min-w-0 flex-1">
@@ -47,7 +50,7 @@ export function AiScreen({
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
-              aria-label="আরও অপশন"
+              aria-label={t("আরও অপশন", "More options")}
               aria-expanded={open}
               aria-haspopup="menu"
               className="round-btn h-11! w-11!"
@@ -56,7 +59,7 @@ export function AiScreen({
             </button>
             {open && (
               <>
-                <button type="button" aria-label="মেনু বন্ধ করুন" onClick={() => setOpen(false)} className="fixed inset-0 z-10 cursor-default" />
+                <button type="button" aria-label={t("মেনু বন্ধ করুন", "Close menu")} onClick={() => setOpen(false)} className="fixed inset-0 z-10 cursor-default" />
                 <div role="menu" className="absolute right-0 top-12 z-20 w-52 rounded-2xl border border-[#DDE3DB] bg-white p-1.5 text-sm shadow-xl">
                   {menu.map((m) =>
                     m.href ? (
@@ -117,7 +120,7 @@ export function AiControls({
   side,
   onWrite,
   startWriting = false,
-  placeholder = "লিখুন: দুপুরে ভাত ১২০ টাকা",
+  placeholder: placeholderProp,
 }: {
   listening: boolean;
   supported: boolean;
@@ -132,6 +135,8 @@ export function AiControls({
   startWriting?: boolean;
   placeholder?: string;
 }) {
+  const t = useT();
+  const placeholder = placeholderProp ?? t("লিখুন: দুপুরে ভাত ১২০ টাকা", "Type: Lunch 120");
   const [writingChosen, setWriting] = useState(startWriting);
   // Without speech support the text box is the only way in.
   const writing = writingChosen || !supported;
@@ -157,12 +162,12 @@ export function AiControls({
         className="flex items-end gap-2"
       >
         {supported && (
-          <button type="button" onClick={() => setWriting(false)} aria-label="মাইকে ফিরে যান" className="round-btn h-11! w-11! shrink-0">
+          <button type="button" onClick={() => setWriting(false)} aria-label={t("মাইকে ফিরে যান", "Back to mic")} className="round-btn h-11! w-11! shrink-0">
             <Mic className="h-5 w-5" />
           </button>
         )}
         <label htmlFor="aiInput" className="sr-only">
-          বার্তা লিখুন
+          {t("বার্তা লিখুন", "Type a message")}
         </label>
         <textarea
           id="aiInput"
@@ -187,7 +192,7 @@ export function AiControls({
         <button
           type="submit"
           disabled={disabled || !draft.trim()}
-          aria-label="পাঠান"
+          aria-label={t("পাঠান", "Send")}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#12805A] text-white hover:bg-[#0E6B4B] disabled:bg-slate-300"
         >
           <ArrowUp className="h-5 w-5" />
@@ -202,12 +207,12 @@ export function AiControls({
         <button
           type="button"
           onClick={() => (onWrite ? onWrite() : setWriting(true))}
-          aria-label={onWrite ? "AI চ্যাটে লিখুন" : "লিখে জানান"}
+          aria-label={onWrite ? t("AI চ্যাটে লিখুন", "Type in AI chat") : t("লিখে জানান", "Type instead")}
           className="round-btn"
         >
           {onWrite ? <BotMessageSquare className="h-5 w-5" /> : <Keyboard className="h-5 w-5" />}
         </button>
-        <span className="text-[13px] font-medium">{onWrite ? "AI চ্যাট" : "লিখুন"}</span>
+        <span className="text-[13px] font-medium">{onWrite ? t("AI চ্যাট", "AI chat") : t("লিখুন", "Type")}</span>
       </div>
 
       <div className="flex flex-col items-center gap-2">
@@ -215,7 +220,11 @@ export function AiControls({
           <button
             type="button"
             disabled={disabled}
-            aria-label={listening ? "থামিয়ে পাঠান" : "চেপে ধরে বলুন, ছেড়ে দিলে পাঠাবে"}
+            aria-label={
+              listening
+                ? t("থামিয়ে পাঠান", "Stop and send")
+                : t("চেপে ধরে বলুন, ছেড়ে দিলে পাঠাবে", "Hold to speak, release to send")
+            }
             aria-pressed={listening}
             onPointerDown={(e) => {
               if (e.button !== 0 || disabled) return;
@@ -243,7 +252,7 @@ export function AiControls({
           </button>
         </div>
         <span className="whitespace-nowrap text-[13px] font-semibold text-[#12805A]">
-          {listening ? "ছেড়ে দিলে পাঠাবে" : "চেপে ধরে বলুন"}
+          {listening ? t("ছেড়ে দিলে পাঠাবে", "Release to send") : t("চেপে ধরে বলুন", "Hold to speak")}
         </span>
       </div>
 

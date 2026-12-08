@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { currentMonth, isMonth, money, shiftMonth, shortMonth } from "@/lib/format";
 import { Modal } from "./Sheet";
+import { useLang, useT } from "./LangProvider";
 
 export interface BudgetAlert {
   name: string;
@@ -27,6 +28,7 @@ export default function HeaderBar({
   hasName: boolean;
   alerts: BudgetAlert[];
 }) {
+  const t = useT();
   const pathname = usePathname();
   const [alertsOpen, setAlertsOpen] = useState(false);
 
@@ -40,14 +42,14 @@ export default function HeaderBar({
     <>
       <header className="relative z-20 shrink-0 border-b border-slate-100 bg-white/82 px-4 pb-3 pt-3 backdrop-blur-[14px] backdrop-saturate-[1.4]">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/account" aria-label={`অ্যাকাউন্ট খুলুন${name ? `: ${name}` : ""}`} className="flex min-w-0 items-center gap-2.5">
+          <Link href="/account" aria-label={`${t("অ্যাকাউন্ট খুলুন", "Open account")}${name ? `: ${name}` : ""}`} className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-700 text-base font-bold text-white shadow-sm">
               {initials ?? <UserRound className="h-5 w-5" />}
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium leading-none text-slate-400">আসসালামু আলাইকুম,</p>
+              <p className="text-[11px] font-medium leading-none text-slate-400">{t("আসসালামু আলাইকুম,", "Hello,")}</p>
               <h1 className={`mt-0.5 truncate font-bold text-slate-900 ${hasName ? "text-base" : "font-num text-sm"}`}>
-                {name || "স্বাগতম"}
+                {name || t("স্বাগতম", "Welcome")}
               </h1>
             </div>
           </Link>
@@ -58,7 +60,11 @@ export default function HeaderBar({
             <button
               type="button"
               onClick={() => setAlertsOpen(true)}
-              aria-label={alerts.length ? `নোটিফিকেশন, ${alerts.length}টি সতর্কতা` : "নোটিফিকেশন"}
+              aria-label={
+                alerts.length
+                  ? t(`নোটিফিকেশন, ${alerts.length}টি সতর্কতা`, `Notifications, ${alerts.length} ${alerts.length === 1 ? "alert" : "alerts"}`)
+                  : t("নোটিফিকেশন", "Notifications")
+              }
               className="relative rounded-xl bg-slate-100 p-2 text-slate-700 transition hover:bg-slate-200/80"
             >
               <Bell className="h-4 w-4" />
@@ -70,17 +76,17 @@ export default function HeaderBar({
         </div>
       </header>
       {alertsOpen && (
-        <Modal label="বাজেট ও হিসাব বার্তা" onClose={() => setAlertsOpen(false)}>
+        <Modal label={t("বাজেট ও হিসাব বার্তা", "Budget alerts")} onClose={() => setAlertsOpen(false)}>
           <div className="mb-3 flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
               <BellRing className="h-4 w-4" />
             </div>
-            <h3 className="text-base font-bold text-slate-900">বাজেট ও হিসাব বার্তা</h3>
+            <h3 className="text-base font-bold text-slate-900">{t("বাজেট ও হিসাব বার্তা", "Budget alerts")}</h3>
           </div>
           <div className="no-scrollbar max-h-60 space-y-2 overflow-y-auto text-xs">
             {alerts.length === 0 ? (
               <div className="rounded-xl bg-emerald-50 p-3 font-medium text-emerald-800">
-                সব খাতের খরচ নির্ধারিত বাজেটের মধ্যেই আছে!
+                {t("সব খাতের খরচ নির্ধারিত বাজেটের মধ্যেই আছে!", "Every category is within its budget!")}
               </div>
             ) : (
               alerts.map((a) => (
@@ -89,10 +95,10 @@ export default function HeaderBar({
                   className={`rounded-xl border p-3 ${a.pct >= 100 ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
                 >
                   <span className="block font-bold">
-                    {a.name}: বাজেটের {Math.round(a.pct)}% খরচ হয়েছে
+                    {t(`${a.name}: বাজেটের ${Math.round(a.pct)}% খরচ হয়েছে`, `${a.name}: ${Math.round(a.pct)}% of budget spent`)}
                   </span>
                   <span className="font-num text-[11px]">
-                    ব্যয় {money(a.spent)} / সীমা {money(a.budget)}
+                    {t("ব্যয়", "Spent")} {money(a.spent)} / {t("সীমা", "Limit")} {money(a.budget)}
                   </span>
                 </div>
               ))
@@ -100,10 +106,10 @@ export default function HeaderBar({
           </div>
           <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
             <Link href="/budget" onClick={() => setAlertsOpen(false)} className="text-xs font-semibold text-emerald-700 hover:underline">
-              বাজেট দেখুন
+              {t("বাজেট দেখুন", "View budget")}
             </Link>
             <button type="button" onClick={() => setAlertsOpen(false)} className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white">
-              ঠিক আছে
+              {t("ঠিক আছে", "OK")}
             </button>
           </div>
         </Modal>
@@ -113,6 +119,8 @@ export default function HeaderBar({
 }
 
 function MonthSelect() {
+  const t = useT();
+  const lang = useLang();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -125,7 +133,7 @@ function MonthSelect() {
   return (
     <div className="relative">
       <select
-        aria-label="মাস নির্বাচন"
+        aria-label={t("মাস নির্বাচন", "Select month")}
         value={value}
         onChange={(e) => {
           const next = new URLSearchParams(params);
@@ -138,7 +146,7 @@ function MonthSelect() {
       >
         {months.map((x) => (
           <option key={x} value={x}>
-            {shortMonth(x)}
+            {shortMonth(x, lang)}
           </option>
         ))}
       </select>
