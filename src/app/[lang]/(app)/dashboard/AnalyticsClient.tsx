@@ -136,13 +136,13 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
       </div>
 
       {top && (
-        <div className="flex items-center gap-3 rounded-2xl bg-linear-to-r from-slate-900 to-slate-800 p-4 text-white shadow-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-300">
+        <div className="flex items-center gap-3 rounded-2xl bg-linear-to-r from-emerald-700 to-emerald-600 p-4 text-white shadow-sm">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white">
             <Sparkles className="h-5 w-5" />
           </div>
           <div className="text-xs leading-relaxed">
-            <span className="block font-bold text-emerald-300">{t("সর্বোচ্চ ব্যয়ের খাত", "Top spending category")}: {nameIn(top.name, lang)}</span>
-            <span className="text-slate-300">
+            <span className="block font-bold text-white">{t("সর্বোচ্চ ব্যয়ের খাত", "Top spending category")}: {nameIn(top.name, lang)}</span>
+            <span className="text-emerald-50">
               {lang === "en" ? (
                 <>
                   <strong>{Math.round((top.total / total) * 100)}%</strong> of your total spending ({money(top.total)}) went here.

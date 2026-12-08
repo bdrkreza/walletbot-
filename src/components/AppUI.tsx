@@ -138,7 +138,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
 const MODE_BTN: Record<Mode, string> = {
   expense: "bg-rose-600 text-white",
   income: "bg-emerald-600 text-white",
-  due: "bg-slate-900 text-white",
+  due: "bg-amber-600 text-white",
 };
 
 const field =
