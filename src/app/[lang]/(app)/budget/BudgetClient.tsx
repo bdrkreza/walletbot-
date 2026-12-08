@@ -44,9 +44,9 @@ const LEVEL = {
 } as const;
 
 const levelLabel = (t: T) => ({
-  ok: t("নিরাপদ", "Safe"),
-  warn: t("৮০%+ সতর্ক", "80%+ warning"),
-  over: t("সীমা পার", "Over limit"),
+  ok: t("ঠিক আছে", "On track"),
+  warn: t("প্রায় শেষ", "Almost used up"),
+  over: t("বাজেটের বেশি", "Over budget"),
 });
 
 const levelOf = (pct: number) => (pct >= 100 ? "over" : pct >= 80 ? "warn" : "ok");
@@ -75,7 +75,7 @@ function Ring({ pct }: { pct: number }) {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-num text-2xl font-extrabold text-slate-900">{pct}%</span>
-        <span className="text-[11px] text-slate-500">{t("ব্যবহৃত", "used")}</span>
+        <span className="text-[11px] text-slate-500">{t("খরচ হয়েছে", "spent")}</span>
       </div>
     </div>
   );
@@ -203,9 +203,9 @@ export default function BudgetClient({
     <div className="space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">{t("মাসিক বাজেট সীমা", "Monthly budget limits")}</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t("মাসের বাজেট", "Monthly budget")}</h2>
           <p className="text-xs text-slate-500">
-            {monthLabel} · {t("খরচ নিয়ন্ত্রণে খাতভিত্তিক বাজেট", "Category budgets to keep spending in check")}
+            {monthLabel} · {t("কোন খাতে মাসে কত খরচ করবেন, ঠিক করে রাখুন", "Decide how much to spend on each category")}
           </p>
         </div>
         <button
@@ -214,7 +214,7 @@ export default function BudgetClient({
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          {t("বাজেট সেট", "Set budget")}
+          {t("বাজেট ঠিক করুন", "Set budgets")}
         </button>
       </div>
 
@@ -237,13 +237,13 @@ export default function BudgetClient({
           <Ring pct={pct} />
           <div className="min-w-0 flex-1 space-y-2.5">
             <div>
-              <p className="text-[11px] text-slate-500">{t("খরচ / মোট সীমা", "Spent / total limit")}</p>
+              <p className="text-[11px] text-slate-500">{t("খরচ হয়েছে / মোট বাজেট", "Spent / total budget")}</p>
               <p className="font-num text-[15px] font-extrabold text-slate-900">
                 {money(used)} <span className="font-semibold text-slate-500">/ {num(total)}</span>
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-slate-500">{total === 0 ? t("সীমা", "Limit") : left >= 0 ? t("বাকি আছে", "Left") : t("সীমার চেয়ে বেশি", "Over the limit")}</p>
+              <p className="text-[11px] text-slate-500">{total === 0 ? t("বাজেট", "Budget") : left >= 0 ? t("এখনো খরচ করা যাবে", "Still left to spend") : t("বাজেটের বেশি খরচ", "Spent over budget")}</p>
               <p className={`font-num text-lg font-extrabold ${total === 0 ? "text-slate-400" : left >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
                 {total === 0 ? t("দেওয়া নেই", "Not set") : money(Math.abs(left))}
               </p>
@@ -252,11 +252,11 @@ export default function BudgetClient({
               <p className="rounded-xl bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800">
                 {lang === "en" ? (
                   <>
-                    You can spend up to <b className="font-num">{money(Math.floor(left / daysLeft))}</b> a day
+                    For the rest of the month you can spend <b className="font-num">{money(Math.floor(left / daysLeft))}</b> a day
                   </>
                 ) : (
                   <>
-                    দিনে <b className="font-num">{money(Math.floor(left / daysLeft))}</b> পর্যন্ত খরচ করা যায়
+                    মাস শেষ পর্যন্ত দিনে <b className="font-num">{money(Math.floor(left / daysLeft))}</b> করে খরচ করতে পারবেন
                   </>
                 )}
               </p>
@@ -264,14 +264,14 @@ export default function BudgetClient({
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-          <span className="text-[11px] text-slate-500">{totalMode ? t("মাসের সব খরচ ধরে", "Counting all of this month's spending") : t("সীমা দেওয়া খাতগুলো ধরে", "Counting categories with a limit")}</span>
+          <span className="text-[11px] text-slate-500">{totalMode ? t("এ মাসের সব খরচ মিলিয়ে হিসাব", "Counts all of this month's spending") : t("শুধু যেসব খাতে বাজেট দেওয়া আছে", "Counts only categories with a budget")}</span>
           <button
             type="button"
             onClick={() => setEditingTotal(true)}
             disabled={settingsMissing}
             className="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-50"
           >
-            {totalMode ? t("মোট বাজেট বদলান", "Change total budget") : t("মাসের মোট বাজেট দিন", "Set a monthly total")}
+            {totalMode ? t("মোট বাজেট বদলান", "Change total budget") : t("পুরো মাসের বাজেট দিন", "Set a budget for the whole month")}
           </button>
         </div>
       </section>
@@ -284,19 +284,19 @@ export default function BudgetClient({
         >
           {lang === "en" ? (
             <>
-              No category has a limit yet. Tap <b className="text-emerald-700">Set budget</b> to add one, e.g. 5000 for food.
+              You haven&rsquo;t set any budgets yet. Tap <b className="text-emerald-700">Set budgets</b> and choose how much to spend on each category, e.g. 5000 on food a month.
             </>
           ) : (
             <>
-              এখনো কোনো খাতে সীমা দেওয়া নেই। <b className="text-emerald-700">বাজেট সেট</b> চেপে দিন, যেমন খাবারে ৫০০০।
+              এখনো কোনো বাজেট দেওয়া হয়নি। উপরের <b className="text-emerald-700">বাজেট ঠিক করুন</b> চেপে কোন খাতে মাসে কত খরচ করবেন ঠিক করুন, যেমন খাবারে মাসে ৫০০০ টাকা।
             </>
           )}
         </button>
       ) : (
         <section className={`${CARD} px-2 pb-4 pt-3.5`}>
           <div className="flex items-center justify-between gap-2 px-2 pb-3">
-            <h3 className="text-[13px] font-bold text-slate-700">{t("খাতভিত্তিক সীমা", "Limits by category")}</h3>
-            <span className="text-[11px] text-slate-500">{t("পানি যত উপরে, খরচ তত বেশি", "The higher the water, the more spent")}</span>
+            <h3 className="text-[13px] font-bold text-slate-700">{t("খাত অনুযায়ী বাজেট", "Budget by category")}</h3>
+            <span className="text-[11px] text-slate-500">{t("বোতল যত ভরা, বাজেটের তত বেশি খরচ", "The fuller the jar, the more you've spent")}</span>
           </div>
           <div className="grid grid-cols-3 gap-y-4">
             {budgeted.map((r) => {
@@ -307,8 +307,8 @@ export default function BudgetClient({
                   type="button"
                   onClick={() => setEditing(r)}
                   aria-label={t(
-                    `${r.name}: ${money(r.spent)} খরচ, সীমা ${money(r.budget!)}। সীমা বদলান`,
-                    `${nameIn(r.name, lang)}: ${money(r.spent)} spent, limit ${money(r.budget!)}. Change limit`,
+                    `${r.name}: ${money(r.spent)} খরচ, বাজেট ${money(r.budget!)}। বাজেট বদলান`,
+                    `${nameIn(r.name, lang)}: ${money(r.spent)} spent of ${money(r.budget!)}. Change budget`,
                   )}
                   className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-center transition hover:bg-slate-50 active:scale-95"
                 >
@@ -324,14 +324,14 @@ export default function BudgetClient({
               <button
                 type="button"
                 onClick={() => setEditingAll(true)}
-                aria-label={t(`সীমা দিন: ${bn(unset)}টি খাতে সীমা নেই`, `Set limits: ${unset} ${unset === 1 ? "category has" : "categories have"} no limit`)}
+                aria-label={t(`বাজেট দিন: ${bn(unset)}টি খাতে বাজেট নেই`, `Add budgets: ${unset} ${unset === 1 ? "category has" : "categories have"} no budget`)}
                 className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-center transition hover:bg-slate-50 active:scale-95"
               >
                 <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-emerald-600">
                   <Plus className="h-7 w-7" strokeWidth={2.2} />
                 </span>
-                <span className="mt-0.5 text-xs font-bold text-emerald-700">{t("সীমা দিন", "Set limits")}</span>
-                <span className="-mt-0.5 text-[10px] text-slate-500">{t(`${bn(unset)}টি খাত`, `${unset} ${unset === 1 ? "category" : "categories"}`)}</span>
+                <span className="mt-0.5 text-xs font-bold text-emerald-700">{t("বাজেট দিন", "Add budget")}</span>
+                <span className="-mt-0.5 text-[10px] text-slate-500">{t(`${bn(unset)}টি খাত বাকি`, `${unset} more`)}</span>
               </button>
             )}
             <Link
@@ -421,17 +421,17 @@ function AllBudgetsSheet({
   const set = rows.filter((r) => r.budget).length;
 
   return (
-    <Sheet title={t("মাসিক বাজেট নির্ধারণ (৳)", "Set monthly budgets (৳)")} onClose={onClose}>
+    <Sheet title={t("কোন খাতে কত বাজেট", "Budget for each category")} onClose={onClose}>
       <div className="space-y-4 p-5">
         <p className="-mt-1 text-[11px] text-slate-500">
           {lang === "en" ? (
             <>
-              Tap a category to set or change its limit · <span className="font-num">{set}</span>{" "}
-              {set === 1 ? "category has" : "categories have"} a limit
+              Tap a category to set how much you want to spend on it each month · <span className="font-num">{set}</span>{" "}
+              {set === 1 ? "category has" : "categories have"} a budget
             </>
           ) : (
             <>
-              খাতে ট্যাপ করে সীমা দিন বা বদলান · <span className="font-num">{bn(set)}</span>টি খাতে সীমা দেওয়া আছে
+              যে খাতে মাসে কত খরচ করবেন ঠিক করতে চান, সেটায় ট্যাপ করুন · <span className="font-num">{bn(set)}</span>টি খাতে বাজেট দেওয়া আছে
             </>
           )}
         </p>
@@ -466,7 +466,7 @@ function AllBudgetsSheet({
                     name={c.name}
                     selected={r.budget !== null}
                     dim={r.budget === null}
-                    label={`${nameIn(c.name, lang)}: ${r.budget ? `${t("সীমা", "Limit")} ${money(r.budget)}` : t("সীমা নেই", "No limit")}`}
+                    label={`${nameIn(c.name, lang)}: ${r.budget ? `${t("বাজেট", "Budget")} ${money(r.budget)}` : t("বাজেট নেই", "No budget")}`}
                     line={r.budget ? money(r.budget) : t("নেই", "None")}
                     onClick={() => onEdit(r)}
                   />
@@ -749,7 +749,7 @@ function EditSheet({
           {changed && oldPct !== null && (
             <>
               {" "}
-              · {t("আগের সীমায়", "at the old limit")} <b style={{ color: LEVEL[levelOf(oldPct)].deep }}>{bn(oldPct, lang)}%</b>
+              · {t("আগের বাজেটে", "at the old budget")} <b style={{ color: LEVEL[levelOf(oldPct)].deep }}>{bn(oldPct, lang)}%</b>
             </>
           )}
         </>
@@ -762,13 +762,18 @@ function EditSheet({
           onSubmit={(e) => {
             e.preventDefault();
             if (amount === null) {
-              setError(text.trim() ? t("শুধু সংখ্যা লিখুন, যেমন ৫০০০।", "Enter numbers only, e.g. 5000.") : t("সীমার অঙ্ক দিন।", "Enter a limit amount."));
+              setError(text.trim() ? t("শুধু সংখ্যা লিখুন, যেমন ৫০০০।", "Enter numbers only, e.g. 5000.") : t("কত টাকা, সেটা লিখুন।", "Enter an amount."));
               return;
             }
             save(amount);
           }}
           className="flex flex-col gap-3.5"
         >
+          <p className="text-center text-sm font-semibold text-slate-700">
+            {onSave
+              ? t("পুরো মাসে সব মিলিয়ে সর্বোচ্চ কত টাকা খরচ করতে চান?", "How much do you want to spend in total this month, at most?")
+              : t("এই খাতে মাসে সর্বোচ্চ কত টাকা খরচ করতে চান?", "How much do you want to spend on this each month, at most?")}
+          </p>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -784,7 +789,7 @@ function EditSheet({
               <span className="text-2xl text-muted">৳</span>
               <input
                 autoFocus
-                aria-label={t("মাসিক সীমা", "Monthly limit")}
+                aria-label={t("মাসের বাজেট", "Monthly budget")}
                 inputMode="numeric"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -836,26 +841,26 @@ function EditSheet({
                 <>
                   {lang === "en" ? (
                     <>
-                      <b>{taka(rest, lang)}</b> will be left at this limit
+                      You can spend <b>{taka(rest, lang)}</b> more this month
                       {daysLeft > 0 && <>, about {taka(Math.floor(rest / daysLeft), lang)} a day</>}
                     </>
                   ) : (
                     <>
-                      এই সীমায় <b>{taka(rest, lang)}</b> বাকি থাকবে{daysLeft > 0 && <>, দিনে প্রায় {taka(Math.floor(rest / daysLeft), lang)}</>}
+                      এ মাসে আরও <b>{taka(rest, lang)}</b> খরচ করতে পারবেন{daysLeft > 0 && <>, দিনে প্রায় {taka(Math.floor(rest / daysLeft), lang)}</>}
                     </>
                   )}
                 </>
               ) : rest === 0 ? (
-                t("এই সীমার পুরোটা এর মধ্যেই খরচ হয়ে গেছে", "This whole limit is already spent")
+                t("এই বাজেটের পুরো টাকাই খরচ হয়ে গেছে", "You've already spent this whole budget")
               ) : (
                 <>
                   {lang === "en" ? (
                     <>
-                      Already <b>{taka(-rest, lang)}</b> over this limit
+                      You&rsquo;ve already spent <b>{taka(-rest, lang)}</b> more than this budget
                     </>
                   ) : (
                     <>
-                      এই সীমার চেয়ে এর মধ্যেই <b>{taka(-rest, lang)}</b> বেশি খরচ হয়ে গেছে
+                      এই বাজেটের চেয়ে <b>{taka(-rest, lang)}</b> বেশি খরচ হয়ে গেছে
                     </>
                   )}
                 </>
@@ -877,7 +882,7 @@ function EditSheet({
                 onClick={() => save(null)}
                 className="min-h-12 flex-1 rounded-full border border-line font-semibold text-[#a33a20] disabled:opacity-60"
               >
-                {t("সীমা তুলে দিন", "Remove limit")}
+                {t("বাজেট লাগবে না", "No budget")}
               </button>
             )}
             <button
@@ -885,7 +890,11 @@ function EditSheet({
               disabled={pending}
               className="min-h-12 flex-[1.4] rounded-full bg-brand font-bold text-white disabled:opacity-60"
             >
-              {pending ? t("সেভ হচ্ছে…", "Saving…") : t("সেভ করুন", "Save")}
+              {pending
+                ? t("সেভ হচ্ছে…", "Saving…")
+                : row.budget === null
+                  ? t("বাজেট ঠিক করুন", "Set budget")
+                  : t("নতুন বাজেট রাখুন", "Update budget")}
             </button>
           </div>
         </form>

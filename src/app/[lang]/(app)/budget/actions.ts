@@ -40,7 +40,7 @@ export async function saveBudget(name: string, amount: number | null): Promise<S
 
   revalidatePath("/[lang]/budget", "page");
   revalidatePath("/[lang]/dashboard", "page");
-  return { ok: true, message: amount ? t("সীমা সেভ হয়েছে।", "Limit saved.") : t("সীমা তুলে দেওয়া হয়েছে।", "Limit removed.") };
+  return { ok: true, message: amount ? t("বাজেট সেভ হয়েছে।", "Budget saved.") : t("বাজেট সরিয়ে দেওয়া হয়েছে।", "Budget removed.") };
 }
 
 const NEED_SQL = (t: T) => t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.");
@@ -74,7 +74,7 @@ export async function saveMonthlyBudget(amount: number | null): Promise<SaveBudg
     ok: true,
     message: amount
       ? t("মাসের মোট বাজেট সেভ হয়েছে।", "Monthly budget saved.")
-      : t("মাসের মোট বাজেট তুলে দেওয়া হয়েছে।", "Monthly budget removed."),
+      : t("মাসের মোট বাজেট সরিয়ে দেওয়া হয়েছে।", "Monthly budget removed."),
   };
 }
 
