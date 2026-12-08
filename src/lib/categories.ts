@@ -1,33 +1,677 @@
-export const EXPENSE_CATEGORIES = [
-  "খাবার",
-  "বাজার",
-  "যাতায়াত",
-  "বিল",
-  "বাসা ভাড়া",
-  "চিকিৎসা",
-  "শিক্ষা",
-  "কেনাকাটা",
-  "বিনোদন",
-  "অন্যান্য",
-] as const;
+/*
+ * The category catalog: groups of categories, each with its types (sub-categories).
+ *
+ * Category names are stored in the database (categories.name), so renaming one here
+ * orphans the rows that already use it. Types are stored by id (transactions.subcategory),
+ * so their names can change freely but their ids cannot.
+ */
 
-export const INCOME_CATEGORIES = ["বেতন", "ব্যবসা", "উপহার", "অন্যান্য আয়"] as const;
+import type { Lang } from "./i18n";
 
-export const CATEGORY_COLORS: Record<string, string> = {
-  খাবার: "#F29F4B",
-  বাজার: "#7B6CE0",
-  যাতায়াত: "#2A9FD0",
-  বিল: "#E8795A",
-  "বাসা ভাড়া": "#5C8A6B",
-  চিকিৎসা: "#D9657E",
-  শিক্ষা: "#4A7BC8",
-  কেনাকাটা: "#B5679C",
-  বিনোদন: "#C9A227",
-  অন্যান্য: "#7A8982",
-  বেতন: "#12805A",
-  ব্যবসা: "#0E6B72",
-  উপহার: "#C06A9B",
-  "অন্যান্য আয়": "#12805A",
+export type Kind = "expense" | "income";
+
+export interface SubCategory {
+  id: string;
+  name: string;
+  /** English and Banglish words for search, space separated. */
+  en: string;
+}
+
+export interface CategoryDef {
+  name: string;
+  slug: string;
+  en: string;
+  kind: Kind;
+  icon: string;
+  color: string;
+  tile: string;
+  /** Tile tint, set only on the user's own categories (they have no Tailwind tile). */
+  tint?: string;
+  /** The categories row id of a user's own category. */
+  customId?: string;
+  subs: SubCategory[];
+}
+
+export interface CategoryGroup {
+  id: string;
+  name: string;
+  kind: Kind;
+  /** Tailwind class for the group's dot. */
+  dot: string;
+  categories: CategoryDef[];
+}
+
+const sub = (id: string, name: string, en: string): SubCategory => ({ id, name, en });
+
+export const GROUPS: CategoryGroup[] = [
+  {
+    id: "essentials",
+    name: "দরকারি",
+    kind: "expense",
+    dot: "bg-sky-500",
+    categories: [
+      {
+        name: "বাসা ভাড়া",
+        slug: "rent",
+        en: "home rent house basa vara",
+        kind: "expense",
+        icon: "home",
+        color: "#7C3AED",
+        tile: "bg-violet-50 text-violet-600",
+        subs: [
+          sub("rent", "বাসা ভাড়া", "rent basa vara"),
+          sub("service", "সার্ভিস চার্জ", "service charge maintenance"),
+          sub("repair", "মেরামত", "repair fix mistri"),
+          sub("furniture", "আসবাব", "furniture"),
+        ],
+      },
+      {
+        name: "বিল",
+        slug: "bills",
+        en: "bills utility",
+        kind: "expense",
+        icon: "receipt",
+        color: "#D97706",
+        tile: "bg-amber-50 text-amber-600",
+        subs: [
+          sub("electricity", "বিদ্যুৎ", "electricity current bill biddut"),
+          sub("gas", "গ্যাস", "gas"),
+          sub("water", "পানি", "water wasa pani"),
+          sub("internet", "ইন্টারনেট", "internet wifi broadband"),
+          sub("mobile", "মোবাইল রিচার্জ", "mobile recharge flexiload data"),
+          sub("tv", "ডিশ / টিভি", "dish tv cable"),
+        ],
+      },
+      {
+        name: "যাতায়াত",
+        slug: "transport",
+        en: "transport travel jatayat",
+        kind: "expense",
+        icon: "car",
+        color: "#0284C7",
+        tile: "bg-sky-50 text-sky-600",
+        subs: [
+          sub("rickshaw", "রিকশা ও CNG", "rickshaw cng auto"),
+          sub("bus", "বাস", "bus"),
+          sub("ride", "উবার / পাঠাও", "uber pathao ride share bike"),
+          sub("train", "ট্রেন ও লঞ্চ", "train launch metro"),
+          sub("fuel", "তেল / জ্বালানি", "fuel petrol octane diesel tel"),
+          sub("car", "গাড়ি মেরামত", "car bike repair servicing parking"),
+        ],
+      },
+      {
+        name: "চিকিৎসা",
+        slug: "health",
+        en: "health medical",
+        kind: "expense",
+        icon: "heart",
+        color: "#E11D48",
+        tile: "bg-rose-50 text-rose-600",
+        subs: [
+          sub("doctor", "ডাক্তার", "doctor visit daktar"),
+          sub("medicine", "ওষুধ", "medicine pharmacy oshud"),
+          sub("test", "টেস্ট", "test lab report"),
+          sub("hospital", "হাসপাতাল", "hospital clinic"),
+        ],
+      },
+      {
+        name: "শিক্ষা",
+        slug: "education",
+        en: "education study",
+        kind: "expense",
+        icon: "school",
+        color: "#4F46E5",
+        tile: "bg-indigo-50 text-indigo-600",
+        subs: [
+          sub("fee", "স্কুল / কলেজ ফি", "school college tuition fee"),
+          sub("coaching", "প্রাইভেট / কোচিং", "private coaching tutor"),
+          sub("books", "বই-খাতা", "books stationery khata"),
+          sub("course", "কোর্স", "course online class"),
+        ],
+      },
+      {
+        name: "পরিবার",
+        slug: "family",
+        en: "family childcare parents",
+        kind: "expense",
+        icon: "users",
+        color: "#0D9488",
+        tile: "bg-teal-50 text-teal-600",
+        subs: [
+          sub("child", "সন্তান", "child baby kids diaper"),
+          sub("parents", "বাবা-মা", "parents baba ma"),
+          sub("helper", "কাজের লোক", "maid helper bua"),
+          sub("relatives", "আত্মীয়স্বজন", "relatives"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "food",
+    name: "খাবার-দাবার",
+    kind: "expense",
+    dot: "bg-orange-500",
+    categories: [
+      {
+        name: "বাজার",
+        slug: "groceries",
+        en: "bazar grocery market",
+        kind: "expense",
+        icon: "basket",
+        color: "#16A34A",
+        tile: "bg-emerald-50 text-emerald-600",
+        subs: [
+          sub("staples", "চাল-ডাল", "rice lentil chal dal"),
+          sub("fish-meat", "মাছ-মাংস", "fish meat chicken beef mach mangsho"),
+          sub("vegetables", "সবজি-ফল", "vegetables fruit sobji"),
+          sub("grocery", "মুদি", "grocery oil salt sugar mudi"),
+          sub("dairy", "দুধ-ডিম", "milk egg dudh dim"),
+        ],
+      },
+      {
+        name: "খাবার",
+        slug: "food",
+        en: "food eating khabar",
+        kind: "expense",
+        icon: "utensils",
+        color: "#F29F4B",
+        tile: "bg-orange-50 text-orange-600",
+        subs: [
+          sub("breakfast", "নাস্তা", "breakfast nasta snacks"),
+          sub("lunch", "দুপুরের খাবার", "lunch"),
+          sub("dinner", "রাতের খাবার", "dinner"),
+          sub("restaurant", "রেস্টুরেন্ট", "restaurant hotel dine"),
+          sub("tea", "চা-কফি", "tea coffee cha"),
+          sub("delivery", "ফুড ডেলিভারি", "foodpanda delivery order"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "lifestyle",
+    name: "জীবনযাপন",
+    kind: "expense",
+    dot: "bg-violet-500",
+    categories: [
+      {
+        name: "কেনাকাটা",
+        slug: "shopping",
+        en: "shopping kenakata",
+        kind: "expense",
+        icon: "bag",
+        color: "#EA580C",
+        tile: "bg-orange-50 text-orange-600",
+        subs: [
+          sub("clothes", "পোশাক", "clothes dress shirt kapor"),
+          sub("shoes", "জুতা", "shoes juta"),
+          sub("electronics", "ইলেকট্রনিক্স", "electronics gadget phone"),
+          sub("household", "ঘরের জিনিস", "household home items"),
+        ],
+      },
+      {
+        name: "বিনোদন",
+        slug: "entertainment",
+        en: "entertainment fun",
+        kind: "expense",
+        icon: "film",
+        color: "#CA8A04",
+        tile: "bg-yellow-50 text-yellow-700",
+        subs: [
+          sub("movie", "সিনেমা", "movie cinema"),
+          sub("trip", "ঘোরাঘুরি", "travel tour trip"),
+          sub("subscription", "সাবস্ক্রিপশন", "subscription netflix spotify"),
+          sub("sports", "খেলাধুলা", "sports game"),
+        ],
+      },
+      {
+        name: "ব্যক্তিগত যত্ন",
+        slug: "personal-care",
+        en: "personal care beauty",
+        kind: "expense",
+        icon: "sparkles",
+        color: "#C026D3",
+        tile: "bg-fuchsia-50 text-fuchsia-600",
+        subs: [
+          sub("salon", "সেলুন / পার্লার", "salon parlour haircut"),
+          sub("cosmetics", "প্রসাধনী", "cosmetics skincare"),
+          sub("gym", "জিম", "gym fitness"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "other",
+    name: "অন্যান্য",
+    kind: "expense",
+    dot: "bg-slate-400",
+    categories: [
+      {
+        name: "দান-সদকা",
+        slug: "charity",
+        en: "charity donation",
+        kind: "expense",
+        icon: "hand-heart",
+        color: "#65A30D",
+        tile: "bg-lime-50 text-lime-700",
+        subs: [
+          sub("donation", "দান", "donation charity"),
+          sub("zakat", "জাকাত", "zakat"),
+          sub("mosque", "মসজিদ / মাদ্রাসা", "mosque madrasa"),
+        ],
+      },
+      {
+        name: "অন্যান্য",
+        slug: "other",
+        en: "other misc",
+        kind: "expense",
+        icon: "layers",
+        color: "#64748B",
+        tile: "bg-slate-100 text-slate-600",
+        subs: [
+          sub("gift", "উপহার দেওয়া", "gift give"),
+          sub("fee", "ফি / জরিমানা", "fee fine charge"),
+          sub("misc", "বিবিধ", "misc"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "earnings",
+    name: "নিয়মিত আয়",
+    kind: "income",
+    dot: "bg-emerald-500",
+    categories: [
+      {
+        name: "বেতন",
+        slug: "salary",
+        en: "salary job",
+        kind: "income",
+        icon: "briefcase",
+        color: "#059669",
+        tile: "bg-teal-50 text-teal-600",
+        subs: [
+          sub("monthly", "মাসিক বেতন", "monthly salary"),
+          sub("bonus", "বোনাস", "bonus"),
+          sub("overtime", "ওভারটাইম", "overtime"),
+        ],
+      },
+      {
+        name: "ব্যবসা",
+        slug: "business",
+        en: "business",
+        kind: "income",
+        icon: "store",
+        color: "#0E7490",
+        tile: "bg-cyan-50 text-cyan-700",
+        subs: [
+          sub("sales", "বিক্রি", "sales sell bikri"),
+          sub("freelance", "ফ্রিল্যান্সিং", "freelance upwork fiverr"),
+          sub("rent-in", "ভাড়া আদায়", "rent income"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "extra",
+    name: "অন্যান্য আয়",
+    kind: "income",
+    dot: "bg-pink-500",
+    categories: [
+      {
+        name: "উপহার",
+        slug: "gifts",
+        en: "gift received",
+        kind: "income",
+        icon: "gift",
+        color: "#DB2777",
+        tile: "bg-pink-50 text-pink-600",
+        subs: [
+          sub("family", "পরিবার থেকে", "family"),
+          sub("salami", "ঈদ সালামি", "eid salami"),
+        ],
+      },
+      {
+        name: "অন্যান্য আয়",
+        slug: "other-income",
+        en: "other income",
+        kind: "income",
+        icon: "coins",
+        color: "#12805A",
+        tile: "bg-emerald-50 text-emerald-600",
+        subs: [
+          sub("profit", "সুদ / মুনাফা", "interest profit bank"),
+          sub("refund", "ফেরত", "refund cashback"),
+          sub("misc", "বিবিধ", "misc"),
+        ],
+      },
+    ],
+  },
+];
+
+/* ---------- English names ---------- */
+
+/** English for the app's own groups, categories and types, keyed by their Bangla name. */
+const EN_NAMES: Record<string, string> = {
+  "দরকারি": "Essentials",
+  "খাবার-দাবার": "Food & drink",
+  "জীবনযাপন": "Lifestyle",
+  "নিয়মিত আয়": "Regular income",
+  "বাসা ভাড়া": "Rent",
+  "বিল": "Bills",
+  "যাতায়াত": "Transport",
+  "চিকিৎসা": "Health",
+  "শিক্ষা": "Education",
+  "পরিবার": "Family",
+  "বাজার": "Groceries",
+  "খাবার": "Food",
+  "কেনাকাটা": "Shopping",
+  "বিনোদন": "Entertainment",
+  "ব্যক্তিগত যত্ন": "Personal care",
+  "দান-সদকা": "Charity",
+  "অন্যান্য": "Other",
+  "বেতন": "Salary",
+  "ব্যবসা": "Business",
+  "উপহার": "Gifts",
+  "অন্যান্য আয়": "Other income",
+  "ধার": "Loan",
+  "সার্ভিস চার্জ": "Service charge",
+  "মেরামত": "Repairs",
+  "আসবাব": "Furniture",
+  "বিদ্যুৎ": "Electricity",
+  "গ্যাস": "Gas",
+  "পানি": "Water",
+  "ইন্টারনেট": "Internet",
+  "মোবাইল রিচার্জ": "Mobile recharge",
+  "ডিশ / টিভি": "Dish / TV",
+  "রিকশা ও CNG": "Rickshaw & CNG",
+  "বাস": "Bus",
+  "উবার / পাঠাও": "Uber / Pathao",
+  "ট্রেন ও লঞ্চ": "Train & launch",
+  "তেল / জ্বালানি": "Fuel",
+  "গাড়ি মেরামত": "Vehicle repairs",
+  "ডাক্তার": "Doctor",
+  "ওষুধ": "Medicine",
+  "টেস্ট": "Tests",
+  "হাসপাতাল": "Hospital",
+  "স্কুল / কলেজ ফি": "School / college fees",
+  "প্রাইভেট / কোচিং": "Tutoring / coaching",
+  "বই-খাতা": "Books & stationery",
+  "কোর্স": "Courses",
+  "সন্তান": "Children",
+  "বাবা-মা": "Parents",
+  "কাজের লোক": "Household help",
+  "আত্মীয়স্বজন": "Relatives",
+  "চাল-ডাল": "Rice & lentils",
+  "মাছ-মাংস": "Fish & meat",
+  "সবজি-ফল": "Vegetables & fruit",
+  "মুদি": "Groceries",
+  "দুধ-ডিম": "Milk & eggs",
+  "নাস্তা": "Breakfast & snacks",
+  "দুপুরের খাবার": "Lunch",
+  "রাতের খাবার": "Dinner",
+  "রেস্টুরেন্ট": "Restaurants",
+  "চা-কফি": "Tea & coffee",
+  "ফুড ডেলিভারি": "Food delivery",
+  "পোশাক": "Clothes",
+  "জুতা": "Shoes",
+  "ইলেকট্রনিক্স": "Electronics",
+  "ঘরের জিনিস": "Household items",
+  "সিনেমা": "Movies",
+  "ঘোরাঘুরি": "Outings & trips",
+  "সাবস্ক্রিপশন": "Subscriptions",
+  "খেলাধুলা": "Sports",
+  "সেলুন / পার্লার": "Salon / parlour",
+  "প্রসাধনী": "Cosmetics",
+  "জিম": "Gym",
+  "দান": "Donations",
+  "জাকাত": "Zakat",
+  "মসজিদ / মাদ্রাসা": "Mosque / madrasa",
+  "উপহার দেওয়া": "Gifts given",
+  "ফি / জরিমানা": "Fees / fines",
+  "বিবিধ": "Misc",
+  "মাসিক বেতন": "Monthly salary",
+  "বোনাস": "Bonus",
+  "ওভারটাইম": "Overtime",
+  "বিক্রি": "Sales",
+  "ফ্রিল্যান্সিং": "Freelancing",
+  "ভাড়া আদায়": "Rent received",
+  "পরিবার থেকে": "From family",
+  "ঈদ সালামি": "Eid salami",
+  "সুদ / মুনাফা": "Interest / profit",
+  "ফেরত": "Refunds",
 };
 
-export const colorFor = (name: string) => CATEGORY_COLORS[name] ?? "#7A8982";
+/**
+ * A group, category or type name in the page's language. Names stay Bangla in the
+ * database; the user's own categories keep the name they gave.
+ */
+export const nameIn = (name: string, lang: Lang) => (lang === "en" ? (EN_NAMES[name] ?? name) : name);
+
+/* ---------- The user's own categories ---------- */
+
+/** A category the user made, as stored in the categories table. */
+export interface CustomCategory {
+  id: string;
+  name: string;
+  kind: Kind;
+  /** Icon name, one of CUSTOM_ICONS. */
+  icon: string;
+  /** One of CUSTOM_COLORS' colours. */
+  color: string;
+  /** The id of the group it sits in. */
+  group: string;
+  subs: { id: string; name: string }[];
+}
+
+/** Icons a user's category can take (names as in components/CatIcon). */
+export const CUSTOM_ICONS = [
+  "paw", "wifi", "dumbbell", "baby", "plane", "gift", "coffee", "phone",
+  "music", "game", "scissors", "wrench", "shirt", "fuel", "tv", "leaf",
+  "laptop", "pill", "school", "home", "car", "utensils", "briefcase", "coins",
+] as const;
+
+/** Colours a user's category can take: the icon's colour and its round tile's tint. */
+export const CUSTOM_COLORS = [
+  { color: "#059669", tint: "#ecfdf5" },
+  { color: "#0284c7", tint: "#f0f9ff" },
+  { color: "#ea580c", tint: "#fff7ed" },
+  { color: "#d97706", tint: "#fffbeb" },
+  { color: "#e11d48", tint: "#fff1f2" },
+  { color: "#7c3aed", tint: "#f5f3ff" },
+  { color: "#db2777", tint: "#fdf2f8" },
+  { color: "#0d9488", tint: "#f0fdfa" },
+  { color: "#4f46e5", tint: "#eef2ff" },
+  { color: "#475569", tint: "#f1f5f9" },
+] as const;
+
+export const NAME_MAX = 24;
+export const SUBS_MAX = 12;
+
+const tintOf = (color: string) =>
+  CUSTOM_COLORS.find((c) => c.color === color.toLowerCase())?.tint ?? "#f1f5f9";
+
+/** The group a new category lands in when its own is unknown. */
+const fallbackGroup = (kind: Kind) => GROUPS.filter((g) => g.kind === kind).at(-1)!;
+
+const BUILT_IN = new Set(GROUPS.flatMap((g) => g.categories.map((c) => c.name)));
+
+/** True for a name the app's own catalog already uses. */
+export const isBuiltIn = (name: string) => BUILT_IN.has(name);
+
+function customDef(c: CustomCategory): CategoryDef {
+  return {
+    name: c.name,
+    slug: `my-${c.id}`,
+    en: "",
+    kind: c.kind,
+    icon: c.icon,
+    color: c.color,
+    tile: "",
+    tint: tintOf(c.color),
+    customId: c.id,
+    subs: c.subs.map((s) => ({ ...s, en: "" })),
+  };
+}
+
+/** Icon name and colours per category. */
+export interface CategoryStyle {
+  icon: string;
+  /** Tailwind tile classes, for the app's own categories. */
+  tile: string;
+  /** Icon colour and tile tint, for the user's own categories. */
+  color?: string;
+  tint?: string;
+  short: string;
+}
+
+export interface SearchHit {
+  category: CategoryDef;
+  sub: SubCategory | null;
+}
+
+/** The app's categories plus the user's own: everything that reads the list goes through one. */
+export interface Catalog {
+  custom: CustomCategory[];
+  all: CategoryDef[];
+  groupsFor: (kind: Kind) => CategoryGroup[];
+  categoryDef: (name: string) => CategoryDef | null;
+  groupOf: (name: string) => CategoryGroup | null;
+  /** Category names of a kind, in catalog order. */
+  names: (kind: Kind) => string[];
+  colorFor: (name: string) => string;
+  styleFor: (name: string) => CategoryStyle;
+  subsOf: (name: string) => SubCategory[];
+  /** The type's id when the category has it, otherwise null. */
+  validSub: (category: string, id: unknown) => string | null;
+  /** The type's name, in `lang` when given (default Bangla). */
+  subName: (category: string, id: string | null | undefined, lang?: Lang) => string | null;
+  /** "যাতায়াত › রিকশা ও CNG", or just the category when no type is set; in `lang` when given. */
+  categoryLabel: (category: string, sub?: string | null, lang?: Lang) => string;
+  /** URL slug, so category pages have plain ASCII paths (/categories/food). */
+  slugFor: (name: string) => string;
+  /** The category name for a slug, or null when no category has it. */
+  categoryBySlug: (slug: string) => string | null;
+  kindOf: (name: string) => Kind;
+  /** Categories and types whose Bangla name or English words contain the query. */
+  searchCategories: (query: string, kind: Kind) => SearchHit[];
+}
+
+function build(custom: CustomCategory[]): Catalog {
+  const extra = new Map<string, CategoryDef[]>();
+  const kept: CustomCategory[] = [];
+  for (const c of custom) {
+    if (BUILT_IN.has(c.name)) continue;
+    const g = GROUPS.find((x) => x.id === c.group && x.kind === c.kind) ?? fallbackGroup(c.kind);
+    extra.set(g.id, [...(extra.get(g.id) ?? []), customDef(c)]);
+    kept.push(c);
+  }
+  const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories, ...(extra.get(g.id) ?? [])] }));
+  const all = groups.flatMap((g) => g.categories);
+  const byName = new Map(all.map((c) => [c.name, c]));
+  const groupOfName = new Map(groups.flatMap((g) => g.categories.map((c) => [c.name, g] as const)));
+  const other = byName.get("অন্যান্য")!;
+
+  const subsOf = (name: string) => byName.get(name)?.subs ?? [];
+  const subName = (category: string, id: string | null | undefined, lang: Lang = "bn") => {
+    const name = (id && subsOf(category).find((s) => s.id === id)?.name) || null;
+    return name && nameIn(name, lang);
+  };
+
+  return {
+    custom: kept,
+    all,
+    groupsFor: (kind) => groups.filter((g) => g.kind === kind),
+    categoryDef: (name) => byName.get(name) ?? null,
+    groupOf: (name) => groupOfName.get(name) ?? null,
+    names: (kind) => all.filter((c) => c.kind === kind).map((c) => c.name),
+    colorFor: (name) => byName.get(name)?.color ?? "#64748B",
+    styleFor: (name) => {
+      const c = byName.get(name) ?? other;
+      return { icon: c.icon, tile: c.tile, color: c.tint ? c.color : undefined, tint: c.tint, short: byName.has(name) ? c.name : name };
+    },
+    subsOf,
+    validSub: (category, id) => (typeof id === "string" && subsOf(category).some((s) => s.id === id) ? id : null),
+    subName,
+    categoryLabel: (category, sub, lang = "bn") => {
+      const s = subName(category, sub, lang);
+      const c = nameIn(category, lang);
+      return s ? `${c} › ${s}` : c;
+    },
+    slugFor: (name) => byName.get(name)?.slug ?? "other",
+    categoryBySlug: (slug) => all.find((c) => c.slug === slug)?.name ?? null,
+    kindOf: (name) => byName.get(name)?.kind ?? "expense",
+    searchCategories: (query, kind) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const has = (...texts: string[]) => texts.some((t) => t.toLowerCase().includes(q));
+      const hits: SearchHit[] = [];
+      for (const c of all) {
+        if (c.kind !== kind) continue;
+        if (has(c.name, c.en, nameIn(c.name, "en"))) hits.push({ category: c, sub: null });
+        for (const s of c.subs) if (has(s.name, s.en, nameIn(s.name, "en"))) hits.push({ category: c, sub: s });
+      }
+      return hits;
+    },
+  };
+}
+
+const built = new WeakMap<CustomCategory[], Catalog>();
+
+/** The catalog with these user categories; the same list gives the same object. */
+export function catalogFor(custom: CustomCategory[]): Catalog {
+  let c = built.get(custom);
+  if (!c) {
+    c = build(custom);
+    built.set(custom, c);
+  }
+  return c;
+}
+
+/** The app's own categories alone. */
+export const BASE_CATALOG = build([]);
+
+export const ALL_CATEGORIES = BASE_CATALOG.all;
+/** Slugs of the app's own categories, for pages known at build time. */
+export const CATEGORY_SLUGS = ALL_CATEGORIES.map((c) => c.slug);
+export const colorFor = BASE_CATALOG.colorFor;
+
+/* ---------- Suggestions for a new category's look ---------- */
+
+const HINTS: { words: string[]; icon: (typeof CUSTOM_ICONS)[number]; group: string }[] = [
+  { words: ["internet", "wifi", "ইন্টারনেট", "ওয়াইফাই", "net", "broadband"], icon: "wifi", group: "essentials" },
+  { words: ["mobile", "phone", "মোবাইল", "ফোন", "recharge", "রিচার্জ"], icon: "phone", group: "essentials" },
+  { words: ["pet", "cat", "dog", "বিড়াল", "কুকুর", "পোষা", "পাখি"], icon: "paw", group: "lifestyle" },
+  { words: ["gym", "জিম", "fitness", "ব্যায়াম", "খেলা", "sport"], icon: "dumbbell", group: "lifestyle" },
+  { words: ["baby", "child", "বাচ্চা", "শিশু", "সন্তান"], icon: "baby", group: "essentials" },
+  { words: ["travel", "tour", "trip", "ভ্রমণ", "ট্যুর", "বেড়ানো", "plane", "বিমান"], icon: "plane", group: "lifestyle" },
+  { words: ["gift", "উপহার", "গিফট"], icon: "gift", group: "other" },
+  { words: ["tea", "coffee", "চা", "কফি", "নাস্তা", "snack"], icon: "coffee", group: "food" },
+  { words: ["music", "গান", "spotify"], icon: "music", group: "lifestyle" },
+  { words: ["game", "গেম", "gaming"], icon: "game", group: "lifestyle" },
+  { words: ["salon", "সেলুন", "চুল", "hair", "parlour", "পার্লার"], icon: "scissors", group: "lifestyle" },
+  { words: ["repair", "মেরামত", "সার্ভিস", "mechanic", "মিস্ত্রি"], icon: "wrench", group: "essentials" },
+  { words: ["cloth", "কাপড়", "জামা", "পোশাক", "dress"], icon: "shirt", group: "lifestyle" },
+  { words: ["fuel", "petrol", "তেল", "পেট্রোল", "অকটেন", "gas", "গ্যাস"], icon: "fuel", group: "essentials" },
+  { words: ["tv", "netflix", "dish", "ডিশ", "টিভি"], icon: "tv", group: "lifestyle" },
+  { words: ["garden", "বাগান", "গাছ", "plant"], icon: "leaf", group: "lifestyle" },
+  { words: ["laptop", "computer", "কম্পিউটার", "software", "app"], icon: "laptop", group: "lifestyle" },
+  { words: ["medicine", "ওষুধ", "pharmacy"], icon: "pill", group: "essentials" },
+  { words: ["course", "কোর্স", "tuition", "টিউশন", "বই", "book"], icon: "school", group: "essentials" },
+  { words: ["car", "গাড়ি", "bike", "বাইক"], icon: "car", group: "essentials" },
+  { words: ["office", "অফিস", "কাজ", "business"], icon: "briefcase", group: "essentials" },
+];
+
+/** A look for a new category from its name: icon, colour and group. */
+export function suggestLook(name: string, kind: Kind) {
+  const n = name.trim().toLowerCase();
+  const hit = HINTS.find((h) => h.words.some((w) => n.includes(w)));
+  const groups = GROUPS.filter((g) => g.kind === kind);
+  const group = (hit && groups.find((g) => g.id === hit.group)) ?? fallbackGroup(kind);
+  // A colour that follows from the name, so the same name always gets the same one.
+  const seed = [...n].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  return {
+    icon: hit?.icon ?? CUSTOM_ICONS[seed % CUSTOM_ICONS.length],
+    color: CUSTOM_COLORS[seed % CUSTOM_COLORS.length].color as string,
+    group: group.id,
+  };
+}

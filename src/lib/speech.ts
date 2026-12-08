@@ -1,5 +1,7 @@
 // Browser speech recognition (Web Speech API) shared by the chat and the voice page.
 
+import type { T } from "./i18n";
+
 // Not in TypeScript's DOM lib, so type just what we use.
 export interface SpeechRecognitionLike {
   lang: string;
@@ -30,13 +32,13 @@ export function getSpeechCtor(): SpeechCtor | null {
 
 export const noopSubscribe = () => () => {};
 
-export const VOICE_ERRORS: Record<string, string> = {
-  "not-allowed": "মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারে)।",
-  "service-not-allowed": "মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারে)।",
-  "no-speech": "কিছু শুনতে পাইনি। আবার বলুন।",
-  "audio-capture": "মাইক্রোফোন পাওয়া যায়নি।",
-  network: "ভয়েসের জন্য ইন্টারনেট সংযোগ লাগবে।",
-};
+export const voiceErrors = (t: T): Record<string, string> => ({
+  "not-allowed": t("মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারে)।", "Allow the microphone (in the browser's address bar)."),
+  "service-not-allowed": t("মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারে)।", "Allow the microphone (in the browser's address bar)."),
+  "no-speech": t("কিছু শুনতে পাইনি। আবার বলুন।", "I didn't hear anything. Please say it again."),
+  "audio-capture": t("মাইক্রোফোন পাওয়া যায়নি।", "No microphone found."),
+  network: t("ভয়েসের জন্য ইন্টারনেট সংযোগ লাগবে।", "Voice needs an internet connection."),
+});
 
 /** Bangla recognition; it also catches common English words, which the parser understands. */
 export const VOICE_LANG = "bn-BD";

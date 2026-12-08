@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { monthRange } from "./format";
 import type { ParsedEntry } from "./parse";
+import { isWallet, type WalletId } from "./wallets";
 
 export interface HistoryMsg {
   id: string;
@@ -47,7 +48,63 @@ export interface TxRow {
   note: string | null;
   source: "text" | "voice";
   occurred_on: string;
+  wallet: WalletId;
+  /** The type within the category (see lib/categories), when one was chosen. */
+  sub: string | null;
   category: { name: string; color: string } | null;
+}
+
+const TX_COLS = "id, kind, amount, note, source, occurred_on, created_at, categories(name, color)";
+
+type DbError = { code?: string; message?: string } | null;
+
+/** True when a column is missing because its migration has not run yet. */
+export const missingColumn = (error: DbError, column: string) =>
+  !!error && (error.code === "42703" || error.code === "PGRST204") && (error.message ?? "").includes(column);
+
+export const missingWallet = (error: DbError) => missingColumn(error, "wallet");
+
+/** Transaction columns added by later migrations; reads and writes work without them. */
+const OPTIONAL_COLS = ["wallet", "subcategory"];
+
+/** Runs a transaction select, dropping optional columns the database does not have yet. */
+async function selectTx<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
+  let optional = OPTIONAL_COLS;
+  for (;;) {
+    const res = await run([TX_COLS, ...optional].join(", "));
+    const missing = optional.find((c) => missingColumn(res.error, c));
+    if (!missing) return res;
+    optional = optional.filter((c) => c !== missing);
+  }
+}
+
+/** Runs a transaction insert or update, dropping optional columns the database does not have yet. */
+export async function writeTx<R extends { error: DbError }>(
+  values: Record<string, unknown>,
+  run: (values: Record<string, unknown>) => PromiseLike<R>,
+): Promise<R> {
+  let v = values;
+  for (;;) {
+    const res = await run(v);
+    const missing = OPTIONAL_COLS.find((c) => c in v && missingColumn(res.error, c));
+    if (!missing) return res;
+    v = Object.fromEntries(Object.entries(v).filter(([k]) => k !== missing));
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toTx(r: any): TxRow {
+  return {
+    id: r.id as string,
+    kind: r.kind as TxRow["kind"],
+    amount: Number(r.amount),
+    note: r.note as string | null,
+    source: r.source as TxRow["source"],
+    occurred_on: r.occurred_on as string,
+    wallet: isWallet(r.wallet) ? r.wallet : "cash",
+    sub: typeof r.subcategory === "string" ? r.subcategory : null,
+    category: r.categories as { name: string; color: string } | null,
+  };
 }
 
 export interface DebtRow {
@@ -63,53 +120,37 @@ export async function getTransactions(
   supabase: SupabaseClient,
   month: string,
 ): Promise<TxRow[]> {
-  const [from, to] = monthRange(month);
-  const { data, error } = await supabase
-    .from("transactions")
-    .select("id, kind, amount, note, source, occurred_on, categories(name, color)")
-    .gte("occurred_on", from)
-    .lt("occurred_on", to)
-    .order("occurred_on", { ascending: false })
-    .order("created_at", { ascending: false });
+  return getTransactionsBetween(supabase, ...monthRange(month));
+}
 
+/** Transactions with from <= occurred_on < to, newest first. */
+export async function getTransactionsBetween(
+  supabase: SupabaseClient,
+  from: string,
+  to: string,
+): Promise<TxRow[]> {
+  const run = (cols: string) =>
+    supabase
+      .from("transactions")
+      .select(cols)
+      .gte("occurred_on", from)
+      .lt("occurred_on", to)
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false });
+
+  const { data, error } = await selectTx(run);
   if (error) throw new Error(error.message);
-
-  return (data ?? []).map((r) => {
-    const c = r.categories as unknown as { name: string; color: string } | null;
-    return {
-      id: r.id as string,
-      kind: r.kind as TxRow["kind"],
-      amount: Number(r.amount),
-      note: r.note as string | null,
-      source: r.source as TxRow["source"],
-      occurred_on: r.occurred_on as string,
-      category: c,
-    };
-  });
+  return (data ?? []).map(toTx);
 }
 
 export async function getTransaction(
   supabase: SupabaseClient,
   id: string,
 ): Promise<TxRow | null> {
-  const { data, error } = await supabase
-    .from("transactions")
-    .select("id, kind, amount, note, source, occurred_on, categories(name, color)")
-    .eq("id", id)
-    .maybeSingle();
-
+  const run = (cols: string) => supabase.from("transactions").select(cols).eq("id", id).maybeSingle();
+  const { data, error } = await selectTx(run);
   if (error) throw new Error(error.message);
-  if (!data) return null;
-
-  return {
-    id: data.id as string,
-    kind: data.kind as TxRow["kind"],
-    amount: Number(data.amount),
-    note: data.note as string | null,
-    source: data.source as TxRow["source"],
-    occurred_on: data.occurred_on as string,
-    category: data.categories as unknown as { name: string; color: string } | null,
-  };
+  return data ? toTx(data) : null;
 }
 
 /** Monthly budget per expense category name; categories without a budget are absent. */

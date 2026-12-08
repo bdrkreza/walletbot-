@@ -1,11 +1,39 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { DEFAULT_LANG, isLang, LANG_COOKIE, type Lang } from "@/lib/i18n";
 import { normalizePhone, phoneFromEmail } from "@/lib/phone";
 
 const PUBLIC_PATHS = ["/login", "/auth"];
 
+/** Route handlers live outside app/[lang]; everything else is a page in one of the languages. */
+const NOT_PAGES = ["/api/", "/auth/"];
+
+/** The page in the user's language: /budget is served by /bn/budget or /en/budget, same URL. */
+function pageResponse(request: NextRequest, lang: Lang) {
+  const path = request.nextUrl.pathname;
+  if (NOT_PAGES.some((p) => path.startsWith(p))) return NextResponse.next({ request });
+  const url = request.nextUrl.clone();
+  url.pathname = `/${lang}${path === "/" ? "" : path}`;
+  return NextResponse.rewrite(url, { request });
+}
+
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const path = request.nextUrl.pathname;
+
+  // A link with the language in it (/en/budget): remember the language, then drop it from the URL.
+  const prefix = path.split("/")[1];
+  if (isLang(prefix)) {
+    const url = request.nextUrl.clone();
+    url.pathname = path.slice(prefix.length + 1) || "/";
+    const redirect = NextResponse.redirect(url);
+    redirect.cookies.set(LANG_COOKIE, prefix, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+    return redirect;
+  }
+
+  const cookieLang = request.cookies.get(LANG_COOKIE)?.value;
+  const lang: Lang = isLang(cookieLang) ? cookieLang : DEFAULT_LANG;
+
+  let response = pageResponse(request, lang);
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -19,7 +47,7 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
-          response = NextResponse.next({ request });
+          response = pageResponse(request, lang);
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options),
           );
@@ -28,12 +56,11 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Validates the token with Supabase and refreshes it if needed.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Refreshes the token if needed and checks its signature against the project's public key
+  // (fetched once, then cached), so most requests make no round trip to Supabase Auth.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
-  const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
   // Personal app: when ALLOWED_EMAILS is set, only those accounts may use it.

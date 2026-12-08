@@ -3,6 +3,7 @@
 //
 //   npm run db:migrate            apply new migrations
 //   npm run db:migrate -- --dry   show what would be applied, change nothing
+//   add -- --yes                  to skip the CLI's confirmation prompt
 //   npm run db:baseline           once, for a database set up by hand in the SQL Editor:
 //                                 marks the migrations that already ran there as applied
 import { existsSync, readFileSync } from "node:fs";
@@ -29,21 +30,24 @@ if (!url) {
   process.exit(1);
 }
 
-// The Supabase CLI from devDependencies (npm i -D supabase), run directly: no shell, so the
-// URL needs no quoting whatever characters the password has.
-const bin = `node_modules/supabase/bin/supabase${process.platform === "win32" ? ".exe" : ""}`;
-if (!existsSync(bin)) {
+// The Supabase CLI from devDependencies (npm i -D supabase), run with this same Node and no
+// shell, so the URL needs no quoting whatever characters the password has.
+const cli = "node_modules/supabase/dist/supabase.js";
+if (!existsSync(cli)) {
   console.error("Supabase CLI not found. Install it once: npm i -D supabase");
   process.exit(1);
 }
 
+const argv = process.argv.slice(2);
+// The CLI asks before changing a hosted database; --yes answers for it.
+const yes = argv.includes("--yes") ? ["--yes"] : [];
+
 function supabase(args) {
-  const res = spawnSync(bin, [...args, "--db-url", url], { stdio: "inherit" });
+  const res = spawnSync(process.execPath, [cli, ...args, `--remote=${url}`, ...yes], { stdio: "inherit" });
   if (res.error) console.error(res.error.message);
   return res.status ?? 1;
 }
 
-const argv = process.argv.slice(2);
 let status;
 if (argv.includes("--baseline")) {
   for (const version of BASELINE) {

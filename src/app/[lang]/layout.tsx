@@ -1,0 +1,49 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import { Hind_Siliguri, Plus_Jakarta_Sans } from "next/font/google";
+import { LangProvider } from "@/components/LangProvider";
+import { LANGS } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n-server";
+import "../globals.css";
+
+const hind = Hind_Siliguri({
+  variable: "--font-hind",
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+});
+
+// Every page is built once per language; the proxy picks one by the user's cookie.
+export function generateStaticParams() {
+  return LANGS.map((lang) => ({ lang }));
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = await getLang();
+  return {
+    title: "My Wallet",
+    description: lang === "en" ? "Keep your accounts just by talking" : "কথা বলেই হিসাব রাখুন",
+  };
+}
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#f4f7f6",
+};
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const lang = await getLang();
+  return (
+    <html lang={lang} className={`${hind.variable} ${jakarta.variable} h-full antialiased`}>
+      <body className="min-h-full">
+        <LangProvider lang={lang}>{children}</LangProvider>
+      </body>
+    </html>
+  );
+}

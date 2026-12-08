@@ -1,0 +1,33 @@
+import { Suspense, type ReactNode } from "react";
+import AppHeader from "@/components/AppHeader";
+import AppUIProvider from "@/components/AppUI";
+import AutoSalary from "@/components/AutoSalary";
+import BottomNav from "@/components/BottomNav";
+import { CatalogProvider } from "@/components/CatalogProvider";
+import { getCustomCategories } from "@/lib/custom-categories";
+import { HeaderFallback } from "@/components/HeaderBar";
+import InstallPrompt from "@/components/InstallPrompt";
+import PhoneFrameBar from "@/components/PhoneFrameBar";
+
+export default function AppLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-dvh items-center justify-center sm:px-4 sm:py-5">
+      {/* Full screen on phones, a phone frame on tablets and desktops. */}
+      <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-shell sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+        {/* The user's own categories: started here, read behind each screen's Suspense. */}
+        <CatalogProvider custom={getCustomCategories()}>
+          <AppUIProvider>
+            <PhoneFrameBar />
+            <Suspense fallback={<HeaderFallback />}>
+              <AppHeader />
+            </Suspense>
+            <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto">{children}</main>
+            <BottomNav />
+            <AutoSalary />
+            <InstallPrompt />
+          </AppUIProvider>
+        </CatalogProvider>
+      </div>
+    </div>
+  );
+}

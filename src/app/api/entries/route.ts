@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { colorFor } from "@/lib/categories";
+import { getCatalog } from "@/lib/custom-categories";
 import type { ParsedEntry } from "@/lib/parse";
+import { writeTx } from "@/lib/queries";
+import { isWallet } from "@/lib/wallets";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,16 +38,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_entries" }, { status: 400 });
   }
 
+  const catalog = await getCatalog();
+  const saved = { transactions: [] as string[], debts: [] as string[] };
+
   for (const e of entries) {
     if (e.type === "debt_lent" || e.type === "debt_borrowed") {
-      const { error } = await supabase.from("debts").insert({
+      const { data: debt, error } = await supabase.from("debts").insert({
         person: e.person?.trim() || "অজানা",
         direction: e.type === "debt_lent" ? "lent" : "borrowed",
         amount: e.amount,
         note: e.note,
         occurred_on: e.date,
-      });
+      }).select("id").single();
       if (error) return NextResponse.json({ error: "save_failed" }, { status: 500 });
+      saved.debts.push(debt.id as string);
       continue;
     }
 
@@ -53,14 +59,14 @@ export async function POST(request: Request) {
     const { data: cat, error: catError } = await supabase
       .from("categories")
       .upsert(
-        { name: category, kind: e.type, color: colorFor(category) },
+        { name: category, kind: e.type, color: catalog.colorFor(category) },
         { onConflict: "user_id,name" },
       )
       .select("id")
       .single();
     if (catError) return NextResponse.json({ error: "save_failed" }, { status: 500 });
 
-    const { error } = await supabase.from("transactions").insert({
+    const row = {
       category_id: cat.id,
       kind: e.type,
       amount: e.amount,
@@ -68,8 +74,12 @@ export async function POST(request: Request) {
       source,
       raw_text: rawText,
       occurred_on: e.date,
-    });
-    if (error) return NextResponse.json({ error: "save_failed" }, { status: 500 });
+      wallet: isWallet(e.wallet) ? e.wallet : "cash",
+      subcategory: catalog.validSub(category, e.subcategory),
+    };
+    const { data: tx, error } = await writeTx(row, (v) => supabase.from("transactions").insert(v).select("id").single());
+    if (error || !tx) return NextResponse.json({ error: "save_failed" }, { status: 500 });
+    saved.transactions.push(tx.id as string);
   }
 
   // Mark the chat card as saved so it stays saved after a reload (best effort).
@@ -82,5 +92,5 @@ export async function POST(request: Request) {
       .eq("kind", "entries");
   }
 
-  return NextResponse.json({ saved: entries.length });
+  return NextResponse.json({ saved: entries.length, ids: saved });
 }

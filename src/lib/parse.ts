@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "./categories";
+import { ALL_CATEGORIES, BASE_CATALOG, type Catalog } from "./categories";
+import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
+import { tFor, type Lang } from "./i18n";
 
 export type EntryType = "expense" | "income" | "debt_lent" | "debt_borrowed";
 
@@ -7,9 +9,13 @@ export interface ParsedEntry {
   type: EntryType;
   amount: number;
   category: string;
+  /** Type id within the category, or null. Older saved cards do not have it. */
+  subcategory?: string | null;
   note: string;
   person: string | null;
   date: string; // YYYY-MM-DD
+  /** Where the money went from / came into. Older saved cards may not have it. */
+  wallet?: WalletId;
 }
 
 export interface ParseResult {
@@ -32,7 +38,17 @@ const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 /** Per-provider time limit, so a slow first provider still leaves time for the next. */
 const TIMEOUT_MS = 9_000;
 
-const SYSTEM = `You are the entry parser for WalletBot, a personal accounting app for Bangladeshi users.
+const CATEGORY_LIST = (["expense", "income"] as const)
+  .map(
+    (kind) =>
+      `  ${kind}:\n` +
+      ALL_CATEGORIES.filter((c) => c.kind === kind)
+        .map((c) => `    ${c.name} [${c.subs.map((s) => `${s.id}=${s.name}`).join(", ")}]`)
+        .join("\n"),
+  )
+  .join("\n");
+
+const SYSTEM = `You are the entry parser for My Wallet, a personal accounting app for Bangladeshi users.
 The user writes or speaks (voice transcripts) in Bangla, Banglish (Bangla in English letters), or English.
 Turn their message into structured accounting entries.
 
@@ -40,9 +56,11 @@ Rules:
 - One message can hold several entries ("bazar 500, rickshaw 60" is two entries).
 - type: "expense" (money spent), "income" (money received: salary, gift, sales), "debt_lent" (user gave someone a loan, they will get it back), "debt_borrowed" (user took a loan, must repay).
 - amount: a positive number in taka. Understand Bangla digits (০-৯), words (পাঁচশো = 500, দেড় হাজার = 1500, দশ টাকা = 10) and shorthand (5k = 5000).
-- category: for expense pick one of: ${EXPENSE_CATEGORIES.join(", ")}. For income pick one of: ${INCOME_CATEGORIES.join(", ")}. For debts use "ধার".
+- category and subcategory: pick the category from the list below for the entry's type, and the subcategory id in [brackets] that fits best, or "" when none clearly fits. For debts use category "ধার" and subcategory "".
+${CATEGORY_LIST}
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
+- wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts use "cash".
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.
 - If the message is not about money (greeting, question, unclear amount), return no entries and ask a short clarifying question in Bangla.
 - reply: one short friendly sentence in Bangla confirming what you understood. Never invent amounts the user did not say.`;
@@ -61,11 +79,13 @@ const SCHEMA = {
           },
           amount: { type: "number" },
           category: { type: "string" },
+          subcategory: { type: "string" },
           note: { type: "string" },
           person: { type: ["string", "null"] },
           date: { type: "string" },
+          wallet: { type: "string", enum: [...WALLET_IDS] },
         },
-        required: ["type", "amount", "category", "note", "person", "date"],
+        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet"],
         additionalProperties: false,
       },
     },
@@ -96,10 +116,16 @@ function isValidEntry(e: ParsedEntry): boolean {
   );
 }
 
-function clean(raw: string): ParseResult {
+function clean(raw: string, catalog: Catalog): ParseResult {
   const parsed = JSON.parse(raw) as ParseResult;
   return {
-    entries: (Array.isArray(parsed.entries) ? parsed.entries : []).filter(isValidEntry),
+    entries: (Array.isArray(parsed.entries) ? parsed.entries : [])
+      .filter(isValidEntry)
+      .map((e) => ({
+        ...e,
+        wallet: isWallet(e.wallet) ? e.wallet : "cash",
+        subcategory: catalog.validSub(e.category, e.subcategory),
+      })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
   };
 }
@@ -116,9 +142,28 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   return res.json();
 }
 
-const userText = (text: string, today: string) => `Today's date: ${today}\n\nMessage: ${text}`;
+/** What one parse needs besides the text: today's date and the user's categories. */
+interface Ctx {
+  today: string;
+  catalog: Catalog;
+  lang: Lang;
+}
 
-async function viaGroq(key: string, text: string, today: string): Promise<ParseResult> {
+/** The user's own categories, in the list's format; they are valid choices too. */
+const ownCategories = (catalog: Catalog) =>
+  catalog.custom.length === 0
+    ? ""
+    : "\n\nThe user's own categories, also valid (same format as the list):\n" +
+      catalog.custom.map((c) => `  ${c.kind}: ${c.name} [${c.subs.map((s) => `${s.id}=${s.name}`).join(", ")}]`).join("\n");
+
+/** The app shows English: the reply and any question should be in English too. */
+const IN_ENGLISH =
+  "\n\nThe user has the app in English: write reply and note in English. Category and subcategory stay exactly as listed.";
+
+const userText = (text: string, ctx: Ctx) =>
+  `Today's date: ${ctx.today}${ownCategories(ctx.catalog)}${ctx.lang === "en" ? IN_ENGLISH : ""}\n\nMessage: ${text}`;
+
+async function viaGroq(key: string, text: string, ctx: Ctx): Promise<ParseResult> {
   const data = await post(
     "https://api.groq.com/openai/v1/chat/completions",
     { Authorization: `Bearer ${key}` },
@@ -126,7 +171,7 @@ async function viaGroq(key: string, text: string, today: string): Promise<ParseR
       model: GROQ_MODEL,
       messages: [
         { role: "system", content: SYSTEM },
-        { role: "user", content: userText(text, today) },
+        { role: "user", content: userText(text, ctx) },
       ],
       response_format: {
         type: "json_schema",
@@ -136,17 +181,17 @@ async function viaGroq(key: string, text: string, today: string): Promise<ParseR
   );
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new ParseError("failed", "Groq: empty response");
-  return clean(content);
+  return clean(content, ctx.catalog);
 }
 
-async function viaGemini(key: string, text: string, today: string): Promise<ParseResult> {
+async function viaGemini(key: string, text: string, ctx: Ctx): Promise<ParseResult> {
   const call = (model: string) =>
     post(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       { "x-goog-api-key": key },
       {
         systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: "user", parts: [{ text: userText(text, today) }] }],
+        contents: [{ role: "user", parts: [{ text: userText(text, ctx) }] }],
         generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA },
       },
     );
@@ -162,10 +207,10 @@ async function viaGemini(key: string, text: string, today: string): Promise<Pars
   const parts: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
   const content = parts.map((p) => p.text ?? "").join("");
   if (!content) throw new ParseError("failed", "Gemini: empty response");
-  return clean(content);
+  return clean(content, ctx.catalog);
 }
 
-async function viaClaude(text: string, today: string): Promise<ParseResult> {
+async function viaClaude(text: string, ctx: Ctx): Promise<ParseResult> {
   const client = new Anthropic();
   try {
     const response = await client.messages.create({
@@ -173,26 +218,35 @@ async function viaClaude(text: string, today: string): Promise<ParseResult> {
       max_tokens: 2000,
       system: SYSTEM,
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-      messages: [{ role: "user", content: userText(text, today) }],
+      messages: [{ role: "user", content: userText(text, ctx) }],
     });
     if (response.stop_reason === "refusal") {
-      return { entries: [], reply: "দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।" };
+      return {
+        entries: [],
+        reply: tFor(ctx.lang)("দুঃখিত, এই মেসেজটি বুঝতে পারলাম না। আবার লিখুন।", "Sorry, I couldn't understand that message. Please write it again."),
+      };
     }
     const block = response.content.find((b) => b.type === "text");
     if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
-    return clean(block.text);
+    return clean(block.text, ctx.catalog);
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
     throw error;
   }
 }
 
-export async function parseEntries(text: string, today: string): Promise<ParseResult> {
+export async function parseEntries(
+  text: string,
+  today: string,
+  catalog: Catalog = BASE_CATALOG,
+  lang: Lang = "bn",
+): Promise<ParseResult> {
+  const ctx: Ctx = { today, catalog, lang };
   const env = process.env;
   const providers: [string, () => Promise<ParseResult>][] = [];
-  if (env.GROQ_API_KEY) providers.push(["groq", () => viaGroq(env.GROQ_API_KEY!, text, today)]);
-  if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, today)]);
-  if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, today)]);
+  if (env.GROQ_API_KEY) providers.push(["groq", () => viaGroq(env.GROQ_API_KEY!, text, ctx)]);
+  if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, ctx)]);
+  if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, ctx)]);
 
   if (providers.length === 0) {
     throw new ParseError("not_configured", "Set GROQ_API_KEY or GEMINI_API_KEY");
