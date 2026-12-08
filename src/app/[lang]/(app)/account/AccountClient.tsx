@@ -146,7 +146,7 @@ export default function AccountClient({
       <div>
         <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">{t("AI সহকারী", "AI assistant")}</h3>
         <div className={`${CARD} divide-y divide-slate-100`}>
-          <Row icon={Mic} tile="bg-slate-900 text-white" title={t("বলে হিসাব রাখুন", "Add by voice")} sub={t("মাইক চেপে খরচ বলুন", "Tap the mic and say what you spent")} href="/voice" />
+          <Row icon={Mic} tile="bg-emerald-600 text-white" title={t("বলে হিসাব রাখুন", "Add by voice")} sub={t("মাইক চেপে খরচ বলুন", "Tap the mic and say what you spent")} href="/voice" />
           <Row icon={MessageSquareX} tile="bg-slate-100 text-slate-600" title={t("AI চ্যাট মুছে ফেলুন", "Clear AI chat")} sub={t("সেভ করা হিসাব থাকবে", "Saved entries stay")} onClick={askClearChat} />
         </div>
       </div>

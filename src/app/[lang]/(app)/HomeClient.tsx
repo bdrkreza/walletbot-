@@ -56,7 +56,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("ব্যয় যোগ", "Add expense"), icon: ArrowUpRight, tone: "bg-rose-50 text-rose-600", entry: "expense" },
   { label: t("আয় যোগ", "Add income"), icon: ArrowDownLeft, tone: "bg-emerald-50 text-emerald-600", entry: "income" },
   { label: t("বাকি/পাওনা", "Dues"), icon: Users, tone: "bg-amber-50 text-amber-600", entry: "due" },
-  { label: t("বলে হিসাব", "Voice entry"), icon: Mic, tone: "bg-slate-900 text-white", href: "/voice" },
+  { label: t("বলে হিসাব", "Voice entry"), icon: Mic, tone: "bg-emerald-600 text-white", href: "/voice" },
   { label: t("AI চ্যাট", "AI chat"), icon: MessageCircle, tone: "bg-violet-50 text-violet-600", href: "/chat" },
   { label: t("বাজেট", "Budget"), icon: Target, tone: "bg-teal-50 text-teal-600", href: "/budget" },
   { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, tone: "bg-sky-50 text-sky-600", href: "/dashboard" },
@@ -376,7 +376,7 @@ export default function HomeClient({
         <button
           type="button"
           onClick={() => openEntry()}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-slate-900/25 transition hover:bg-slate-800 active:scale-95"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition hover:bg-emerald-700 active:scale-95"
         >
           <Plus className="h-5 w-5" strokeWidth={2.5} />
           {t("নতুন হিসাব", "New entry")}

@@ -324,7 +324,7 @@ function EntrySheet({
                       aria-checked={active}
                       onClick={() => setWallet(w.id)}
                       className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
-                        active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        active ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                       }`}
                     >
                       <WalletIcon id={w.id} size="sm" />

@@ -66,7 +66,7 @@ export default function DuesClient({ debts }: { debts: Debt[] }) {
         <button
           type="button"
           onClick={() => openEntry("due")}
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+          className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
         >
           <Plus className="h-3.5 w-3.5" />
           {t("নতুন বাকি", "New due")}

@@ -108,7 +108,7 @@ export default function HeaderBar({
             <Link href="/budget" onClick={() => setAlertsOpen(false)} className="text-xs font-semibold text-emerald-700 hover:underline">
               {t("বাজেট দেখুন", "View budget")}
             </Link>
-            <button type="button" onClick={() => setAlertsOpen(false)} className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white">
+            <button type="button" onClick={() => setAlertsOpen(false)} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
               {t("ঠিক আছে", "OK")}
             </button>
           </div>
