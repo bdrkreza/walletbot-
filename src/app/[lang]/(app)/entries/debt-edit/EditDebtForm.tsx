@@ -63,6 +63,7 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
           type="text"
           maxLength={60}
           defaultValue={debt.person}
+          placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")}
           required
           className={field}
         />
@@ -80,6 +81,7 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
             type="text"
             inputMode="decimal"
             defaultValue={debt.amount}
+            placeholder="0"
             required
             className="ml-2 w-full bg-transparent text-2xl font-bold outline-none"
           />

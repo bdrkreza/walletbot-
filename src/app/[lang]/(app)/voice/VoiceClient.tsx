@@ -389,6 +389,7 @@ function EntryEditor({
             inputMode="decimal"
             value={amountText}
             onChange={(e) => setAmountText(e.target.value)}
+            placeholder="0"
             aria-invalid={!amountOk}
             className={`${field} mt-1 text-[15px] font-semibold text-foreground ${amountOk ? "" : "border-[#c2432b]"}`}
           />
@@ -397,7 +398,7 @@ function EntryEditor({
       {isDebt(type) ? (
         <label className="text-xs text-muted">
           {t("কার সাথে", "With whom")}
-          <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} className={`${field} mt-1 text-[15px] text-foreground`} />
+          <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")} className={`${field} mt-1 text-[15px] text-foreground`} />
         </label>
       ) : (
         <div className="grid grid-cols-2 gap-2">
@@ -425,7 +426,7 @@ function EntryEditor({
       )}
       <label className="text-xs text-muted">
         {t("নোট", "Note")}
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} className={`${field} mt-1 text-[15px] text-foreground`} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t("যেমন: রিকশা ভাড়া", "e.g. Rickshaw fare")} className={`${field} mt-1 text-[15px] text-foreground`} />
       </label>
       <div className="mt-1 flex items-center justify-between">
         <button type="button" onClick={onRemove} className="min-h-11 rounded-full px-3 text-sm font-semibold text-[#c2432b]">

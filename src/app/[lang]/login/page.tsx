@@ -293,6 +293,7 @@ function LoginCard() {
               autoComplete="name"
               value={fullName}
               maxLength={60}
+              placeholder={t("যেমন: রেজাউল করিম", "e.g. Rezaul Karim")}
               onChange={(e) => setFullName(e.target.value)}
               className={`${inputClass} min-h-14`}
             />
@@ -355,7 +356,7 @@ function LoginCard() {
               id="login-password"
               type={showPassword ? "text" : "password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
-              placeholder={mode === "signup" ? t("কমপক্ষে ৬ অক্ষর", "At least 6 characters") : undefined}
+              placeholder={mode === "signup" ? t("কমপক্ষে ৬ অক্ষর", "At least 6 characters") : t("আপনার পাসওয়ার্ড", "Your password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               onKeyDown={readCapsLock}
