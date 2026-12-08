@@ -85,6 +85,7 @@ export default function EditForm({ tx }: { tx: EditDefaults }) {
             type="text"
             inputMode="decimal"
             defaultValue={tx.amount}
+            placeholder="0"
             required
             className="ml-2 w-full bg-transparent text-2xl font-bold outline-none"
           />
