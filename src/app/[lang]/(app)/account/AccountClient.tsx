@@ -3,12 +3,15 @@
 import {
   Check,
   ChevronRight,
+  Download,
   Languages,
   LogOut,
   MessageSquareX,
   Mic,
   Pencil,
   LayoutGrid,
+  Share,
+  SquarePlus,
   Target,
   UserRound,
   Users,
@@ -20,6 +23,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
+import { promptInstall, useInstall } from "@/lib/install";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
 import type { Lang } from "@/lib/i18n";
@@ -147,6 +151,8 @@ export default function AccountClient({
         </div>
       </div>
 
+      <InstallApp />
+
       <LanguagePicker />
 
       <form action="/auth/signout" method="post" className={CARD}>
@@ -171,6 +177,63 @@ export default function AccountClient({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Install the app, for whoever said "Later" to the banner. Shown only while the app runs in a
+ * browser that can install it: one tap on Chrome and Edge, the Share-menu steps on iPhone Safari.
+ */
+function InstallApp() {
+  const t = useT();
+  const { toast } = useAppUI();
+  const { installed, canPrompt, ios } = useInstall();
+  const [steps, setSteps] = useState(false);
+
+  if (installed || (!canPrompt && !ios)) return null;
+
+  const install = async () => {
+    if (!canPrompt) return setSteps(true);
+    const outcome = await promptInstall();
+    if (outcome === "accepted") toast(t("অ্যাপ ইনস্টল হচ্ছে", "Installing the app"));
+  };
+
+  return (
+    <>
+      <div className={CARD}>
+        <Row
+          icon={Download}
+          tile="bg-emerald-600 text-white"
+          title={t("অ্যাপ ইনস্টল করুন", "Install the app")}
+          sub={t("হোম স্ক্রিন থেকে এক চাপেই খুলবে", "Open it from your home screen in one tap")}
+          onClick={install}
+        />
+      </div>
+      {steps && (
+        <Sheet title={t("হোম স্ক্রিনে যোগ করুন", "Add to Home Screen")} onClose={() => setSteps(false)} tall={false}>
+          <ol className="space-y-3 p-5 text-sm text-slate-700">
+            <li className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                <Share className="h-4 w-4" />
+              </span>
+              {t("Safari-র নিচের Share বোতাম চাপুন", "Tap the Share button at the bottom of Safari")}
+            </li>
+            <li className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                <SquarePlus className="h-4 w-4" />
+              </span>
+              {t("তালিকা থেকে “Add to Home Screen” বেছে নিন", "Choose “Add to Home Screen” from the list")}
+            </li>
+            <li className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Check className="h-4 w-4" />
+              </span>
+              {t("উপরে ডানে “Add” চাপুন", "Tap “Add” at the top right")}
+            </li>
+          </ol>
+        </Sheet>
+      )}
+    </>
   );
 }
 
