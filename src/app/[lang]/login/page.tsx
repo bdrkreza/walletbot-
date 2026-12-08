@@ -170,10 +170,10 @@ function LoginCard() {
             <WalletMark size={54} />
           </div>
           <span className="absolute top-4 -right-5 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
-            {t("চা", "Tea")} <b className="font-num">৳30</b>
+            {t("আয়", "Income")} <b className="font-num text-[#0b6b4a]">+৳5,000</b>
           </span>
           <span className="absolute bottom-5 -left-7 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
-            {t("বাস ভাড়া", "Bus fare")} <b className="font-num">৳25</b>
+            {t("ব্যয়", "Expense")} <b className="font-num text-[#c2432b]">−৳120</b>
           </span>
         </div>
 
