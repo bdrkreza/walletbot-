@@ -6,6 +6,7 @@ import BottomNav from "@/components/BottomNav";
 import { CatalogProvider } from "@/components/CatalogProvider";
 import { getCustomCategories } from "@/lib/custom-categories";
 import { HeaderFallback } from "@/components/HeaderBar";
+import InstallPrompt from "@/components/InstallPrompt";
 import PhoneFrameBar from "@/components/PhoneFrameBar";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -23,6 +24,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto">{children}</main>
             <BottomNav />
             <AutoSalary />
+            <InstallPrompt />
           </AppUIProvider>
         </CatalogProvider>
       </div>
