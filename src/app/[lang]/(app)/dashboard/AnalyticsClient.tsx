@@ -1,161 +1,353 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { CalendarDays, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { money } from "@/lib/format";
-import { nameIn } from "@/lib/categories";
+import CatIcon from "@/components/CatIcon";
 import { useLang, useT } from "@/components/LangProvider";
+import { Sheet } from "@/components/Sheet";
+import { nameIn } from "@/lib/categories";
+import { bn, money, monthLabel, shortDate } from "@/lib/format";
+import type { Lang } from "@/lib/i18n";
 
-export interface AnalyticsData {
-  categories: { name: string; total: number; color: string }[];
-  week: { date: string; label: string; value: number }[];
+export interface CatSummary {
+  name: string;
+  slug: string;
+  color: string;
+  total: number;
+  count: number;
+  /** Total over the same number of days just before the range. */
+  prev: number;
+  /** By type within the category, biggest first; "" when no type was chosen. */
+  subs: { name: string; total: number }[];
+  recent: { id: string; note: string | null; sub: string | null; date: string; amount: number }[];
 }
 
+export interface Preset {
+  id: "today" | "week" | "month" | "last";
+  href: string;
+  start: string;
+  end: string;
+}
+
+export interface AnalyticsData {
+  /** The range shown, YYYY-MM-DD, both ends included. */
+  start: string;
+  end: string;
+  days: number;
+  today: string;
+  presets: Preset[];
+  expense: CatSummary[];
+  income: CatSummary[];
+}
+
+type Kind = "expense" | "income";
+
 const card = "card-shadow rounded-3xl border border-slate-900/6 bg-white p-4";
+const field = "h-11 w-full rounded-xl border border-line bg-card px-3 font-num text-base outline-none focus:border-brand";
+
+/** "1 – 9 ডিসে", with the year when it is not this year. */
+function rangeLabel(start: string, end: string, today: string, lang: Lang) {
+  const year = (d: string) => (d.slice(0, 4) === today.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`);
+  if (start === end) return `${shortDate(start, lang)}${year(start)}`;
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7);
+  const from = sameMonth ? String(Number(start.slice(8, 10))) : `${shortDate(start, lang)}${start.slice(0, 4) === end.slice(0, 4) ? "" : year(start)}`;
+  return `${from} – ${shortDate(end, lang)}${year(end)}`;
+}
 
 export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
   const t = useT();
   const lang = useLang();
-  const [focus, setFocus] = useState<string | null>(null);
-  const cats = data.categories;
+  const router = useRouter();
+  const [kind, setKind] = useState<Kind>("expense");
+  const [openName, setOpenName] = useState<string | null>(null);
+  const active = data.presets.find((p) => p.start === data.start && p.end === data.end)?.id ?? null;
+  const [customOpen, setCustomOpen] = useState(active === null);
+
+  const cats = data[kind];
   const total = cats.reduce((s, c) => s + c.total, 0);
-  const focused = cats.find((c) => c.name === focus);
+  const count = cats.reduce((s, c) => s + c.count, 0);
+  const open = cats.find((c) => c.name === openName) ?? null;
 
   const r = 45;
   const C = 2 * Math.PI * r;
+  const arc = (amount: number) => (total > 0 ? (amount / total) * C : 0);
   const segments = cats.map((c, i) => ({
     ...c,
-    len: (c.total / total) * C,
-    offset: (cats.slice(0, i).reduce((s, x) => s + x.total, 0) / total) * C,
+    len: arc(c.total),
+    offset: arc(cats.slice(0, i).reduce((s, x) => s + x.total, 0)),
   }));
 
-  const maxDay = Math.max(...data.week.map((d) => d.value), 2000);
-  const avg = Math.round(data.week.reduce((s, d) => s + d.value, 0) / 7);
-  const top = cats[0];
+  const labels: Record<Preset["id"], string> = {
+    today: t("আজ", "Today"),
+    week: t("৭ দিন", "7 days"),
+    month: t("এই মাস", "This month"),
+    last: t("গত মাস", "Last month"),
+  };
+  const chip = (on: boolean) =>
+    `inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-bold transition ${
+      on ? "border-emerald-700 bg-emerald-700 text-white" : "border-line bg-white text-slate-800 hover:bg-slate-50"
+    }`;
+
+  const applyCustom = (form: HTMLFormElement) => {
+    const fd = new FormData(form);
+    const from = String(fd.get("from") ?? "");
+    const to = String(fd.get("to") ?? "");
+    if (!from || !to) return;
+    router.push(`/dashboard?from=${from}&to=${to}`);
+  };
 
   return (
-    <div className="space-y-4 px-4 pb-6 pt-4">
+    <div className="space-y-3 px-4 pb-6 pt-4">
       <div>
-        <h2 className="text-lg font-bold text-slate-900">{t("খরচ ও আয়ের বিশ্লেষণ", "Spending and income analysis")}</h2>
-        <p className="text-xs text-slate-500">{t("খাতভিত্তিক ব্যয় ও সাপ্তাহিক প্রবণতা", "Spending by category and weekly trend")}</p>
+        <h2 className="text-lg font-bold text-slate-900">{t("বিশ্লেষণ", "Analytics")}</h2>
+        <p className="text-sm text-slate-500">{t("কোন খাতে কত, তারিখ বেছে দেখুন", "What went where, for the dates you pick")}</p>
+      </div>
+
+      <nav aria-label={t("সময় বাছাই", "Pick a period")} className="flex flex-wrap gap-2">
+        {data.presets.map((p) => (
+          <Link key={p.id} href={p.href} aria-current={active === p.id ? "true" : undefined} className={chip(active === p.id)}>
+            {labels[p.id]}
+          </Link>
+        ))}
+        <button type="button" aria-expanded={customOpen} onClick={() => setCustomOpen((o) => !o)} className={chip(active === null)}>
+          {t("নিজে বাছুন", "Pick dates")}
+        </button>
+      </nav>
+
+      {customOpen && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyCustom(e.currentTarget);
+          }}
+          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 rounded-2xl border border-line bg-white p-3"
+        >
+          <label className="text-xs font-semibold text-slate-500">
+            {t("থেকে", "From")}
+            <input name="from" type="date" defaultValue={data.start} max={data.today} required className={`${field} mt-1`} />
+          </label>
+          <label className="text-xs font-semibold text-slate-500">
+            {t("পর্যন্ত", "To")}
+            <input name="to" type="date" defaultValue={data.end} max={data.today} required className={`${field} mt-1`} />
+          </label>
+          <button type="submit" className="col-span-2 min-h-11 rounded-xl bg-emerald-700 text-sm font-bold text-white transition hover:bg-emerald-800">
+            {t("দেখান", "Show")}
+          </button>
+        </form>
+      )}
+
+      <p className="flex items-center justify-between text-sm font-semibold text-slate-800">
+        <span className="flex items-center gap-2">
+          <CalendarDays className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+          {rangeLabel(data.start, data.end, data.today, lang)}
+        </span>
+        <span className="text-xs text-slate-500">{t(`${bn(data.days)} দিন`, `${data.days} ${data.days === 1 ? "day" : "days"}`)}</span>
+      </p>
+
+      <div role="group" aria-label={t("ব্যয় না আয়", "Spending or income")} className="grid grid-cols-2 rounded-2xl bg-slate-200/60 p-1">
+        {(["expense", "income"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+            className={`min-h-10 rounded-xl text-sm font-bold transition ${kind === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+          >
+            {k === "expense" ? t("ব্যয়", "Spending") : t("আয়", "Income")}
+          </button>
+        ))}
       </div>
 
       <div className={card}>
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-800">{t("খাতভিত্তিক ব্যয় (Category Breakdown)", "Category breakdown")}</span>
-          <span className="text-[11px] font-medium text-slate-400">{t("ট্যাপ করে দেখুন", "Tap to see")}</span>
-        </div>
-
-        <div className="flex flex-col items-center">
-          <div className="relative my-1 flex items-center justify-center">
-            <svg
-              viewBox="0 0 120 120"
-              className="h-44 w-44 -rotate-90"
-              role="img"
-              aria-label={`${t("মোট ব্যয়", "Total spent")} ${money(total)}: ${cats.map((c) => `${nameIn(c.name, lang)} ${money(c.total)}`).join(", ")}`}
-            >
-              <circle cx="60" cy="60" r={r} fill="transparent" stroke="#f1f5f9" strokeWidth="14" />
-              {segments.map((s) => (
-                <circle
-                  key={s.name}
-                  cx="60"
-                  cy="60"
-                  r={r}
-                  fill="transparent"
-                  stroke={s.color}
-                  strokeWidth={focus === s.name ? 16 : 14}
-                  strokeDasharray={`${s.len} ${C}`}
-                  strokeDashoffset={-s.offset}
-                  className="donut-segment"
-                  onClick={() => setFocus(s.name)}
-                />
-              ))}
-            </svg>
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-              <span className="text-[11px] font-medium text-slate-400">{focused ? nameIn(focused.name, lang) : t("মোট ব্যয়", "Total spent")}</span>
-              <span className="font-num mt-0.5 text-sm font-extrabold text-slate-900">{money(focused ? focused.total : total)}</span>
-            </div>
-          </div>
-
-          <div className="mt-3 w-full space-y-2">
-            {total === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-400">{t("এই মাসে কোনো ব্যয়ের তথ্য নেই।", "No spending this month.")}</p>
-            ) : (
-              cats.map((c) => (
-                <button
-                  key={c.name}
-                  type="button"
-                  aria-pressed={focus === c.name}
-                  onClick={() => setFocus(focus === c.name ? null : c.name)}
-                  className={`flex w-full items-center justify-between rounded-xl p-2 transition hover:bg-slate-100 ${
-                    focus === c.name ? "bg-slate-100" : "bg-slate-50"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} />
-                    <span className="text-xs font-bold text-slate-800">{nameIn(c.name, lang)}</span>
-                  </span>
-                  <span className="font-num text-right">
-                    <span className="text-xs font-extrabold text-slate-900">{money(c.total)}</span>
-                    <span className="ml-1 text-[10px] text-slate-500">({((c.total / total) * 100).toFixed(1)}%)</span>
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className={card}>
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h3 className="text-xs font-bold text-slate-800">{t("সাপ্তাহিক ব্যয়ের চিত্র (Weekly Trend)", "Weekly trend")}</h3>
-            <p className="text-[11px] text-slate-400">{t("গত ৭ দিনের দৈনিক খরচ", "Daily spending, last 7 days")}</p>
-          </div>
-          <span className="font-num rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">{t("গড়", "Avg")}: {money(avg)}</span>
-        </div>
-        <div className="grid h-32 grid-cols-7 items-end gap-2 border-b border-slate-100 pb-1 pt-4">
-          {data.week.map((d) => {
-            const h = Math.max(6, Math.round((d.value / maxDay) * 100));
-            return (
-              <div key={d.date} className="flex h-full flex-col items-center justify-end" title={`${d.label}: ${money(d.value)}`}>
-                <span className="font-num mb-1 text-[9px] font-bold text-slate-500">
-                  {d.value > 0 ? `${(d.value / 1000).toFixed(1)}k` : ""}
-                </span>
-                <div
-                  style={{ height: `${h}%` }}
-                  className={`w-full max-w-5.5 rounded-t-lg transition-all duration-500 ${
-                    d.value > 0 ? "bg-linear-to-t from-emerald-600 to-teal-400" : "bg-slate-100"
-                  }`}
-                />
-                <span className="mt-1.5 text-[10px] font-semibold text-slate-600">{d.label}</span>
+        {total === 0 ? (
+          <p className="py-10 text-center text-sm text-slate-500">
+            {kind === "expense" ? t("এই সময়ে কোনো ব্যয় নেই।", "No spending in this period.") : t("এই সময়ে কোনো আয় নেই।", "No income in this period.")}
+          </p>
+        ) : (
+          <div className="flex flex-col items-center">
+            <div className="relative my-1 flex items-center justify-center">
+              <svg
+                viewBox="0 0 120 120"
+                className="h-48 w-48 -rotate-90"
+                role="img"
+                aria-label={`${kind === "expense" ? t("মোট ব্যয়", "Total spent") : t("মোট আয়", "Total income")} ${money(total)}: ${cats.map((c) => `${nameIn(c.name, lang)} ${money(c.total)}`).join(", ")}`}
+              >
+                <circle cx="60" cy="60" r={r} fill="transparent" stroke="#f1f5f9" strokeWidth="14" />
+                {segments.map((s) => (
+                  <circle
+                    key={s.name}
+                    cx="60"
+                    cy="60"
+                    r={r}
+                    fill="transparent"
+                    stroke={s.color}
+                    strokeWidth="14"
+                    strokeDasharray={`${Math.max(s.len - (cats.length > 1 ? 1 : 0), 0)} ${C}`}
+                    strokeDashoffset={-s.offset}
+                    className="donut-segment"
+                    onClick={() => setOpenName(s.name)}
+                  />
+                ))}
+              </svg>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="text-xs font-semibold text-slate-500">{kind === "expense" ? t("মোট ব্যয়", "Total spent") : t("মোট আয়", "Total income")}</span>
+                <span className="font-num text-xl font-extrabold text-slate-900">{money(total)}</span>
+                <span className="text-xs text-slate-500">{t(`${bn(count)}টি লেনদেন`, `${count} ${count === 1 ? "entry" : "entries"}`)}</span>
               </div>
-            );
-          })}
-        </div>
+            </div>
+
+            <ul className="mt-3 w-full space-y-1.5">
+              {cats.map((c) => {
+                const pct = ((c.total / total) * 100).toFixed(1);
+                return (
+                  <li key={c.name}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenName(c.name)}
+                      aria-haspopup="dialog"
+                      className="flex w-full flex-col gap-1.5 rounded-xl bg-slate-50 px-2.5 py-2 text-left transition hover:bg-slate-100"
+                    >
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} />
+                          <span className="truncate text-sm font-bold text-slate-800">{nameIn(c.name, lang)}</span>
+                          <span className="shrink-0 text-xs text-slate-500">{t(`${bn(c.count)}টি`, `${c.count}`)}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span className="font-num text-sm font-extrabold text-slate-900">{money(c.total)}</span>
+                          <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                        </span>
+                      </span>
+                      <span className="flex w-full items-center gap-2">
+                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/70">
+                          <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: c.color }} />
+                        </span>
+                        <span className="font-num w-11 text-right text-[11px] font-bold text-slate-500">{pct}%</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
 
-      {top && (
-        <div className="flex items-center gap-3 rounded-2xl bg-linear-to-r from-emerald-700 to-emerald-600 p-4 text-white shadow-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div className="text-xs leading-relaxed">
-            <span className="block font-bold text-white">{t("সর্বোচ্চ ব্যয়ের খাত", "Top spending category")}: {nameIn(top.name, lang)}</span>
-            <span className="text-emerald-50">
-              {lang === "en" ? (
-                <>
-                  <strong>{Math.round((top.total / total) * 100)}%</strong> of your total spending ({money(top.total)}) went here.
-                </>
-              ) : (
-                <>
-                  মোট ব্যয়ের <strong>{Math.round((top.total / total) * 100)}%</strong> ({money(top.total)}) এই খাতে খরচ হয়েছে।
-                </>
-              )}
-            </span>
-          </div>
-        </div>
+      {open && (
+        <CategorySheet
+          cat={open}
+          kind={kind}
+          share={(open.total / total) * 100}
+          range={rangeLabel(data.start, data.end, data.today, lang)}
+          month={data.end.slice(0, 7) === data.today.slice(0, 7) ? null : data.end.slice(0, 7)}
+          onClose={() => setOpenName(null)}
+        />
       )}
     </div>
+  );
+}
+
+function CategorySheet({
+  cat,
+  kind,
+  share,
+  range,
+  month,
+  onClose,
+}: {
+  cat: CatSummary;
+  kind: Kind;
+  share: number;
+  range: string;
+  /** The month the category page should open on; null for this month. */
+  month: string | null;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const name = nameIn(cat.name, lang);
+  const change = cat.prev > 0 ? Math.round(((cat.total - cat.prev) / cat.prev) * 100) : null;
+  // More spending is bad news; more income is good news.
+  const good = change !== null && (kind === "expense" ? change < 0 : change > 0);
+  const tone = change === null || change === 0 ? "bg-slate-100 text-slate-600" : good ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700";
+  const changeText =
+    change === null
+      ? t("আগের একই সময়ে ছিল না", "None in the period before")
+      : change === 0
+        ? t("আগের একই সময়ের মতোই", "Same as the period before")
+        : t(`আগের একই সময়ের চেয়ে ${change > 0 ? "↑" : "↓"} ${bn(Math.abs(change))}%`, `${change > 0 ? "↑" : "↓"} ${Math.abs(change)}% vs the period before`);
+  const maxSub = cat.subs[0]?.total ?? 0;
+  const href = `/categories/${cat.slug}${month ? `?m=${month}` : ""}`;
+  const monthName = month ? monthLabel(month, lang) : null;
+
+  return (
+    <Sheet
+      title={
+        <span className="flex items-center gap-2">
+          <CatIcon name={cat.name} size="md" />
+          {name}
+        </span>
+      }
+      onClose={onClose}
+    >
+      <div className="space-y-4 px-5 pb-6 pt-4">
+        <div className="rounded-2xl p-3.5" style={{ background: `color-mix(in srgb, ${cat.color} 10%, white)` }}>
+          <p className="text-xs font-semibold text-slate-600">{range}</p>
+          <p className="font-num text-2xl font-extrabold text-slate-900">{money(cat.total)}</p>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {kind === "expense"
+              ? t(`মোট ব্যয়ের ${bn(Math.round(share))}% · ${bn(cat.count)}টি লেনদেন`, `${Math.round(share)}% of spending · ${cat.count} ${cat.count === 1 ? "entry" : "entries"}`)
+              : t(`মোট আয়ের ${bn(Math.round(share))}% · ${bn(cat.count)}টি লেনদেন`, `${Math.round(share)}% of income · ${cat.count} ${cat.count === 1 ? "entry" : "entries"}`)}
+          </p>
+          <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone}`}>{changeText}</span>
+        </div>
+
+        {cat.subs.length > 0 && (
+          <section>
+            <h4 className="mb-2 text-sm font-bold text-slate-900">{t("কোন ধরনে কত", "By type")}</h4>
+            <ul className="space-y-2">
+              {cat.subs.map((s) => (
+                <li key={s.name} className="grid grid-cols-[7rem_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
+                  <span className={`truncate ${s.name ? "text-slate-800" : "text-slate-500"}`}>{s.name || t("ধরন দেওয়া নেই", "No type")}</span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                    <span className="block h-full rounded-full" style={{ width: `${maxSub ? (s.total / maxSub) * 100 : 0}%`, background: cat.color }} />
+                  </span>
+                  <span className="font-num text-right font-extrabold whitespace-nowrap text-slate-900">{money(s.total)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section>
+          <h4 className="mb-1 text-sm font-bold text-slate-900">{t("সাম্প্রতিক লেনদেন", "Recent entries")}</h4>
+          <ul>
+            {cat.recent.map((tx) => (
+              <li key={tx.id} className="flex items-center justify-between gap-3 border-b border-slate-100 py-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-slate-900">{tx.note || tx.sub || name}</span>
+                  <span className="text-xs text-slate-500">
+                    {shortDate(tx.date, lang)}
+                    {tx.sub ? ` · ${tx.sub}` : ""}
+                  </span>
+                </span>
+                <span className="font-num shrink-0 text-sm font-extrabold text-slate-900">{money(tx.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <Link
+          href={href}
+          className="flex min-h-12 items-center justify-center rounded-2xl bg-emerald-700 px-4 text-center text-sm font-bold text-white transition hover:bg-emerald-800"
+        >
+          {monthName
+            ? t(`${monthName}-এ ${name}-এর সব লেনদেন`, `All ${name} entries in ${monthName}`)
+            : t(`এই মাসে ${name}-এর সব লেনদেন`, `All ${name} entries this month`)}
+        </Link>
+      </div>
+    </Sheet>
   );
 }
