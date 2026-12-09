@@ -170,6 +170,7 @@ function EntrySheet({
   const [fee, setFee] = useState("");
   const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
   const [person, setPerson] = useState("");
+  const [dueOn, setDueOn] = useState("");
   const [date, setDate] = useState(tx?.date ?? todayDhaka());
   const [note, setNote] = useState(tx?.note ?? "");
   const [error, setError] = useState("");
@@ -222,7 +223,7 @@ function EntrySheet({
       });
       return;
     }
-    const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction };
+    const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction, dueOn };
     start(async () => {
       const res = await saveEntry(input);
       if (!res.ok) {
@@ -402,6 +403,36 @@ function EntrySheet({
                   maxLength={60}
                   placeholder={t("নাম লিখুন", "Name")}
                   className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+                />
+              </label>
+              <label htmlFor="dueOn" className={`${row} relative cursor-pointer hover:bg-slate-50`}>
+                <span className={rowLabel}>{t("ফেরত", "Pay back")}</span>
+                <span className={`flex-1 truncate text-right text-sm ${dueOn ? "font-bold text-slate-900" : "text-slate-400"}`}>
+                  {isDate(dueOn) ? dayLabel(dueOn, lang) : t("কবে? (রিমাইন্ডার পাবেন)", "When? (you'll get a reminder)")}
+                </span>
+                {dueOn ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setDueOn("");
+                    }}
+                    aria-label={t("ফেরতের তারিখ মুছুন", "Clear pay-back date")}
+                    className="relative z-10 shrink-0 rounded-md p-0.5 text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+                )}
+                <input
+                  id="dueOn"
+                  type="date"
+                  value={dueOn}
+                  min={date}
+                  onChange={(e) => setDueOn(e.target.value)}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 />
               </label>
             </>

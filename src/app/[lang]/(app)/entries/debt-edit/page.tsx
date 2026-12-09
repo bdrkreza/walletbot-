@@ -38,6 +38,7 @@ async function EditDebt({ searchParams }: { searchParams: Params }) {
           amount: debt.amount,
           note: debt.note ?? "",
           date: debt.occurred_on,
+          dueOn: debt.due_on ?? "",
         }}
       />
     </main>

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlarmClock,
   ArrowDownCircle,
   ArrowDownLeft,
   ArrowLeftRight,
@@ -29,7 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletIcon from "@/components/WalletIcon";
@@ -37,9 +38,11 @@ import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
+import type { DueState } from "@/lib/dues";
 import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import type { TransferRow, TxRow } from "@/lib/queries";
+import { notifyOnce } from "@/lib/notify";
 import { matchesQuery } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
@@ -76,6 +79,14 @@ const ACTIONS = (t: T): Action[] => [
 /** Categories shown before "আরও দেখুন". */
 const CATS_FOLDED = 8;
 
+export interface DueReminder {
+  id: string;
+  person: string;
+  amount: number;
+  direction: "lent" | "borrowed";
+  state: DueState;
+}
+
 export interface DuesSummary {
   toReceive: number;
   toPay: number;
@@ -86,12 +97,15 @@ export default function HomeClient({
   rows,
   transfers,
   dues,
+  reminders,
   month,
 }: {
   rows: TxRow[];
   /** This month's moves between wallets: they change wallet balances, not income or expense. */
   transfers: TransferRow[];
   dues: DuesSummary;
+  /** Open dues past or near their pay-back date. */
+  reminders: DueReminder[];
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
@@ -109,6 +123,25 @@ export default function HomeClient({
   const [menuFor, setMenuFor] = useState<string | null>(null);
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
+
+  // A system notification once a day for dues that are late or due today.
+  const urgent = reminders.filter((r) => r.state !== "soon");
+  useEffect(() => {
+    if (urgent.length === 0) return;
+    const first = urgent[0];
+    const others = urgent.length - 1;
+    void notifyOnce(
+      "dues",
+      t("বাকি/পাওনার রিমাইন্ডার", "Dues reminder"),
+      t(
+        `${first.person}: ${money(first.amount)} ${first.direction === "lent" ? "ফেরত পাওয়ার" : "ফেরত দেওয়ার"} সময় হয়েছে${others ? `, আরও ${bn(others)}টি` : ""}`,
+        `${first.person}: ${money(first.amount)} ${first.direction === "lent" ? "is due back to you" : "is due to pay back"}${others ? `, and ${others} more` : ""}`,
+      ),
+      "/dues",
+    );
+    // Once per visit is enough; the helper also limits it to once a day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const catalog = useCatalog();
   const scoped = wallet === "all" ? rows : rows.filter((r) => r.wallet === wallet);
@@ -261,6 +294,36 @@ export default function HomeClient({
           ))}
         </div>
       </section>
+
+      {/* Pay-back reminders */}
+      {reminders.length > 0 && (
+        <Link
+          href="/dues"
+          className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 transition hover:border-amber-300"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700" aria-hidden="true">
+            <AlarmClock className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold text-amber-900">{t("ফেরতের সময় হয়েছে", "Pay-back reminders")}</span>
+            {reminders.slice(0, 3).map((r) => (
+              <span key={r.id} className="block truncate text-[11px] text-amber-800">
+                {r.person} · <span className="font-num font-bold">{money(r.amount)}</span> ·{" "}
+                {r.state === "overdue"
+                  ? t("তারিখ পার হয়েছে", "overdue")
+                  : r.state === "today"
+                    ? t("আজ", "today")
+                    : t("শীঘ্রই", "soon")}{" "}
+                ({r.direction === "lent" ? t("পাবো", "to receive") : t("দেবো", "to pay")})
+              </span>
+            ))}
+            {reminders.length > 3 && (
+              <span className="block text-[11px] font-semibold text-amber-700">{t(`আরও ${bn(reminders.length - 3)}টি`, `${reminders.length - 3} more`)}</span>
+            )}
+          </span>
+          <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-amber-500" />
+        </Link>
+      )}
 
       {/* Dues */}
       <Link

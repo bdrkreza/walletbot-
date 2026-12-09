@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionT } from "@/lib/i18n-action";
 import type { T } from "@/lib/i18n";
-import { writeTx } from "@/lib/queries";
+import { missingColumn, writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
 export interface ActionResult {
@@ -26,6 +26,8 @@ export interface EntryInput {
   wallet?: string;
   person?: string;
   direction?: "lent" | "borrowed";
+  /** For a due: when it is to be paid back (YYYY-MM-DD), or empty. */
+  dueOn?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,14 +54,18 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     const direction = input.direction === "borrowed" ? "borrowed" : "lent";
     const person = String(input.person ?? "").trim().slice(0, 60);
     if (!person) return { ok: false, message: t("ব্যক্তির নাম দিন।", "Enter the person's name.") };
-    const { error } = await supabase.from("debts").insert({
+    const dueOn = input.dueOn && validDate(input.dueOn) ? input.dueOn : null;
+    const debt: Record<string, unknown> = {
       person,
       direction,
       amount,
       // A note the user did not write is stored in the language they use the app in.
       note: note || (direction === "lent" ? t("ধার দেওয়া হয়েছে", "Lent") : t("ধার নেওয়া হয়েছে", "Borrowed")),
       occurred_on: input.date,
-    });
+    };
+    let { error } = await supabase.from("debts").insert(dueOn ? { ...debt, due_on: dueOn } : debt);
+    // The due date's migration has not run yet: save the due without it.
+    if (dueOn && missingColumn(error, "due_on")) ({ error } = await supabase.from("debts").insert(debt));
     if (error) return failed(t);
     refreshAll();
     return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added") };

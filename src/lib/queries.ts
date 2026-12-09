@@ -114,7 +114,28 @@ export interface DebtRow {
   amount: number;
   note: string | null;
   occurred_on: string;
+  /** When it is to be paid back, if a date was given. */
+  due_on: string | null;
 }
+
+const DEBT_COLS = "id, person, direction, amount, note, occurred_on";
+
+/** Runs a debts select with due_on, or without it when its migration has not run yet. */
+async function selectDebts<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
+  const res = await run(`${DEBT_COLS}, due_on`);
+  return missingColumn(res.error, "due_on") ? run(DEBT_COLS) : res;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const toDebt = (d: any): DebtRow => ({
+  id: d.id as string,
+  person: d.person as string,
+  direction: d.direction as DebtRow["direction"],
+  amount: Number(d.amount),
+  note: d.note as string | null,
+  occurred_on: d.occurred_on as string,
+  due_on: typeof d.due_on === "string" ? d.due_on : null,
+});
 
 export async function getTransactions(
   supabase: SupabaseClient,
@@ -174,23 +195,9 @@ export async function getDebt(
   supabase: SupabaseClient,
   id: string,
 ): Promise<DebtRow | null> {
-  const { data, error } = await supabase
-    .from("debts")
-    .select("id, person, direction, amount, note, occurred_on")
-    .eq("id", id)
-    .maybeSingle();
-
+  const { data, error } = await selectDebts((cols) => supabase.from("debts").select(cols).eq("id", id).maybeSingle());
   if (error) throw new Error(error.message);
-  if (!data) return null;
-
-  return {
-    id: data.id as string,
-    person: data.person as string,
-    direction: data.direction as DebtRow["direction"],
-    amount: Number(data.amount),
-    note: data.note as string | null,
-    occurred_on: data.occurred_on as string,
-  };
+  return data ? toDebt(data) : null;
 }
 
 /** Debts marked settled ("মিটেছে"), newest first, so they can be reopened. */
@@ -198,43 +205,25 @@ export async function getSettledDebts(
   supabase: SupabaseClient,
   limit = 20,
 ): Promise<DebtRow[]> {
-  const { data, error } = await supabase
-    .from("debts")
-    .select("id, person, direction, amount, note, occurred_on")
-    .eq("settled", true)
-    .order("occurred_on", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(limit);
-
+  const { data, error } = await selectDebts((cols) =>
+    supabase
+      .from("debts")
+      .select(cols)
+      .eq("settled", true)
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(limit),
+  );
   if (error) throw new Error(error.message);
-
-  return (data ?? []).map((d) => ({
-    id: d.id as string,
-    person: d.person as string,
-    direction: d.direction as DebtRow["direction"],
-    amount: Number(d.amount),
-    note: d.note as string | null,
-    occurred_on: d.occurred_on as string,
-  }));
+  return (data ?? []).map(toDebt);
 }
 
 export async function getOpenDebts(supabase: SupabaseClient): Promise<DebtRow[]> {
-  const { data, error } = await supabase
-    .from("debts")
-    .select("id, person, direction, amount, note, occurred_on")
-    .eq("settled", false)
-    .order("occurred_on", { ascending: false });
-
+  const { data, error } = await selectDebts((cols) =>
+    supabase.from("debts").select(cols).eq("settled", false).order("occurred_on", { ascending: false }),
+  );
   if (error) throw new Error(error.message);
-
-  return (data ?? []).map((d) => ({
-    id: d.id as string,
-    person: d.person as string,
-    direction: d.direction as DebtRow["direction"],
-    amount: Number(d.amount),
-    note: d.note as string | null,
-    occurred_on: d.occurred_on as string,
-  }));
+  return (data ?? []).map(toDebt);
 }
 
 /** True when a table is missing because its migration has not run yet. */
