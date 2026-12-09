@@ -20,6 +20,7 @@ import {
   MoreVertical,
   Pencil,
   PieChart,
+  PiggyBank,
   Plus,
   Receipt,
   Search,
@@ -73,6 +74,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, tone: "bg-sky-50 text-sky-600", href: "/dashboard" },
   { label: t("খাতসমূহ", "Categories"), icon: LayoutGrid, tone: "bg-orange-50 text-orange-600", href: "/categories" },
   { label: t("নিয়মিত হিসাব", "Repeating"), icon: CalendarClock, tone: "bg-indigo-50 text-indigo-600", href: "/recurring" },
+  { label: t("সঞ্চয়ের লক্ষ্য", "Savings goals"), icon: PiggyBank, tone: "bg-pink-50 text-pink-600", href: "/goals" },
   { label: t("রিপোর্ট", "Report"), icon: FileText, tone: "bg-rose-50 text-rose-600", href: "/report" },
 ];
 
