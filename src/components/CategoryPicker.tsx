@@ -117,21 +117,6 @@ export const GRID_COLS = 4;
 export const rowsOf = <T,>(list: T[]) =>
   Array.from({ length: Math.ceil(list.length / GRID_COLS) }, (_, i) => list.slice(i * GRID_COLS, (i + 1) * GRID_COLS));
 
-/** "+ নতুন খাত": one wide dashed button under the category list. */
-export function NewCategoryButton({ onClick }: { onClick: () => void }) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 py-3 text-sm font-bold text-emerald-700 transition hover:border-emerald-400"
-    >
-      <Plus className="h-4.5 w-4.5" strokeWidth={2.4} />
-      {t("নতুন খাত", "New category")}
-    </button>
-  );
-}
-
 export const typesLine = (c: CategoryDef, t: T, lang: Lang) =>
   c.subs.length
     ? t(`${bn(c.subs.length)}টি ধরন`, `${bn(c.subs.length, lang)} ${c.subs.length === 1 ? "type" : "types"}`)
@@ -251,6 +236,17 @@ export default function CategoryPicker({
             </button>
           )}
         </div>
+
+        {!query && (
+          <button
+            type="button"
+            onClick={() => setForm({ name: "" })}
+            className="-mt-2 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
+            {t("খুঁজে না পেলে নতুন খাত বানান", "Can't find it? Make a new category")}
+          </button>
+        )}
 
         {query ? (
           <>
@@ -391,7 +387,6 @@ export default function CategoryPicker({
             </section>
           ))
         )}
-        {!query && <NewCategoryButton onClick={() => setForm({ name: "" })} />}
       </div>
 
       {/* Choice and confirm, pinned to the sheet's bottom */}

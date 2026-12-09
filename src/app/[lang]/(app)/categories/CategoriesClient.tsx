@@ -1,12 +1,12 @@
 "use client";
 
-import { Eye, Search, X } from "lucide-react";
-import { Fragment, useState, useTransition } from "react";
+import { Eye, Plus, Search, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useAddToCatalog, useCatalog } from "@/components/CatalogProvider";
 import CategoryForm from "@/components/CategoryForm";
 import CatIcon from "@/components/CatIcon";
-import { CategoryTile, GroupHeader, NewCategoryButton, rowsOf, typesLine } from "@/components/CategoryPicker";
+import { CategoryTile, GroupHeader, rowsOf, typesLine } from "@/components/CategoryPicker";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn, type Kind } from "@/lib/categories";
 import { bn } from "@/lib/format";
@@ -141,7 +141,6 @@ export default function CategoriesClient({
             </div>
           ))
         )}
-        {!query && <NewCategoryButton onClick={() => setMaking(true)} />}
       </section>
 
       {hidden.length > 0 && (
@@ -181,6 +180,8 @@ export default function CategoriesClient({
         </section>
       )}
 
+      <NewCategoryFab onClick={() => setMaking(true)} />
+
       {open && (
         <CategorySheet
           key={open}
@@ -202,6 +203,49 @@ export default function CategoriesClient({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * "+ নতুন খাত", floating at the bottom right of the page while it scrolls. It sits at the
+ * end of the page and sticks to the bottom, so it also keeps the last row from being covered.
+ * While the page scrolls it shrinks to a plain +.
+ */
+function NewCategoryFab({ onClick }: { onClick: () => void }) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    const scroller = ref.current?.closest("main");
+    if (!scroller) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      setCompact(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setCompact(false), 700);
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      clearTimeout(timer);
+    };
+  }, []);
+
+  return (
+    <div ref={ref} className="pointer-events-none sticky bottom-4 z-20 flex justify-end pt-2">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={t("নতুন খাত", "New category")}
+        className={`pointer-events-auto flex h-13 items-center justify-center gap-1.5 rounded-full bg-emerald-600 text-sm font-bold text-white shadow-lg shadow-emerald-700/30 transition-all duration-200 hover:bg-emerald-700 active:scale-95 ${
+          compact ? "w-13" : "px-5"
+        }`}
+      >
+        <Plus className="h-5 w-5 shrink-0" strokeWidth={2.6} />
+        {!compact && <span className="whitespace-nowrap">{t("নতুন খাত", "New category")}</span>}
+      </button>
     </div>
   );
 }
