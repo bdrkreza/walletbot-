@@ -5,11 +5,14 @@ import {
   Check,
   ChevronRight,
   Download,
+  FileSpreadsheet,
+  FileText,
   Languages,
   LogOut,
   MessageSquareX,
   Mic,
   Pencil,
+  Search,
   LayoutGrid,
   Share,
   SquarePlus,
@@ -37,6 +40,7 @@ function Row({
   title,
   sub,
   href,
+  file = false,
   onClick,
   danger = false,
 }: {
@@ -45,6 +49,8 @@ function Row({
   title: string;
   sub?: string;
   href?: string;
+  /** The link is a download rather than a page in the app. */
+  file?: boolean;
   onClick?: () => void;
   danger?: boolean;
 }) {
@@ -61,6 +67,13 @@ function Row({
     </>
   );
   const cls = "flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50";
+  if (href && file) {
+    return (
+      <a href={href} download className={cls}>
+        {body}
+      </a>
+    );
+  }
   return href ? (
     <Link href={href} className={cls}>
       {body}
@@ -150,6 +163,15 @@ export default function AccountClient({
         <div className={`${CARD} divide-y divide-slate-100`}>
           <Row icon={Mic} tile="bg-emerald-600 text-white" title={t("বলে হিসাব রাখুন", "Add by voice")} sub={t("মাইক চেপে খরচ বলুন", "Tap the mic and say what you spent")} href="/voice" />
           <Row icon={MessageSquareX} tile="bg-slate-100 text-slate-600" title={t("AI চ্যাট মুছে ফেলুন", "Clear AI chat")} sub={t("সেভ করা হিসাব থাকবে", "Saved entries stay")} onClick={askClearChat} />
+        </div>
+      </div>
+
+      <div>
+        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">{t("ডাউনলোড ও রিপোর্ট", "Downloads & reports")}</h3>
+        <div className={`${CARD} divide-y divide-slate-100`}>
+          <Row icon={FileText} tile="bg-rose-50 text-rose-600" title={t("মাসিক রিপোর্ট (PDF)", "Monthly report (PDF)")} sub={t("প্রিন্ট করুন বা PDF হিসেবে সেভ করুন", "Print it or save it as a PDF")} href="/report" />
+          <Row icon={FileSpreadsheet} tile="bg-emerald-50 text-emerald-700" title={t("এ মাসের হিসাব (CSV)", "This month's entries (CSV)")} sub={t("Excel বা Google Sheets-এ খুলবে", "Opens in Excel or Google Sheets")} href="/api/export" file />
+          <Row icon={Search} tile="bg-sky-50 text-sky-600" title={t("খুঁজে ডাউনলোড করুন", "Search and download")} sub={t("সময়, খাত, ওয়ালেট বেছে নিন", "Pick a period, category or wallet")} href="/search" />
         </div>
       </div>
 

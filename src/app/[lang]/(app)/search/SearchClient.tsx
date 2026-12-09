@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Download, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -88,6 +88,12 @@ export default function SearchClient({
   for (const x of moves) days.set(x.occurred_on, [...(days.get(x.occurred_on) ?? []), { kind: "move", row: x }]);
   const dayList = [...days.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
 
+  const exportQuery = new URLSearchParams({ from, to });
+  for (const k of ["q", "kind", "wallet", "cat", "min", "max"]) {
+    const v = params.get(k);
+    if (v) exportQuery.set(k, v);
+  }
+
   const ranges = [
     { label: t("৩০ দিন", "30 days"), from: addDays(today, -29) },
     { label: t("৯০ দিন", "90 days"), from: addDays(today, -89) },
@@ -109,6 +115,12 @@ export default function SearchClient({
       </Link>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold text-slate-900">{t("হিসাব খুঁজুন", "Search entries")}</h2>
+        <a
+          href={`/api/export?${exportQuery}`}
+          className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
+        >
+          <Download className="h-3.5 w-3.5" /> CSV
+        </a>
       </div>
 
       <div className="relative flex gap-2">
