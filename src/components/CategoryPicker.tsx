@@ -3,7 +3,7 @@
 import { ArrowRight, Check, Plus, Search, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState, useTransition, type ReactNode } from "react";
-import { createCategory } from "@/app/[lang]/(app)/categories/actions";
+import { addType, createCategory } from "@/app/[lang]/(app)/categories/actions";
 import { bn } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import {
@@ -379,8 +379,9 @@ export default function CategoryPicker({
                         onClick={() => tap(c.name)}
                       />
                     ))}
-                    {row.some((c) => c.name === open) && (catalog.categoryDef(open!)?.subs.length ?? 0) > 0 && (
+                    {row.some((c) => c.name === open) && (
                       <TypeChips
+                        key={open}
                         def={catalog.categoryDef(open!)!}
                         type={cat === open ? type : null}
                         onPick={(id) => {
@@ -439,7 +440,32 @@ function TypeChips({
 }) {
   const t = useT();
   const lang = useLang();
+  const addToCatalog = useAddToCatalog();
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [error, setError] = useState("");
+  const [saving, startSaving] = useTransition();
   const defName = nameIn(def.name, lang);
+
+  function save() {
+    if (!newName.trim()) {
+      setAdding(false);
+      return;
+    }
+    setError("");
+    startSaving(async () => {
+      const res = await addType(def.name, newName);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      if (res.category) addToCatalog(res.category);
+      onPick(res.sub);
+      setNewName("");
+      setAdding(false);
+    });
+  }
+
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
       active
@@ -475,7 +501,53 @@ function TypeChips({
             {nameIn(s.name, lang)}
           </button>
         ))}
+        {adding ? (
+          <span className="flex items-center gap-1 rounded-full border border-emerald-400 bg-white py-0.5 pl-3 pr-0.5">
+            <input
+              autoFocus
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  save();
+                } else if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setAdding(false);
+                  setNewName("");
+                }
+              }}
+              maxLength={24}
+              aria-label={t("নতুন ধরনের নাম", "New type name")}
+              placeholder={t("নাম লিখুন", "Type a name")}
+              className="w-28 bg-transparent text-[11px] font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+            />
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              aria-label={t("যোগ করুন", "Add")}
+              className="rounded-full bg-emerald-600 p-1 text-white disabled:opacity-60"
+            >
+              <Check className="h-3 w-3" strokeWidth={3} />
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="flex items-center gap-1 rounded-full border border-dashed border-emerald-300 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:border-emerald-500 hover:bg-emerald-50"
+          >
+            <Plus className="h-3 w-3" strokeWidth={2.5} />
+            {t("নতুন ধরন", "New type")}
+          </button>
+        )}
       </div>
+      {error && (
+        <p role="alert" className="mt-2 text-[11px] font-semibold text-rose-600">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

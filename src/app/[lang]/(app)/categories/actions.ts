@@ -178,3 +178,54 @@ export async function deleteCategory(id: string, moveTo: string): Promise<Delete
     ),
   };
 }
+
+export type TypeResult =
+  /** category is the stored row to put in the catalog; absent when nothing changed. */
+  | { ok: true; message: string; sub: string; category?: CustomCategory }
+  | { ok: false; message: string };
+
+/**
+ * Adds a type to a category, the app's own or the user's. Types added to the app's
+ * categories are kept on that category's row and look no different from its own.
+ */
+export async function addType(categoryName: string, typeName: string): Promise<TypeResult> {
+  const t = await actionT();
+  const name = String(typeName ?? "").trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, message: t("ধরনের নাম দিন।", "Enter a type name.") };
+  if (name.length > SUB_MAX) return { ok: false, message: t(`ধরনের নাম ${SUB_MAX} অক্ষরের মধ্যে রাখুন।`, `Keep type names under ${SUB_MAX} characters.`) };
+
+  const catalog = await getCatalog();
+  const def = catalog.categoryDef(String(categoryName ?? ""));
+  if (!def) return { ok: false, message: t("খাতটি পাওয়া যায়নি।", "Category not found.") };
+
+  const same = def.subs.find((s) => s.name.toLowerCase() === name.toLowerCase() || nameIn(s.name, "en").toLowerCase() === name.toLowerCase());
+  const supabase = await createClient();
+  const { data: found, error: findError } = await supabase.from("categories").select(COLS).eq("name", def.name).maybeSingle();
+  if (findError) {
+    if (missingColumn(findError, "subs") || missingColumn(findError, "icon")) return { ok: false, message: NEED_SQL(t) };
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
+  const row = found as Row | null;
+  const stored = row?.subs ?? [];
+  const asCategory = (r: Row): CustomCategory => ({ ...toCategory(r), icon: r.icon ?? def.icon, group: r.group_id ?? "" });
+
+  if (same) return { ok: true, message: t("ধরনটি আগেই আছে।", "That type is already there."), sub: same.id };
+  if (stored.length >= SUBS_MAX) return { ok: false, message: t(`এই খাতে আর ধরন যোগ করা যাবে না।`, `This category can't take more types.`) };
+
+  // The app's types have word ids; added ones are numbered so they never clash.
+  const prefix = def.customId ? "t" : "u";
+  const last = stored.reduce((m, s) => (s.id.startsWith(prefix) ? Math.max(m, Number(s.id.slice(prefix.length)) || 0) : m), 0);
+  const sub = { id: `${prefix}${last + 1}`, name };
+  const subs = [...stored, sub];
+
+  const { data, error } = row
+    ? await supabase.from("categories").update({ subs }).eq("id", row.id).select(COLS).single()
+    : await supabase.from("categories").insert({ name: def.name, kind: def.kind, color: def.color, subs }).select(COLS).single();
+  if (error) {
+    if (missingColumn(error, "subs")) return { ok: false, message: NEED_SQL(t) };
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
+
+  revalidatePath("/[lang]", "layout");
+  return { ok: true, message: t(`"${name}" ধরন যোগ হয়েছে।`, `Type "${name}" added.`), sub: sub.id, category: asCategory(data as Row) };
+}

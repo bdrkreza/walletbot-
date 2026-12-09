@@ -558,14 +558,23 @@ export interface Catalog {
 
 function build(custom: CustomCategory[]): Catalog {
   const extra = new Map<string, CategoryDef[]>();
+  // Types the user added to the app's own categories, stored on that category's row.
+  const addedTypes = new Map<string, SubCategory[]>();
   const kept: CustomCategory[] = [];
   for (const c of custom) {
-    if (BUILT_IN.has(c.name)) continue;
+    if (BUILT_IN.has(c.name)) {
+      if (c.subs.length) addedTypes.set(c.name, c.subs.map((s) => ({ ...s, en: "" })));
+      continue;
+    }
     const g = GROUPS.find((x) => x.id === c.group && x.kind === c.kind) ?? fallbackGroup(c.kind);
     extra.set(g.id, [...(extra.get(g.id) ?? []), customDef(c)]);
     kept.push(c);
   }
-  const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories, ...(extra.get(g.id) ?? [])] }));
+  const withAdded = (c: CategoryDef): CategoryDef => {
+    const more = addedTypes.get(c.name)?.filter((s) => !c.subs.some((b) => b.id === s.id));
+    return more?.length ? { ...c, subs: [...c.subs, ...more] } : c;
+  };
+  const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories.map(withAdded), ...(extra.get(g.id) ?? [])] }));
   const all = groups.flatMap((g) => g.categories);
   const byName = new Map(all.map((c) => [c.name, c]));
   const groupOfName = new Map(groups.flatMap((g) => g.categories.map((c) => [c.name, g] as const)));
