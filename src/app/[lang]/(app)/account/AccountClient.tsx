@@ -10,6 +10,7 @@ import {
   Languages,
   LogOut,
   MessageSquareX,
+  Moon,
   Mic,
   Pencil,
   PiggyBank,
@@ -17,6 +18,8 @@ import {
   LayoutGrid,
   Share,
   SquarePlus,
+  Sun,
+  SunMoon,
   Target,
   UserRound,
   Users,
@@ -24,11 +27,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
+import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
 import type { Lang } from "@/lib/i18n";
@@ -179,6 +183,8 @@ export default function AccountClient({
 
       <InstallApp />
 
+      <ThemePicker />
+
       <LanguagePicker />
 
       <form action="/auth/signout" method="post" className={CARD}>
@@ -260,6 +266,39 @@ function InstallApp() {
         </Sheet>
       )}
     </>
+  );
+}
+
+/** Light, dark, or the phone's setting; applied at once, remembered in this browser. */
+function ThemePicker() {
+  const t = useT();
+  // Null on the server, which cannot know this browser's choice.
+  const theme = useSyncExternalStore<Theme | null>(subscribeTheme, getTheme, () => null);
+  const option = (value: Theme, label: string, Icon: LucideIcon) => (
+    <button
+      type="button"
+      onClick={() => setTheme(value)}
+      aria-pressed={theme === value}
+      className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold transition ${
+        theme === value ? "bg-emerald-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"
+      }`}
+    >
+      <Icon className="h-4 w-4" />
+      {label}
+    </button>
+  );
+  return (
+    <div>
+      <h3 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <Moon className="h-3.5 w-3.5" />
+        {t("থিম", "Theme")}
+      </h3>
+      <div className={`${CARD} flex gap-1 p-1`}>
+        {option("light", t("লাইট", "Light"), Sun)}
+        {option("dark", t("ডার্ক", "Dark"), Moon)}
+        {option("system", t("ফোনের মতো", "System"), SunMoon)}
+      </div>
+    </div>
   );
 }
 
