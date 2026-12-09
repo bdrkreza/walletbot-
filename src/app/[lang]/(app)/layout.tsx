@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import AppHeader from "@/components/AppHeader";
+import AppLock from "@/components/AppLock";
 import AppUIProvider from "@/components/AppUI";
 import AutoSalary from "@/components/AutoSalary";
 import BottomNav from "@/components/BottomNav";
@@ -7,6 +8,7 @@ import { CatalogProvider } from "@/components/CatalogProvider";
 import { getCustomCategories } from "@/lib/custom-categories";
 import { HeaderFallback } from "@/components/HeaderBar";
 import InstallPrompt from "@/components/InstallPrompt";
+import OfflineSync from "@/components/OfflineSync";
 import PhoneFrameBar from "@/components/PhoneFrameBar";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -18,6 +20,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <CatalogProvider custom={getCustomCategories()}>
           <AppUIProvider>
             <PhoneFrameBar />
+            <OfflineSync />
             <Suspense fallback={<HeaderFallback />}>
               <AppHeader />
             </Suspense>
@@ -25,6 +28,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <BottomNav />
             <AutoSalary />
             <InstallPrompt />
+            <AppLock />
           </AppUIProvider>
         </CatalogProvider>
       </div>

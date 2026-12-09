@@ -12,6 +12,7 @@ export interface DebtDefaults {
   amount: number;
   note: string;
   date: string;
+  dueOn: string;
 }
 
 const initial: DebtEditState = { message: "" };
@@ -115,6 +116,13 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
           required
           className={field}
         />
+      </div>
+
+      <div>
+        <label htmlFor="dueOn" className="mb-1.5 block text-sm font-semibold">
+          {t("ফেরতের তারিখ (রিমাইন্ডারের জন্য)", "Pay-back date (for a reminder)")}
+        </label>
+        <input id="dueOn" name="dueOn" type="date" defaultValue={debt.dueOn} className={field} />
       </div>
 
       {state.message && (

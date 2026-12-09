@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { currentMonth, isMonth } from "@/lib/format";
-import { getOpenDebts, getTransactions } from "@/lib/queries";
+import { dueReminders } from "@/lib/dues";
+import { currentMonth, isMonth, monthRange, todayDhaka } from "@/lib/format";
+import { getOpenDebts, getTransactions, getTransfersBetween } from "@/lib/queries";
 import HomeClient from "./HomeClient";
 
 type Params = Promise<{ m?: string }>;
@@ -20,8 +21,19 @@ async function Home({ searchParams }: { searchParams: Params }) {
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
-  const [rows, debts] = await Promise.all([getTransactions(supabase, month), getOpenDebts(supabase)]);
+  const [rows, debts, transfers] = await Promise.all([
+    getTransactions(supabase, month),
+    getOpenDebts(supabase),
+    getTransfersBetween(supabase, ...monthRange(month)),
+  ]);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
   for (const d of debts) dues[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
-  return <HomeClient key={month} rows={rows} dues={dues} month={month === currentMonth() ? null : month} />;
+  const reminders = dueReminders(debts, todayDhaka()).map((d) => ({
+    id: d.id,
+    person: d.person,
+    amount: d.amount,
+    direction: d.direction,
+    state: d.state,
+  }));
+  return <HomeClient key={month} rows={rows} transfers={transfers} dues={dues} reminders={reminders} month={month === currentMonth() ? null : month} />;
 }

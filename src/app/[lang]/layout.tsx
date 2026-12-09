@@ -4,6 +4,8 @@ import { Hind_Siliguri, Plus_Jakarta_Sans } from "next/font/google";
 import { LangProvider } from "@/components/LangProvider";
 import { LANGS } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
+import { LOCK_SCRIPT } from "@/lib/app-lock";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "../globals.css";
 
 const hind = Hind_Siliguri({
@@ -40,7 +42,11 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const lang = await getLang();
   return (
-    <html lang={lang} className={`${hind.variable} ${jakarta.variable} h-full antialiased`}>
+    // The theme and lock scripts may add classes ("dark", "locked") before React hydrates.
+    <html lang={lang} className={`${hind.variable} ${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + LOCK_SCRIPT }} />
+      </head>
       <body className="min-h-full">
         <LangProvider lang={lang}>{children}</LangProvider>
       </body>

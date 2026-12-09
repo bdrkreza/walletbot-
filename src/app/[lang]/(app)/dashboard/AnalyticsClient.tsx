@@ -1,15 +1,16 @@
 "use client";
 
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import CatIcon from "@/components/CatIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { nameIn } from "@/lib/categories";
 import { bn, money, monthLabel, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
+import { summarizePeriod } from "./actions";
 
 export interface CatSummary {
   name: string;
@@ -115,6 +116,8 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
           {t("নিজে বাছুন", "Pick dates")}
         </button>
       </nav>
+
+      <AiSummary start={data.start} end={data.end} />
 
       {customOpen && (
         <form
@@ -349,5 +352,38 @@ function CategorySheet({
         </Link>
       </div>
     </Sheet>
+  );
+}
+
+/** "AI সারাংশ": a few observations about the period, written on request. */
+function AiSummary({ start, end }: { start: string; end: string }) {
+  const t = useT();
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const ask = () => startTransition(async () => setResult(await summarizePeriod(start, end).catch(() => ({ ok: false, text: t("সারাংশ তৈরি করা গেল না।", "Couldn't write the summary.") }))));
+
+  return (
+    <section className="rounded-2xl border border-violet-200/80 bg-violet-50/70 p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-sm font-bold text-violet-900">
+          <Sparkles className="h-4 w-4" /> {t("AI সারাংশ", "AI summary")}
+        </h3>
+        <button
+          type="button"
+          onClick={ask}
+          disabled={pending}
+          className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-violet-700 disabled:opacity-60"
+        >
+          {pending ? t("ভাবছি…", "Thinking…") : result ? t("আবার লিখুন", "Write again") : t("দেখান", "Show me")}
+        </button>
+      </div>
+      {result ? (
+        <p aria-live="polite" className={`mt-2 whitespace-pre-line text-[13px] leading-relaxed ${result.ok ? "text-slate-800" : "text-rose-700"}`}>
+          {result.text}
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-violet-800/80">{t("এই সময়ের খরচ নিয়ে কয়েকটি কথা, আগের সময়ের সাথে তুলনা করে", "A few notes on this period's spending, compared with the one before")}</p>
+      )}
+    </section>
   );
 }

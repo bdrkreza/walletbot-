@@ -1,30 +1,37 @@
 "use client";
 
 import {
+  AlarmClock,
   ArrowDownCircle,
   ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowRight,
   ArrowUpCircle,
   ArrowUpRight,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
+  FileText,
   LayoutGrid,
   MessageCircle,
   Mic,
   MoreVertical,
   Pencil,
   PieChart,
+  PiggyBank,
   Plus,
   Receipt,
   Search,
+  SlidersHorizontal,
   Target,
   Trash2,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletIcon from "@/components/WalletIcon";
@@ -32,11 +39,15 @@ import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
+import type { DueState } from "@/lib/dues";
 import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
-import type { TxRow } from "@/lib/queries";
+import type { TransferRow, TxRow } from "@/lib/queries";
+import { notifyOnce } from "@/lib/notify";
+import { matchesQuery } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
+import { deleteTransfer } from "./transfer-actions";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -50,21 +61,33 @@ type Filter = ReturnType<typeof FILTERS>[number]["key"];
 /** Quick actions; the first row always shows, the rest behind "আরও দেখুন". */
 type Action = { label: string; icon: LucideIcon; tone: string } & (
   | { href: string }
-  | { entry: "expense" | "income" | "due" }
+  | { entry: "expense" | "income" | "due" | "transfer" }
 );
 const ACTIONS = (t: T): Action[] => [
   { label: t("ব্যয় যোগ", "Add expense"), icon: ArrowUpRight, tone: "bg-rose-50 text-rose-600", entry: "expense" },
   { label: t("আয় যোগ", "Add income"), icon: ArrowDownLeft, tone: "bg-emerald-50 text-emerald-600", entry: "income" },
   { label: t("বাকি/পাওনা", "Dues"), icon: Users, tone: "bg-amber-50 text-amber-600", entry: "due" },
   { label: t("বলে হিসাব", "Voice entry"), icon: Mic, tone: "bg-emerald-600 text-white", href: "/voice" },
+  { label: t("ট্রান্সফার", "Transfer"), icon: ArrowLeftRight, tone: "bg-sky-50 text-sky-600", entry: "transfer" },
   { label: t("AI চ্যাট", "AI chat"), icon: MessageCircle, tone: "bg-violet-50 text-violet-600", href: "/chat" },
   { label: t("বাজেট", "Budget"), icon: Target, tone: "bg-teal-50 text-teal-600", href: "/budget" },
   { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, tone: "bg-sky-50 text-sky-600", href: "/dashboard" },
   { label: t("খাতসমূহ", "Categories"), icon: LayoutGrid, tone: "bg-orange-50 text-orange-600", href: "/categories" },
+  { label: t("নিয়মিত হিসাব", "Repeating"), icon: CalendarClock, tone: "bg-indigo-50 text-indigo-600", href: "/recurring" },
+  { label: t("সঞ্চয়ের লক্ষ্য", "Savings goals"), icon: PiggyBank, tone: "bg-pink-50 text-pink-600", href: "/goals" },
+  { label: t("রিপোর্ট", "Report"), icon: FileText, tone: "bg-rose-50 text-rose-600", href: "/report" },
 ];
 
 /** Categories shown before "আরও দেখুন". */
 const CATS_FOLDED = 8;
+
+export interface DueReminder {
+  id: string;
+  person: string;
+  amount: number;
+  direction: "lent" | "borrowed";
+  state: DueState;
+}
 
 export interface DuesSummary {
   toReceive: number;
@@ -74,11 +97,17 @@ export interface DuesSummary {
 
 export default function HomeClient({
   rows,
+  transfers,
   dues,
+  reminders,
   month,
 }: {
   rows: TxRow[];
+  /** This month's moves between wallets: they change wallet balances, not income or expense. */
+  transfers: TransferRow[];
   dues: DuesSummary;
+  /** Open dues past or near their pay-back date. */
+  reminders: DueReminder[];
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
@@ -97,6 +126,25 @@ export default function HomeClient({
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
+  // A system notification once a day for dues that are late or due today.
+  const urgent = reminders.filter((r) => r.state !== "soon");
+  useEffect(() => {
+    if (urgent.length === 0) return;
+    const first = urgent[0];
+    const others = urgent.length - 1;
+    void notifyOnce(
+      "dues",
+      t("বাকি/পাওনার রিমাইন্ডার", "Dues reminder"),
+      t(
+        `${first.person}: ${money(first.amount)} ${first.direction === "lent" ? "ফেরত পাওয়ার" : "ফেরত দেওয়ার"} সময় হয়েছে${others ? `, আরও ${bn(others)}টি` : ""}`,
+        `${first.person}: ${money(first.amount)} ${first.direction === "lent" ? "is due back to you" : "is due to pay back"}${others ? `, and ${others} more` : ""}`,
+      ),
+      "/dues",
+    );
+    // Once per visit is enough; the helper also limits it to once a day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const catalog = useCatalog();
   const scoped = wallet === "all" ? rows : rows.filter((r) => r.wallet === wallet);
   let income = 0;
@@ -108,9 +156,14 @@ export default function HomeClient({
 
   const balances = useMemo(() => {
     const out = new Map<WalletId, number>();
-    for (const r of rows) out.set(r.wallet, (out.get(r.wallet) ?? 0) + (r.kind === "income" ? r.amount : -r.amount));
+    const add = (w: WalletId, n: number) => out.set(w, (out.get(w) ?? 0) + n);
+    for (const r of rows) add(r.wallet, r.kind === "income" ? r.amount : -r.amount);
+    for (const x of transfers) {
+      add(x.from, -x.amount);
+      add(x.to, x.amount);
+    }
     return out;
-  }, [rows]);
+  }, [rows, transfers]);
 
   // Every expense category, busiest first.
   const cats = categoryStats(catalog, scoped, "expense");
@@ -121,19 +174,11 @@ export default function HomeClient({
   const today = todayDhaka();
   // Only today's entries are listed here; older ones are on the analytics and category pages.
   const todays = scoped.filter((r) => r.occurred_on === today);
-  const list = todays.filter(
-    (r) =>
-      (filter === "all" || r.kind === filter) &&
-      (!q ||
-        catName(r).toLowerCase().includes(q) ||
-        (catalog.subName(catName(r), r.sub) ?? "").includes(q) ||
-        (r.note ?? "").toLowerCase().includes(q) ||
-        walletMeta(r.wallet).label.includes(q) ||
-        (lang === "en" &&
-          (nameIn(catName(r), "en").toLowerCase().includes(q) ||
-            (catalog.subName(catName(r), r.sub, "en") ?? "").toLowerCase().includes(q) ||
-            walletLabel(walletMeta(r.wallet), "en").toLowerCase().includes(q)))),
-  );
+  const todaysTransfers =
+    filter === "all" && !q
+      ? transfers.filter((x) => x.occurred_on === today && (wallet === "all" || x.from === wallet || x.to === wallet))
+      : [];
+  const list = todays.filter((r) => (filter === "all" || r.kind === filter) && matchesQuery(r, q, catalog, lang));
 
   // Today's list by category, biggest first; income and expense never share a group.
   const groups = new Map<string, { key: string; name: string; kind: TxRow["kind"]; rows: TxRow[]; total: number }>();
@@ -150,6 +195,20 @@ export default function HomeClient({
   const entryTitle = (r: TxRow, category: string) => r.note || catalog.subName(catName(r), r.sub, lang) || category;
   // The biggest category opens first, until one is opened or closed by hand.
   const openGroup = openKey === undefined ? byCat[0]?.key : openKey;
+
+  function askDeleteTransfer(x: TransferRow) {
+    confirm({
+      title: t("ট্রান্সফার মুছবেন?", "Delete this transfer?"),
+      message: x.fee
+        ? t("ট্রান্সফার আর তার চার্জ দুটোই মুছে যাবে।", "The transfer and its charge will both be deleted.")
+        : t("আপনি কি নিশ্চিতভাবে এটি মুছতে চান?", "Are you sure you want to delete this?"),
+      confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
+      onConfirm: async () => {
+        const res = await deleteTransfer(x.id);
+        toast(res.message);
+      },
+    });
+  }
 
   function askDelete(r: TxRow) {
     confirm({
@@ -183,7 +242,7 @@ export default function HomeClient({
             </button>
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <h2 className="font-num text-3xl font-extrabold tracking-tight">{shown(income - expense)}</h2>
+            <h2 className="font-num text-3xl font-extrabold tracking-tight">{shown(wallet === "all" ? income - expense : (balances.get(wallet) ?? 0))}</h2>
             {wallet !== "all" && (
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{walletLabel(walletMeta(wallet), lang)}</span>
             )}
@@ -237,6 +296,36 @@ export default function HomeClient({
           ))}
         </div>
       </section>
+
+      {/* Pay-back reminders */}
+      {reminders.length > 0 && (
+        <Link
+          href="/dues"
+          className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 transition hover:border-amber-300"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700" aria-hidden="true">
+            <AlarmClock className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold text-amber-900">{t("ফেরতের সময় হয়েছে", "Pay-back reminders")}</span>
+            {reminders.slice(0, 3).map((r) => (
+              <span key={r.id} className="block truncate text-[11px] text-amber-800">
+                {r.person} · <span className="font-num font-bold">{money(r.amount)}</span> ·{" "}
+                {r.state === "overdue"
+                  ? t("তারিখ পার হয়েছে", "overdue")
+                  : r.state === "today"
+                    ? t("আজ", "today")
+                    : t("শীঘ্রই", "soon")}{" "}
+                ({r.direction === "lent" ? t("পাবো", "to receive") : t("দেবো", "to pay")})
+              </span>
+            ))}
+            {reminders.length > 3 && (
+              <span className="block text-[11px] font-semibold text-amber-700">{t(`আরও ${bn(reminders.length - 3)}টি`, `${reminders.length - 3} more`)}</span>
+            )}
+          </span>
+          <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-amber-500" />
+        </Link>
+      )}
 
       {/* Dues */}
       <Link
@@ -311,7 +400,7 @@ export default function HomeClient({
           </div>
         </div>
 
-        <div className="relative">
+        <div className="relative flex gap-2">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -321,15 +410,63 @@ export default function HomeClient({
             placeholder={t("নোট বা খাত খুঁজুন (যেমন: বাজার, বিকাশ)...", "Search notes or categories (e.g. groceries, bKash)...")}
             className="w-full rounded-xl border border-slate-200/90 bg-white py-2 pl-9 pr-3 text-xs transition focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
           />
+          <Link
+            href={q ? `/search?q=${encodeURIComponent(query.trim())}` : "/search"}
+            className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-2.5 text-[11px] font-bold text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t("সব হিসাব", "All entries")}
+          </Link>
         </div>
 
-        {list.length === 0 ? (
+        {todaysTransfers.length > 0 && (
+          <ul className="card-shadow divide-y divide-slate-100 rounded-3xl border border-slate-900/6 bg-white">
+            {todaysTransfers.map((x) => (
+              <li key={x.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-600" aria-hidden="true">
+                  <ArrowLeftRight className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1 text-[13px] font-bold text-slate-900">
+                    {walletLabel(walletMeta(x.from), lang)}
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-label={t("থেকে", "to")} />
+                    {walletLabel(walletMeta(x.to), lang)}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {x.note || t("ট্রান্সফার", "Transfer")}
+                    {x.fee > 0 && ` · ${t("চার্জ", "charge")} ${shown(x.fee)}`}
+                  </p>
+                </div>
+                <span className="font-num shrink-0 text-[13px] font-bold text-sky-700">{shown(x.amount)}</span>
+                <button
+                  type="button"
+                  onClick={() => askDeleteTransfer(x)}
+                  aria-label={t("ট্রান্সফার মুছুন", "Delete transfer")}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {list.length === 0 && todaysTransfers.length > 0 ? null : list.length === 0 ? (
           <div className="rounded-2xl border border-slate-200/70 bg-white p-8 text-center">
             <Receipt className="mx-auto mb-2 h-8 w-8 text-slate-300" />
             <p className="text-xs font-bold text-slate-700">
               {todays.length === 0 ? t("আজ এখনো কোনো হিসাব নেই", "Nothing recorded today yet") : t("কোনো লেনদেন পাওয়া যায়নি", "No transactions found")}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
+            {q ? (
+              <Link
+                href={`/search?q=${encodeURIComponent(query.trim())}`}
+                className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 hover:underline"
+              >
+                {t("আগের সব হিসাবে খুঁজুন", "Search all past entries")} <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
+            )}
           </div>
         ) : (
           <div className="card-shadow rounded-3xl border border-slate-900/6 bg-white">

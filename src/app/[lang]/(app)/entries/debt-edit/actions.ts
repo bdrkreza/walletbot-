@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { parseAmountInput } from "@/lib/budget";
+import { isDate } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
+import { missingColumn } from "@/lib/queries";
 
 export interface DebtEditState {
   message: string;
@@ -27,6 +29,7 @@ export async function updateDebt(
   const person = text(formData, "person").trim().slice(0, 60);
   const note = text(formData, "note").trim().slice(0, 100);
   const date = text(formData, "date");
+  const dueOn = text(formData, "dueOn");
   const amount = parseAmountInput(text(formData, "amount"));
 
   if (!UUID.test(id)) return { message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
@@ -41,14 +44,15 @@ export async function updateDebt(
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   if (!validDate) return { message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
+  if (dueOn && !isDate(dueOn)) return { message: t("ফেরতের তারিখটি ঠিক নয়।", "Enter a valid pay-back date.") };
 
   const supabase = await createClient();
   // RLS limits this to the signed-in user's own rows; .select() lets us detect "no such row".
-  const { data, error } = await supabase
-    .from("debts")
-    .update({ direction, person, amount, note, occurred_on: date })
-    .eq("id", id)
-    .select("id");
+  const row = { direction, person, amount, note, occurred_on: date };
+  const update = (values: Record<string, unknown>) => supabase.from("debts").update(values).eq("id", id).select("id");
+  let { data, error } = await update({ ...row, due_on: dueOn || null });
+  // The due date's migration has not run yet: save the rest.
+  if (missingColumn(error, "due_on")) ({ data, error } = await update(row));
 
   if (error) return { message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
   if (!data || data.length === 0) return { message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };

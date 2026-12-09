@@ -3,14 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCatalog } from "@/lib/custom-categories";
-import { actionT } from "@/lib/i18n-action";
+import { budgetWarnings } from "@/lib/budget-alert";
+import { actionLang, actionT } from "@/lib/i18n-action";
 import type { T } from "@/lib/i18n";
-import { writeTx } from "@/lib/queries";
+import { missingColumn, writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
 export interface ActionResult {
   ok: boolean;
   message: string;
+  /** A budget now 80% used or more, after an expense was saved. */
+  warning?: string;
 }
 
 export interface EntryInput {
@@ -26,6 +29,8 @@ export interface EntryInput {
   wallet?: string;
   person?: string;
   direction?: "lent" | "borrowed";
+  /** For a due: when it is to be paid back (YYYY-MM-DD), or empty. */
+  dueOn?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,14 +57,18 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     const direction = input.direction === "borrowed" ? "borrowed" : "lent";
     const person = String(input.person ?? "").trim().slice(0, 60);
     if (!person) return { ok: false, message: t("ব্যক্তির নাম দিন।", "Enter the person's name.") };
-    const { error } = await supabase.from("debts").insert({
+    const dueOn = input.dueOn && validDate(input.dueOn) ? input.dueOn : null;
+    const debt: Record<string, unknown> = {
       person,
       direction,
       amount,
       // A note the user did not write is stored in the language they use the app in.
       note: note || (direction === "lent" ? t("ধার দেওয়া হয়েছে", "Lent") : t("ধার নেওয়া হয়েছে", "Borrowed")),
       occurred_on: input.date,
-    });
+    };
+    let { error } = await supabase.from("debts").insert(dueOn ? { ...debt, due_on: dueOn } : debt);
+    // The due date's migration has not run yet: save the due without it.
+    if (dueOn && missingColumn(error, "due_on")) ({ error } = await supabase.from("debts").insert(debt));
     if (error) return failed(t);
     refreshAll();
     return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added") };
@@ -78,6 +87,11 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     .single();
   if (catError) return failed(t);
 
+  const warn = async () =>
+    kind === "expense"
+      ? (await budgetWarnings(supabase, [{ category, date: input.date }], await actionLang()).catch(() => []))[0]
+      : undefined;
+
   const row = {
     category_id: cat.id,
     kind,
@@ -94,13 +108,13 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     const { error } = await writeTx(row, (v) => supabase.from("transactions").update(v).eq("id", input.id!));
     if (error) return failed(t);
     refreshAll();
-    return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated") };
+    return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated"), warning: await warn() };
   }
 
   const { error } = await writeTx({ ...row, source: "text" }, (v) => supabase.from("transactions").insert(v));
   if (error) return failed(t);
   refreshAll();
-  return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved") };
+  return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"), warning: await warn() };
 }
 
 export async function deleteTx(id: string): Promise<ActionResult> {

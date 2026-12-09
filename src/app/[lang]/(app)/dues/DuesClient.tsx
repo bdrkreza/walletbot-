@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { money, shortDate } from "@/lib/format";
 import type { T } from "@/lib/i18n";
+import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
 import { deleteDebtById, setDebtSettled } from "../entry-actions";
 
@@ -19,7 +20,7 @@ const FILTERS = (t: T): { key: Filter; label: string }[] => [
   { key: "borrowed", label: t("দেবো (Borrowed)", "To pay") },
 ];
 
-export default function DuesClient({ debts }: { debts: Debt[] }) {
+export default function DuesClient({ debts, today }: { debts: Debt[]; today: string }) {
   const { openEntry, toast, confirm } = useAppUI();
   const t = useT();
   const lang = useLang();
@@ -134,6 +135,9 @@ export default function DuesClient({ debts }: { debts: Debt[] }) {
                     <p className="mt-0.5 truncate text-[11px] text-slate-500">
                       {d.note || t("ধার/বাকি", "Due")} • <span className="font-num">{shortDate(d.occurred_on, lang)}</span>
                     </p>
+                    {d.due_on && !d.settled && (
+                      <DueBadge state={dueState(d, today)} date={shortDate(d.due_on, lang)} lent={isLent} />
+                    )}
                     <div className="mt-1 flex gap-2.5">
                       <Link href={`/entries/debt-edit?id=${d.id}`} className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-blue-600">
                         <Pencil className="h-3 w-3" /> {t("এডিট", "Edit")}
@@ -177,5 +181,26 @@ export default function DuesClient({ debts }: { debts: Debt[] }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** The pay-back date, coloured by how close it is. */
+function DueBadge({ state, date, lent }: { state: DueState | null; date: string; lent: boolean }) {
+  const t = useT();
+  const tone =
+    state === "overdue" ? "bg-rose-100 text-rose-700" : state === "today" ? "bg-amber-100 text-amber-800" : state === "soon" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500";
+  const label =
+    state === "overdue"
+      ? t(`ফেরতের তারিখ পার হয়েছে (${date})`, `Past the pay-back date (${date})`)
+      : state === "today"
+        ? lent
+          ? t("আজ ফেরত পাওয়ার কথা", "Due back today")
+          : t("আজ ফেরত দেওয়ার কথা", "To pay back today")
+        : t(`ফেরত: ${date}`, `Pay back: ${date}`);
+  return (
+    <span className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tone}`}>
+      <AlarmClock className="h-3 w-3" />
+      {label}
+    </span>
   );
 }

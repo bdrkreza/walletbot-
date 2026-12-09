@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyAutoSalary } from "@/app/[lang]/(app)/salary-actions";
-import { taka } from "@/lib/format";
+import { bn, taka } from "@/lib/format";
 import { useLang, useT } from "@/components/LangProvider";
 
 const CHECKED_KEY = "walletbot:salary-checked";
@@ -13,7 +13,7 @@ export default function AutoSalary() {
   const t = useT();
   const lang = useLang();
   const router = useRouter();
-  const [added, setAdded] = useState<number | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -25,14 +25,22 @@ export default function AutoSalary() {
     let cancelled = false;
     applyAutoSalary()
       .then((res) => {
-        if (cancelled || !res.added) return;
-        setAdded(res.added);
+        if (cancelled || (!res.added && !res.recurring)) return;
+        const parts = [
+          res.added ? t(`এ মাসের বেতন ${taka(res.added, lang)} আয়ে যোগ হয়েছে`, `This month's salary of ${taka(res.added, lang)} was added to income`) : "",
+          res.recurring
+            ? t(`${bn(res.recurring)}টি নিয়মিত হিসাব যোগ হয়েছে`, `${res.recurring} repeating ${res.recurring === 1 ? "entry was" : "entries were"} added`)
+            : "",
+        ];
+        setAdded(parts.filter(Boolean).join(" · "));
         router.refresh();
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
+    // Runs once per session; the language does not change without a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
@@ -49,7 +57,7 @@ export default function AutoSalary() {
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5 12l5 5 9-10" />
         </svg>
-        {t(`এ মাসের বেতন ${taka(added, lang)} আয়ে যোগ হয়েছে`, `This month's salary of ${taka(added, lang)} was added to income`)}
+        {added}
         <button type="button" onClick={() => setAdded(null)} aria-label={t("বন্ধ করুন", "Close")} className="-mr-2 flex h-9 w-9 items-center justify-center">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
