@@ -13,9 +13,10 @@ import PhoneFrameBar from "@/components/PhoneFrameBar";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh items-center justify-center sm:px-4 sm:py-5">
+    // Phones: pinned to the screen, so a drag on the header or nav can't move the whole page.
+    <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
       {/* Full screen on phones, a phone frame on tablets and desktops. */}
-      <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-shell sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-shell sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         {/* The user's own categories: started here, read behind each screen's Suspense. */}
         <CatalogProvider custom={getCustomCategories()}>
           <AppUIProvider>

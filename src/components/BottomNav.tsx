@@ -45,7 +45,7 @@ export default function BottomNav() {
   return (
     <nav
       aria-label={t("প্রধান নেভিগেশন", "Main navigation")}
-      className="relative z-45 shrink-0 border-t border-slate-900/6 bg-white/88 px-2 pb-2.5 pt-1.5 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] backdrop-blur-lg backdrop-saturate-[1.4] sm:pb-3"
+      className="relative z-45 shrink-0 touch-none border-t border-slate-900/6 bg-white/88 px-2 pb-2.5 pt-1.5 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] backdrop-blur-lg backdrop-saturate-[1.4] sm:pb-3"
     >
       <div className="grid grid-cols-5 items-end">
         {tab(tabs[0])}
