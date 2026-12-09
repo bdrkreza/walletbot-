@@ -210,6 +210,9 @@
  * become dark ones, so every screen follows without a dark: variant on each class.
  * Unlayered, so these win over the utilities. The <html> class is set before paint (root layout).
  */
+/* App lock: the screens stay hidden until the PIN is given (components/AppLock covers them). */
+.locked main, .locked nav, .locked header { visibility: hidden; }
+
 /* Screen only: paper (the printed report) always gets the light colours. */
 @media screen {
 .dark {

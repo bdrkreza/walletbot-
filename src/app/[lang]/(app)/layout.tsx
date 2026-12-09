@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import AppHeader from "@/components/AppHeader";
+import AppLock from "@/components/AppLock";
 import AppUIProvider from "@/components/AppUI";
 import AutoSalary from "@/components/AutoSalary";
 import BottomNav from "@/components/BottomNav";
@@ -27,6 +28,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <BottomNav />
             <AutoSalary />
             <InstallPrompt />
+            <AppLock />
           </AppUIProvider>
         </CatalogProvider>
       </div>

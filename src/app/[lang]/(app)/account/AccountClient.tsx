@@ -1,20 +1,23 @@
 "use client";
 
 import {
+  Bell,
   CalendarClock,
+  FileSpreadsheet,
+  FileText,
+  Fingerprint,
+  Search,
   Check,
   ChevronRight,
   Download,
-  FileSpreadsheet,
-  FileText,
   Languages,
+  Lock,
   LogOut,
   MessageSquareX,
   Moon,
   Mic,
   Pencil,
   PiggyBank,
-  Search,
   LayoutGrid,
   Share,
   SquarePlus,
@@ -27,11 +30,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
+import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
+import { askNotifyPermission, notifySupported } from "@/lib/notify";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -183,6 +188,8 @@ export default function AccountClient({
 
       <InstallApp />
 
+      <SecuritySettings />
+
       <ThemePicker />
 
       <LanguagePicker />
@@ -266,6 +273,187 @@ function InstallApp() {
         </Sheet>
       )}
     </>
+  );
+}
+
+/** App lock (PIN, fingerprint) and reminder notifications: both kept on this phone only. */
+function SecuritySettings() {
+  const t = useT();
+  const { toast } = useAppUI();
+  const lock = useSyncExternalStore(subscribeLock, lockState, () => "none" as const);
+  const [lockOpen, setLockOpen] = useState(false);
+  const notify = useSyncExternalStore(
+    () => () => {},
+    () => (notifySupported() ? Notification.permission : "unsupported"),
+    () => "default" as const,
+  );
+  const [notifyNow, setNotifyNow] = useState<string | null>(null);
+  const permission = notifyNow ?? notify;
+
+  async function turnOnNotify() {
+    const res = await askNotifyPermission();
+    setNotifyNow(res);
+    toast(
+      res === "granted"
+        ? t("রিমাইন্ডার চালু হয়েছে", "Reminders turned on")
+        : res === "denied"
+          ? t("ব্রাউজারের সেটিং থেকে নোটিফিকেশন চালু করুন", "Allow notifications in your browser settings")
+          : t("এই ব্রাউজারে নোটিফিকেশন নেই", "This browser can't show notifications"),
+    );
+  }
+
+  return (
+    <div>
+      <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">{t("নিরাপত্তা ও রিমাইন্ডার", "Security & reminders")}</h3>
+      <div className={`${CARD} divide-y divide-slate-100`}>
+        <Row
+          icon={Lock}
+          tile="bg-slate-100 text-slate-700"
+          title={t("অ্যাপ লক (PIN / আঙুলের ছাপ)", "App lock (PIN / fingerprint)")}
+          sub={lock === "none" ? t("বন্ধ", "Off") : lock === "bio" ? t("PIN ও আঙুলের ছাপ চালু", "PIN and fingerprint on") : t("PIN চালু", "PIN on")}
+          onClick={() => setLockOpen(true)}
+        />
+        <Row
+          icon={Bell}
+          tile="bg-amber-50 text-amber-700"
+          title={t("বাকি/পাওনার রিমাইন্ডার", "Dues reminders")}
+          sub={
+            permission === "granted"
+              ? t("চালু: অ্যাপ খুললে ফেরতের তারিখের নোটিফিকেশন", "On: a notification when you open the app on a pay-back date")
+              : permission === "denied"
+                ? t("ব্রাউজারে বন্ধ করা আছে", "Blocked in the browser")
+                : permission === "unsupported"
+                  ? t("এই ব্রাউজারে হয় না", "Not available in this browser")
+                  : t("চালু করতে চাপুন", "Tap to turn on")
+          }
+          onClick={permission === "default" ? turnOnNotify : undefined}
+        />
+      </div>
+      {lockOpen && <LockSheet state={lock} onClose={() => setLockOpen(false)} onDone={(m) => { setLockOpen(false); toast(m); }} />}
+    </div>
+  );
+}
+
+function LockSheet({ state, onClose, onDone }: { state: "none" | "pin" | "bio"; onClose: () => void; onDone: (message: string) => void }) {
+  const t = useT();
+  const [step, setStep] = useState<"menu" | "new" | "confirm" | "off">(state === "none" ? "new" : "menu");
+  const [first, setFirst] = useState("");
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [bioOk, setBioOk] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void bioAvailable().then((ok) => live && setBioOk(ok));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (step === "new") {
+      if (!isValidPin(value)) return setError(t("৪ থেকে ৬ সংখ্যার PIN দিন", "Enter a 4 to 6 digit PIN"));
+      setFirst(value);
+      setValue("");
+      return setStep("confirm");
+    }
+    if (step === "confirm") {
+      if (value !== first) {
+        setValue("");
+        return setError(t("দুটো PIN মেলেনি, আবার দিন", "The PINs don't match, try again"));
+      }
+      setBusy(true);
+      await setPin(value);
+      setBusy(false);
+      return onDone(t("অ্যাপ লক চালু হয়েছে", "App lock is on"));
+    }
+    if (step === "off") {
+      setBusy(true);
+      const ok = await checkPin(value);
+      setBusy(false);
+      if (!ok) {
+        setValue("");
+        return setError(t("PIN মেলেনি", "Wrong PIN"));
+      }
+      removeLock();
+      return onDone(t("অ্যাপ লক বন্ধ হয়েছে", "App lock is off"));
+    }
+  }
+
+  async function toggleBio() {
+    setError("");
+    if (state === "bio") {
+      disableBio();
+      return onDone(t("আঙুলের ছাপ বন্ধ হয়েছে", "Fingerprint unlock is off"));
+    }
+    try {
+      if (await enableBio("My Wallet")) onDone(t("আঙুলের ছাপ দিয়ে খোলা চালু হয়েছে", "Fingerprint unlock is on"));
+    } catch {
+      setError(t("আঙুলের ছাপ চালু করা গেল না", "Couldn't turn on fingerprint unlock"));
+    }
+  }
+
+  const field =
+    "font-num w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-center text-2xl tracking-[0.5em] focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
+
+  return (
+    <Sheet title={t("অ্যাপ লক", "App lock")} onClose={onClose} tall={false}>
+      {step === "menu" ? (
+        <div className="space-y-2 p-5">
+          <button type="button" onClick={() => setStep("new")} className="w-full rounded-xl bg-slate-100 py-3 text-sm font-bold text-slate-800">
+            {t("PIN বদলান", "Change PIN")}
+          </button>
+          {bioOk && (
+            <button type="button" onClick={() => void toggleBio()} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-100 py-3 text-sm font-bold text-slate-800">
+              <Fingerprint className="h-4 w-4" />
+              {state === "bio" ? t("আঙুলের ছাপ বন্ধ করুন", "Turn off fingerprint") : t("আঙুলের ছাপ দিয়ে খোলা চালু করুন", "Unlock with fingerprint")}
+            </button>
+          )}
+          <button type="button" onClick={() => setStep("off")} className="w-full rounded-xl bg-rose-50 py-3 text-sm font-bold text-rose-600">
+            {t("অ্যাপ লক বন্ধ করুন", "Turn off app lock")}
+          </button>
+          {error && (
+            <p role="alert" className="text-center text-xs font-semibold text-rose-600">
+              {error}
+            </p>
+          )}
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-3 p-5">
+          <label htmlFor="lockPin" className="block text-center text-sm font-bold text-slate-700">
+            {step === "new" ? t("নতুন PIN দিন (৪-৬ সংখ্যা)", "Choose a PIN (4-6 digits)") : step === "confirm" ? t("PIN আবার দিন", "Enter the PIN again") : t("বর্তমান PIN দিন", "Enter your current PIN")}
+          </label>
+          <input
+            id="lockPin"
+            key={step}
+            autoFocus
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            value={value}
+            onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
+            className={field}
+          />
+          {step === "new" && (
+            <p className="text-center text-[11px] text-slate-500">
+              {t("শুধু এই ফোনে থাকবে। ভুলে গেলে লগআউট করে আবার লগইন করলেই হবে।", "Kept on this phone only. If you forget it, log out and sign in again.")}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-center text-xs font-semibold text-rose-600">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={busy || value.length < 4} className="w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">
+            {busy ? t("একটু অপেক্ষা…", "One moment…") : step === "off" ? t("বন্ধ করুন", "Turn off") : step === "new" ? t("পরের ধাপ", "Next") : t("চালু করুন", "Turn on")}
+          </button>
+        </form>
+      )}
+    </Sheet>
   );
 }
 

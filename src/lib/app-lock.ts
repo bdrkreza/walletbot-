@@ -1,0 +1,160 @@
+/*
+ * App lock: a PIN (and optionally the phone's fingerprint or face unlock) asked for when the app
+ * opens, and again after it has been in the background for a while.
+ *
+ * It is a lock on this phone's screen, like a banking app's, kept in this browser only: the PIN
+ * is stored as a salted PBKDF2 hash, never as itself. It does not protect the account, which
+ * still needs its own login; a forgotten PIN is reset by logging out and in again.
+ */
+
+const LOCK_KEY = "walletbot:lock";
+const UNLOCKED_KEY = "walletbot:unlocked";
+/** Background time after which the PIN is asked again. */
+export const RELOCK_MS = 60_000;
+
+interface StoredLock {
+  salt: string;
+  hash: string;
+  /** WebAuthn credential id (base64url) for fingerprint / face unlock, if set up. */
+  bio?: string;
+}
+
+/** Adds the "locked" class before the first paint, so nothing shows before the PIN. */
+export const LOCK_SCRIPT = `(function(){try{if(localStorage.getItem(${JSON.stringify(LOCK_KEY)})&&!sessionStorage.getItem(${JSON.stringify(UNLOCKED_KEY)}))document.documentElement.classList.add("locked")}catch(e){}})()`;
+
+const b64 = (bytes: ArrayBuffer | Uint8Array) => {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return btoa(String.fromCharCode(...arr)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const unb64 = (s: string) => {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+};
+
+function read(): StoredLock | null {
+  try {
+    const raw = localStorage.getItem(LOCK_KEY);
+    return raw ? (JSON.parse(raw) as StoredLock) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(lock: StoredLock | null) {
+  if (lock) localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
+  else localStorage.removeItem(LOCK_KEY);
+  listeners.forEach((l) => l());
+}
+
+async function hashPin(pin: string, salt: Uint8Array) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt as BufferSource, iterations: 200_000, hash: "SHA-256" }, key, 256);
+  return b64(bits);
+}
+
+export const isValidPin = (pin: string) => /^\d{4,6}$/.test(pin);
+
+/** "none", "pin" or "bio" (PIN plus fingerprint); a stable string for useSyncExternalStore. */
+export function lockState(): "none" | "pin" | "bio" {
+  const lock = read();
+  return !lock ? "none" : lock.bio ? "bio" : "pin";
+}
+
+const listeners = new Set<() => void>();
+export function subscribeLock(onChange: () => void) {
+  listeners.add(onChange);
+  return () => listeners.delete(onChange);
+}
+
+export async function setPin(pin: string) {
+  if (!isValidPin(pin)) throw new Error("invalid pin");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  write({ salt: b64(salt), hash: await hashPin(pin, salt), bio: read()?.bio });
+  markUnlocked();
+}
+
+export async function checkPin(pin: string): Promise<boolean> {
+  const lock = read();
+  if (!lock) return true;
+  return (await hashPin(pin, unb64(lock.salt))) === lock.hash;
+}
+
+export function removeLock() {
+  write(null);
+}
+
+export function markUnlocked() {
+  try {
+    sessionStorage.setItem(UNLOCKED_KEY, "1");
+  } catch {
+    // Storage blocked: asked again on the next load.
+  }
+  document.documentElement.classList.remove("locked");
+}
+
+export function markLocked() {
+  try {
+    sessionStorage.removeItem(UNLOCKED_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+  document.documentElement.classList.add("locked");
+}
+
+export const isLocked = () => !!read() && document.documentElement.classList.contains("locked");
+
+/** Whether this phone can unlock with a fingerprint or face (a platform authenticator). */
+export async function bioAvailable(): Promise<boolean> {
+  try {
+    return !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch {
+    return false;
+  }
+}
+
+/** Registers the phone's fingerprint / face unlock for this app. Needs a PIN first, as the fallback. */
+export async function enableBio(label: string): Promise<boolean> {
+  const lock = read();
+  if (!lock) return false;
+  const cred = (await navigator.credentials.create({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: "My Wallet", id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: label, displayName: label },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
+      ],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+      timeout: 60_000,
+    },
+  })) as PublicKeyCredential | null;
+  if (!cred) return false;
+  write({ ...lock, bio: b64(cred.rawId) });
+  return true;
+}
+
+export function disableBio() {
+  const lock = read();
+  if (lock) write({ salt: lock.salt, hash: lock.hash });
+}
+
+/** Asks for the fingerprint / face; true when the phone confirmed it is the owner. */
+export async function unlockWithBio(): Promise<boolean> {
+  const id = read()?.bio;
+  if (!id) return false;
+  try {
+    const res = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rpId: location.hostname,
+        allowCredentials: [{ type: "public-key", id: unb64(id) as BufferSource }],
+        userVerification: "required",
+        timeout: 60_000,
+      },
+    });
+    return !!res;
+  } catch {
+    return false;
+  }
+}
