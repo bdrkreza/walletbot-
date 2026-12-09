@@ -1,55 +1,34 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { categoryStats, catOf } from "@/lib/category-stats";
-import { currentMonth, isMonth, monthLabel, shiftMonth } from "@/lib/format";
 import { getCatalog } from "@/lib/custom-categories";
-import { getLang } from "@/lib/i18n-server";
-import { getBudgets, getTransactions, type TxRow } from "@/lib/queries";
+import { getBudgets } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import CategoriesClient from "./CategoriesClient";
+import type { Usage } from "./DeleteDialog";
 
-type Params = Promise<{ m?: string }>;
-
-/** Transactions shown in a category's pop-up. */
-const RECENT = 3;
-
-export default function CategoriesPage({ searchParams }: { searchParams: Params }) {
+export default function CategoriesPage() {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Categories searchParams={searchParams} />
+      <Categories />
     </Suspense>
   );
 }
 
-async function Categories({ searchParams }: { searchParams: Params }) {
-  const { m } = await searchParams;
-  // createClient() marks the rest as request-time work; the clock must be read after it.
+async function Categories() {
   const supabase = await createClient();
-  const month = isMonth(m) ? m : currentMonth();
-  const lang = await getLang();
-  const [rows, lastRows, budgets, catalog] = await Promise.all([
-    getTransactions(supabase, month),
-    getTransactions(supabase, shiftMonth(month, -1)),
-    getBudgets(supabase),
-    getCatalog(),
-  ]);
+  const [catalog, budgets] = await Promise.all([getCatalog(), getBudgets(supabase)]);
+  const ids = catalog.custom.map((c) => c.id);
 
-  // Each category's latest few transactions (rows come newest first), for its pop-up.
-  const recent: Record<string, TxRow[]> = {};
-  for (const r of rows) {
-    const list = (recent[`${r.kind}:${catOf(r)}`] ??= []);
-    if (list.length < RECENT) list.push(r);
+  // How many transactions each of the user's categories holds, so deleting one says what moves.
+  const usage: Record<string, Usage> = {};
+  if (ids.length) {
+    const { data } = await supabase.from("transactions").select("category_id, amount").in("category_id", ids);
+    for (const r of data ?? []) {
+      const u = (usage[r.category_id as string] ??= { count: 0, total: 0 });
+      u.count += 1;
+      u.total += Number(r.amount);
+    }
   }
 
-  return (
-    <CategoriesClient
-      key={month}
-      ym={month}
-      current={currentMonth()}
-      monthLabel={monthLabel(month, lang)}
-      expense={categoryStats(catalog, rows, "expense", lastRows, budgets)}
-      income={categoryStats(catalog, rows, "income", lastRows)}
-      recent={recent}
-    />
-  );
+  return <CategoriesClient usage={usage} budgets={budgets} />;
 }

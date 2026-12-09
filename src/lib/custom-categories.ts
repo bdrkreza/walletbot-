@@ -12,6 +12,7 @@ type Row = {
   group_id: string | null;
   subs: unknown;
   custom: boolean;
+  hidden?: boolean;
 };
 
 const subsOf = (value: unknown): CustomCategory["subs"] =>
@@ -30,16 +31,16 @@ const subsOf = (value: unknown): CustomCategory["subs"] =>
  */
 export const getCustomCategories = cache(async (): Promise<CustomCategory[]> => {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("categories")
-    .select("id, name, kind, color, icon, group_id, subs, custom")
-    .order("created_at");
+  const read = (cols: string) => supabase.from("categories").select(cols).order("created_at");
+  let { data, error } = await read("id, name, kind, color, icon, group_id, subs, custom, hidden");
+  // Before the hidden-categories migration, read without that column.
+  if (error && missingColumn(error, "hidden")) ({ data, error } = await read("id, name, kind, color, icon, group_id, subs, custom"));
   if (error) {
     if (missingColumn(error, "custom") || missingColumn(error, "icon")) return [];
     throw new Error(error.message);
   }
-  // Rows of the app's own categories come along only when they carry types the user added.
-  return ((data ?? []) as Row[]).filter((r) => r.custom || subsOf(r.subs).length > 0).map((r) => ({
+  // Rows of the app's own categories come along only when the user changed their types or hid them.
+  return ((data ?? []) as unknown as Row[]).filter((r) => r.custom || r.hidden || subsOf(r.subs).length > 0).map((r) => ({
     id: r.id,
     name: r.name,
     kind: r.kind,
@@ -47,6 +48,7 @@ export const getCustomCategories = cache(async (): Promise<CustomCategory[]> => 
     icon: r.icon ?? "layers",
     group: r.group_id ?? "",
     subs: subsOf(r.subs),
+    ...(r.hidden ? { hidden: true } : {}),
   }));
 });
 

@@ -5,6 +5,7 @@ import {
   BASE_CATALOG,
   CUSTOM_COLORS,
   CUSTOM_ICONS,
+  FALLBACK_CATEGORIES,
   GROUPS,
   NAME_MAX,
   SUBS_MAX,
@@ -307,4 +308,39 @@ export async function deleteType(categoryName: string, id: string): Promise<Type
 
   revalidatePath("/[lang]", "layout");
   return { ok: true, message: t(`"${old.name}" ধরন মুছে ফেলা হয়েছে।`, `Type "${old.name}" deleted.`), category: rowCategory(saved.row, target.def.icon) };
+}
+
+/**
+ * Hides one of the app's categories from the pickers and lists, or brings it back.
+ * Its entries keep their category either way.
+ */
+export async function setCategoryHidden(name: string, hidden: boolean): Promise<TypeChange> {
+  const t = await actionT();
+  const catalog = await getCatalog();
+  const def = catalog.categoryDef(String(name ?? ""));
+  if (!def || def.customId || !isBuiltIn(def.name)) return { ok: false, message: t("খাতটি পাওয়া যায়নি।", "Category not found.") };
+  if (hidden && FALLBACK_CATEGORIES.includes(def.name)) {
+    return { ok: false, message: t("এই খাতটি লুকানো যায় না।", "This category can't be hidden.") };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .upsert({ name: def.name, kind: def.kind, color: def.color, hidden: !!hidden }, { onConflict: "user_id,name" })
+    .select(COLS)
+    .single();
+  if (error) {
+    if (missingColumn(error, "hidden")) {
+      return { ok: false, message: t("খাত লুকাতে ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Hiding categories needs a database update: run npm run db:migrate.") };
+    }
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
+
+  revalidatePath("/[lang]", "layout");
+  const label = nameIn(def.name, "bn");
+  return {
+    ok: true,
+    message: hidden ? t(`"${label}" খাত লুকানো হয়েছে।`, `"${nameIn(def.name, "en")}" hidden.`) : t(`"${label}" খাত ফিরে এসেছে।`, `"${nameIn(def.name, "en")}" is back.`),
+    category: { ...rowCategory(data as Row, def.icon), hidden: !!hidden },
+  };
 }
