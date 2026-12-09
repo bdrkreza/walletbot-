@@ -117,22 +117,17 @@ export const GRID_COLS = 4;
 export const rowsOf = <T,>(list: T[]) =>
   Array.from({ length: Math.ceil(list.length / GRID_COLS) }, (_, i) => list.slice(i * GRID_COLS, (i + 1) * GRID_COLS));
 
-/** "+ নতুন খাত": a dashed round tile at the end of a group. */
-export function NewCategoryTile({ onClick }: { onClick: () => void }) {
+/** "+ নতুন খাত": one wide dashed button under the category list. */
+export function NewCategoryButton({ onClick }: { onClick: () => void }) {
   const t = useT();
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-1 text-center"
+      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 py-3 text-sm font-bold text-emerald-700 transition hover:border-emerald-400"
     >
-      <span className="rounded-full p-0.5">
-        <span className="flex h-13 w-13 items-center justify-center rounded-full border-2 border-dashed border-emerald-200 bg-emerald-50/50 text-emerald-600 transition group-hover:scale-105 group-hover:border-emerald-400 group-active:scale-95">
-          <Plus className="h-6 w-6" strokeWidth={2.2} />
-        </span>
-      </span>
-      <span className="text-[11px] font-semibold leading-tight text-emerald-700">{t("নতুন খাত", "New category")}</span>
-      <span className="-mt-1 text-[10px] text-slate-400">{t("নিজে বানান", "Make your own")}</span>
+      <Plus className="h-4.5 w-4.5" strokeWidth={2.4} />
+      {t("নতুন খাত", "New category")}
     </button>
   );
 }
@@ -392,11 +387,11 @@ export default function CategoryPicker({
                     )}
                   </Fragment>
                 ))}
-                <NewCategoryTile onClick={() => setForm({ name: "", group: g.id })} />
               </div>
             </section>
           ))
         )}
+        {!query && <NewCategoryButton onClick={() => setForm({ name: "" })} />}
       </div>
 
       {/* Choice and confirm, pinned to the sheet's bottom */}

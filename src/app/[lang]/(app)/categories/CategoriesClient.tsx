@@ -6,7 +6,7 @@ import { useAppUI } from "@/components/AppUI";
 import { useAddToCatalog, useCatalog } from "@/components/CatalogProvider";
 import CategoryForm from "@/components/CategoryForm";
 import CatIcon from "@/components/CatIcon";
-import { CategoryTile, GroupHeader, NewCategoryTile, rowsOf, typesLine } from "@/components/CategoryPicker";
+import { CategoryTile, GroupHeader, NewCategoryButton, rowsOf, typesLine } from "@/components/CategoryPicker";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn, type Kind } from "@/lib/categories";
 import { bn } from "@/lib/format";
@@ -33,8 +33,7 @@ export default function CategoriesClient({
   const addToCatalog = useAddToCatalog();
   const [kind, setKind] = useState<Kind>("expense");
   const [query, setQuery] = useState("");
-  // The group a new category starts in, while its form is open.
-  const [making, setMaking] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [restoring, startRestore] = useTransition();
@@ -138,11 +137,11 @@ export default function CategoriesClient({
                     ))}
                   </Fragment>
                 ))}
-                {!query && <NewCategoryTile onClick={() => setMaking(g.id)} />}
               </div>
             </div>
           ))
         )}
+        {!query && <NewCategoryButton onClick={() => setMaking(true)} />}
       </section>
 
       {hidden.length > 0 && (
@@ -196,10 +195,9 @@ export default function CategoriesClient({
       {making && (
         <CategoryForm
           kind={kind}
-          group={making}
-          onClose={() => setMaking(null)}
+          onClose={() => setMaking(false)}
           onSaved={(_, message) => {
-            setMaking(null);
+            setMaking(false);
             toast(message);
           }}
         />
