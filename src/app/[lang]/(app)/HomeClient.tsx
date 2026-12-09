@@ -31,7 +31,7 @@ import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
-import { money, shortDate } from "@/lib/format";
+import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import type { TxRow } from "@/lib/queries";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
@@ -116,7 +116,10 @@ export default function HomeClient({
     `/categories${name ? `/${catalog.slugFor(name)}` : ""}${month ? `?m=${month}` : ""}`;
 
   const q = query.trim().toLowerCase();
-  const list = scoped.filter(
+  const today = todayDhaka();
+  // Only today's entries are listed here; older ones are on the analytics and category pages.
+  const todays = scoped.filter((r) => r.occurred_on === today);
+  const list = todays.filter(
     (r) =>
       (filter === "all" || r.kind === filter) &&
       (!q ||
@@ -129,6 +132,17 @@ export default function HomeClient({
             (catalog.subName(catName(r), r.sub, "en") ?? "").toLowerCase().includes(q) ||
             walletLabel(walletMeta(r.wallet), "en").toLowerCase().includes(q)))),
   );
+
+  // Today's list by category, biggest first; income and expense never share a group.
+  const groups = new Map<string, { key: string; name: string; kind: TxRow["kind"]; rows: TxRow[]; total: number }>();
+  for (const r of list) {
+    const key = `${r.kind}:${catName(r)}`;
+    const g = groups.get(key) ?? { key, name: catName(r), kind: r.kind, rows: [], total: 0 };
+    g.rows.push(r);
+    g.total += r.amount;
+    groups.set(key, g);
+  }
+  const byCat = [...groups.values()].sort((a, b) => b.total - a.total);
 
   function askDelete(r: TxRow) {
     confirm({
@@ -269,7 +283,10 @@ export default function HomeClient({
       {/* Transactions */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">{t("সাম্প্রতিক লেনদেন", "Recent transactions")}</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            {t("আজকের লেনদেন", "Today's transactions")}
+            <span className="font-num ml-1.5 text-xs font-semibold text-slate-400">{shortDate(today, lang)}</span>
+          </h3>
           <div className="flex items-center gap-1 rounded-xl bg-slate-200/70 p-0.5" role="group" aria-label={t("ধরন", "Type")}>
             {FILTERS(t).map((f) => (
               <button
@@ -303,70 +320,87 @@ export default function HomeClient({
           {list.length === 0 ? (
             <div className="rounded-2xl border border-slate-200/70 bg-white p-8 text-center">
               <Receipt className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-              <p className="text-xs font-bold text-slate-700">{t("কোনো লেনদেন পাওয়া যায়নি", "No transactions found")}</p>
+              <p className="text-xs font-bold text-slate-700">
+                {todays.length === 0 ? t("আজ এখনো কোনো হিসাব নেই", "Nothing recorded today yet") : t("কোনো লেনদেন পাওয়া যায়নি", "No transactions found")}
+              </p>
               <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
             </div>
           ) : (
-            list.map((r) => {
-              const name = catName(r);
-              const w = walletMeta(r.wallet);
-              const isIncome = r.kind === "income";
-              return (
-                <div
-                  key={r.id}
-                  className="card-shadow flex items-center justify-between gap-2.5 rounded-2xl border border-slate-900/6 bg-white p-3 transition hover:-translate-y-px"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <CatIcon name={name} size="lg" />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900">{r.note || nameIn(name, lang)}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
-                        <span className="font-num text-[10px] text-slate-400">• {shortDate(r.occurred_on, lang)}</span>
+            byCat.map((g) => (
+              <div key={g.key} role="group" aria-label={nameIn(g.name, lang)} className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-1 pt-1">
+                  <h4 className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-800">
+                    <CatIcon name={g.name} size="sm" />
+                    <span className="truncate">{nameIn(g.name, lang)}</span>
+                    <span className="shrink-0 font-semibold text-slate-400">{t(`${bn(g.rows.length)}টি`, `${g.rows.length}`)}</span>
+                  </h4>
+                  <span className={`font-num shrink-0 text-xs font-extrabold ${g.kind === "income" ? "text-emerald-600" : "text-rose-600"}`}>
+                    {g.kind === "income" ? "+" : "-"}
+                    {shown(g.total)}
+                  </span>
+                </div>
+                {g.rows.map((r) => {
+                  const name = catName(r);
+                  const w = walletMeta(r.wallet);
+                  const isIncome = r.kind === "income";
+                  return (
+                    <div
+                      key={r.id}
+                      className="card-shadow flex items-center justify-between gap-2.5 rounded-2xl border border-slate-900/6 bg-white p-3 transition hover:-translate-y-px"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-slate-900">{r.note || catalog.subName(name, r.sub, lang) || nameIn(name, lang)}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="text-right">
+                          <span className={`font-num block text-xs font-extrabold ${isIncome ? "text-emerald-600" : "text-rose-600"}`}>
+                            {isIncome ? "+" : "-"}
+                            {money(r.amount)}
+                          </span>
+                          {r.note && catalog.subName(name, r.sub, lang) && (
+                            <span className="block max-w-24 truncate text-[10px] text-slate-400">{catalog.subName(name, r.sub, lang)}</span>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-1 border-l border-slate-100 pl-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openEntry(r.kind, {
+                                id: r.id,
+                                kind: r.kind,
+                                amount: r.amount,
+                                category: name,
+                                sub: r.sub,
+                                wallet: r.wallet,
+                                date: r.occurred_on,
+                                note: r.note ?? "",
+                              })
+                            }
+                            aria-label={t(`${name} এডিট করুন`, `Edit ${nameIn(name, "en")}`)}
+                            className="rounded-lg p-1 text-slate-400 hover:text-blue-600"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => askDelete(r)}
+                            aria-label={t(`${name} মুছুন`, `Delete ${nameIn(name, "en")}`)}
+                            className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <div className="text-right">
-                      <span className={`font-num block text-xs font-extrabold ${isIncome ? "text-emerald-600" : "text-rose-600"}`}>
-                        {isIncome ? "+" : "-"}
-                        {money(r.amount)}
-                      </span>
-                      <span className="block max-w-24 truncate text-[10px] text-slate-400">{catalog.subName(name, r.sub, lang) ?? nameIn(name, lang)}</span>
-                    </div>
-                    <div className="flex flex-col gap-1 border-l border-slate-100 pl-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openEntry(r.kind, {
-                            id: r.id,
-                            kind: r.kind,
-                            amount: r.amount,
-                            category: name,
-                            sub: r.sub,
-                            wallet: r.wallet,
-                            date: r.occurred_on,
-                            note: r.note ?? "",
-                          })
-                        }
-                        aria-label={t(`${name} এডিট করুন`, `Edit ${nameIn(name, "en")}`)}
-                        className="rounded-lg p-1 text-slate-400 hover:text-blue-600"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => askDelete(r)}
-                        aria-label={t(`${name} মুছুন`, `Delete ${nameIn(name, "en")}`)}
-                        className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
+                  );
+                })}
+              </div>
+            ))
           )}
         </div>
       </section>
