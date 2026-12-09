@@ -7,6 +7,7 @@ import { CatalogProvider } from "@/components/CatalogProvider";
 import { getCustomCategories } from "@/lib/custom-categories";
 import { HeaderFallback } from "@/components/HeaderBar";
 import InstallPrompt from "@/components/InstallPrompt";
+import OfflineSync from "@/components/OfflineSync";
 import PhoneFrameBar from "@/components/PhoneFrameBar";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -18,6 +19,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <CatalogProvider custom={getCustomCategories()}>
           <AppUIProvider>
             <PhoneFrameBar />
+            <OfflineSync />
             <Suspense fallback={<HeaderFallback />}>
               <AppHeader />
             </Suspense>

@@ -11,7 +11,9 @@ import { nameIn } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
 import { bn, dayLabel, isDate, todayDhaka } from "@/lib/format";
 import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
+import { enqueue } from "@/lib/offline-queue";
 import CategoryPicker from "./CategoryPicker";
+import { useIsOffline } from "@/lib/use-offline";
 import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
@@ -176,6 +178,7 @@ function EntrySheet({
   const [note, setNote] = useState(tx?.note ?? "");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const offline = useIsOffline();
 
   function chooseMode(m: Mode) {
     setMode(m);
@@ -195,6 +198,13 @@ function EntrySheet({
 
   // The receiving wallet can never be the sending one.
   const toW = toWallet === wallet ? WALLETS.find((w) => w.id !== wallet)!.id : toWallet;
+
+  /** No connection: keep it in this browser; OfflineSync sends it once the app is back online. */
+  function keepOffline(item: Parameters<typeof enqueue>[0]) {
+    enqueue(item);
+    onClose();
+    toast(t("অফলাইনে রাখা হলো, নেট এলে নিজে থেকে সেভ হবে", "Kept offline; it will save when you're back online"));
+  }
 
   function addQuick(n: number) {
     const cur = parseAmountInput(amount);
@@ -216,6 +226,7 @@ function EntrySheet({
         return;
       }
       const transfer = { from: wallet, to: toW, amount: value, fee: charge ?? 0, date, note };
+      if (offline) return keepOffline({ kind: "transfer", input: transfer });
       start(async () => {
         const res = await saveTransfer(transfer);
         if (!res.ok) return setError(res.message);
@@ -225,6 +236,7 @@ function EntrySheet({
       return;
     }
     const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction, dueOn };
+    if (offline) return keepOffline({ kind: "entry", input });
     start(async () => {
       const res = await saveEntry(input);
       if (!res.ok) {
