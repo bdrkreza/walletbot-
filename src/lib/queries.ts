@@ -237,6 +237,48 @@ export async function getOpenDebts(supabase: SupabaseClient): Promise<DebtRow[]>
   }));
 }
 
+/** True when a table is missing because its migration has not run yet. */
+export const missingTable = (error: DbError) => !!error && (error.code === "42P01" || error.code === "PGRST205");
+
+export interface TransferRow {
+  id: string;
+  from: WalletId;
+  to: WalletId;
+  amount: number;
+  fee: number;
+  note: string | null;
+  occurred_on: string;
+}
+
+/** Transfers between wallets with from <= occurred_on < to, newest first. */
+export async function getTransfersBetween(
+  supabase: SupabaseClient,
+  from: string,
+  to: string,
+): Promise<TransferRow[]> {
+  const { data, error } = await supabase
+    .from("transfers")
+    .select("id, from_wallet, to_wallet, amount, fee, note, occurred_on")
+    .gte("occurred_on", from)
+    .lt("occurred_on", to)
+    .order("occurred_on", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    if (missingTable(error)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    from: isWallet(r.from_wallet) ? r.from_wallet : "cash",
+    to: isWallet(r.to_wallet) ? r.to_wallet : "cash",
+    amount: Number(r.amount),
+    fee: Number(r.fee),
+    note: r.note as string | null,
+    occurred_on: r.occurred_on as string,
+  }));
+}
+
 export interface UserSettings {
   monthlyBudget: number | null;
   salaryAmount: number | null;
@@ -262,7 +304,7 @@ export async function getSettings(supabase: SupabaseClient): Promise<UserSetting
 
   if (error) {
     // Table not created yet: the rest of the app keeps working without these settings.
-    if (error.code === "42P01" || error.code === "PGRST205") return { ...NO_SETTINGS, missing: true };
+    if (missingTable(error)) return { ...NO_SETTINGS, missing: true };
     throw new Error(error.message);
   }
   if (!data) return NO_SETTINGS;

@@ -4,6 +4,7 @@ import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2, X }
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
+import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { useCatalog } from "./CatalogProvider";
 import { useLang, useT } from "./LangProvider";
 import { nameIn } from "@/lib/categories";
@@ -15,7 +16,7 @@ import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
 
-type Mode = "expense" | "income" | "due";
+type Mode = "expense" | "income" | "due" | "transfer";
 
 export interface EditableTx {
   id: string;
@@ -139,6 +140,7 @@ const MODE_TEXT: Record<Mode, string> = {
   expense: "text-rose-600",
   income: "text-emerald-600",
   due: "text-amber-600",
+  transfer: "text-sky-600",
 };
 
 function EntrySheet({
@@ -163,6 +165,9 @@ function EntrySheet({
   const [picking, setPicking] = useState(false);
   const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? "cash");
   const [walletOpen, setWalletOpen] = useState(false);
+  const [toWallet, setToWallet] = useState<WalletId>("bkash");
+  const [toOpen, setToOpen] = useState(false);
+  const [fee, setFee] = useState("");
   const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
   const [person, setPerson] = useState("");
   const [date, setDate] = useState(tx?.date ?? todayDhaka());
@@ -186,6 +191,9 @@ function EntrySheet({
     }
   }
 
+  // The receiving wallet can never be the sending one.
+  const toW = toWallet === wallet ? WALLETS.find((w) => w.id !== wallet)!.id : toWallet;
+
   function addQuick(n: number) {
     const cur = parseAmountInput(amount);
     setAmount(String((cur && Number.isFinite(cur) ? cur : 0) + n));
@@ -199,6 +207,21 @@ function EntrySheet({
       return;
     }
     setError("");
+    if (mode === "transfer") {
+      const charge = parseAmountInput(fee);
+      if (charge !== null && (!Number.isFinite(charge) || charge < 0)) {
+        setError(t("চার্জের অঙ্কটি ঠিক নয়।", "Enter a valid charge."));
+        return;
+      }
+      const transfer = { from: wallet, to: toW, amount: value, fee: charge ?? 0, date, note };
+      start(async () => {
+        const res = await saveTransfer(transfer);
+        if (!res.ok) return setError(res.message);
+        onClose();
+        toast(res.message);
+      });
+      return;
+    }
     const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction };
     start(async () => {
       const res = await saveEntry(input);
@@ -216,10 +239,14 @@ function EntrySheet({
     [
       ["expense", t("ব্যয়", "Expense")],
       ["income", t("আয়", "Income")],
-      ...(tx ? [] : [["due", t("বাকি", "Due")]]),
+      ...(tx
+        ? []
+        : [
+            ["due", t("বাকি", "Due")],
+            ["transfer", t("ট্রান্সফার", "Transfer")],
+          ]),
     ] as [Mode, string][]
   );
-  const walletNow = WALLETS.find((w) => w.id === wallet) ?? WALLETS[0];
   const row = "flex w-full items-center gap-3 px-4 py-3.5 text-left";
   const rowLabel = "w-16 shrink-0 text-sm font-semibold text-slate-500";
 
@@ -237,7 +264,7 @@ function EntrySheet({
                 type="button"
                 aria-pressed={mode === m}
                 onClick={() => chooseMode(m)}
-                className={`rounded-[10px] px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`rounded-[10px] px-3 py-1.5 text-xs font-bold transition ${
                   mode === m ? `bg-white shadow-sm ${MODE_TEXT[m]}` : "text-slate-500"
                 }`}
               >
@@ -257,7 +284,7 @@ function EntrySheet({
       }
       overlay={
         picking &&
-        mode !== "due" && (
+        (mode === "expense" || mode === "income") && (
           <CategoryPicker
             kind={mode}
             category={category}
@@ -305,7 +332,23 @@ function EntrySheet({
         </div>
 
         <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100">
-          {mode !== "due" ? (
+          {mode === "transfer" ? (
+            <>
+              <WalletChoice label={t("থেকে", "From")} value={wallet} open={walletOpen} onOpen={setWalletOpen} onChange={setWallet} />
+              <WalletChoice label={t("যাবে", "To")} value={toW} open={toOpen} onOpen={setToOpen} onChange={setToWallet} exclude={wallet} />
+              <label htmlFor="transferFee" className={row}>
+                <span className={rowLabel}>{t("চার্জ", "Charge")}</span>
+                <input
+                  id="transferFee"
+                  inputMode="decimal"
+                  value={fee}
+                  onChange={(e) => setFee(e.target.value)}
+                  placeholder={t("না থাকলে খালি রাখুন", "Leave empty if none")}
+                  className="font-num min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+                />
+              </label>
+            </>
+          ) : mode !== "due" ? (
             <>
               <button type="button" onClick={() => setPicking(true)} className={`${row} hover:bg-slate-50`}>
                 <span className={rowLabel}>{t("খাত", "Category")}</span>
@@ -319,46 +362,7 @@ function EntrySheet({
                 <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
               </button>
 
-              <div>
-                <button
-                  type="button"
-                  aria-expanded={walletOpen}
-                  onClick={() => setWalletOpen((o) => !o)}
-                  className={`${row} hover:bg-slate-50`}
-                >
-                  <span className={rowLabel}>{t("ওয়ালেট", "Wallet")}</span>
-                  <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
-                    <WalletIcon id={walletNow.id} size="sm" />
-                    <span className="truncate text-sm font-bold text-slate-900">{walletLabel(walletNow, lang)}</span>
-                  </span>
-                  <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition ${walletOpen ? "rotate-90" : ""}`} />
-                </button>
-                {walletOpen && (
-                  <div className="grid grid-cols-2 gap-2 px-4 pb-3.5" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")}>
-                    {WALLETS.map((w) => {
-                      const active = wallet === w.id;
-                      return (
-                        <button
-                          key={w.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => {
-                            setWallet(w.id);
-                            setWalletOpen(false);
-                          }}
-                          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left ring-1 transition ${
-                            active ? "bg-emerald-50 text-emerald-800 ring-emerald-500" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          <WalletIcon id={w.id} size="sm" />
-                          <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <WalletChoice label={t("ওয়ালেট", "Wallet")} value={wallet} open={walletOpen} onOpen={setWalletOpen} onChange={setWallet} />
             </>
           ) : (
             <>
@@ -446,5 +450,68 @@ function EntrySheet({
         </button>
       </form>
     </Sheet>
+  );
+}
+
+/** A wallet row that opens into a grid of the wallets to choose from. */
+export function WalletChoice({
+  label,
+  value,
+  open,
+  onOpen,
+  onChange,
+  exclude,
+}: {
+  label: string;
+  value: WalletId;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onChange: (id: WalletId) => void;
+  /** A wallet left out of the choices (the sending one, for the receiving side). */
+  exclude?: WalletId;
+}) {
+  const lang = useLang();
+  const now = WALLETS.find((w) => w.id === value) ?? WALLETS[0];
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => onOpen(!open)}
+        className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50"
+      >
+        <span className="w-16 shrink-0 text-sm font-semibold text-slate-500">{label}</span>
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+          <WalletIcon id={now.id} size="sm" />
+          <span className="truncate text-sm font-bold text-slate-900">{walletLabel(now, lang)}</span>
+        </span>
+        <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div className="grid grid-cols-2 gap-2 px-4 pb-3.5" role="radiogroup" aria-label={label}>
+          {WALLETS.filter((w) => w.id !== exclude).map((w) => {
+            const active = value === w.id;
+            return (
+              <button
+                key={w.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => {
+                  onChange(w.id);
+                  onOpen(false);
+                }}
+                className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left ring-1 transition ${
+                  active ? "bg-emerald-50 text-emerald-800 ring-emerald-500" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <WalletIcon id={w.id} size="sm" />
+                <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

@@ -3,6 +3,8 @@
 import {
   ArrowDownCircle,
   ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowRight,
   ArrowUpCircle,
   ArrowUpRight,
   ChevronDown,
@@ -34,9 +36,10 @@ import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
-import type { TxRow } from "@/lib/queries";
+import type { TransferRow, TxRow } from "@/lib/queries";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
+import { deleteTransfer } from "./transfer-actions";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -50,13 +53,14 @@ type Filter = ReturnType<typeof FILTERS>[number]["key"];
 /** Quick actions; the first row always shows, the rest behind "আরও দেখুন". */
 type Action = { label: string; icon: LucideIcon; tone: string } & (
   | { href: string }
-  | { entry: "expense" | "income" | "due" }
+  | { entry: "expense" | "income" | "due" | "transfer" }
 );
 const ACTIONS = (t: T): Action[] => [
   { label: t("ব্যয় যোগ", "Add expense"), icon: ArrowUpRight, tone: "bg-rose-50 text-rose-600", entry: "expense" },
   { label: t("আয় যোগ", "Add income"), icon: ArrowDownLeft, tone: "bg-emerald-50 text-emerald-600", entry: "income" },
   { label: t("বাকি/পাওনা", "Dues"), icon: Users, tone: "bg-amber-50 text-amber-600", entry: "due" },
   { label: t("বলে হিসাব", "Voice entry"), icon: Mic, tone: "bg-emerald-600 text-white", href: "/voice" },
+  { label: t("ট্রান্সফার", "Transfer"), icon: ArrowLeftRight, tone: "bg-sky-50 text-sky-600", entry: "transfer" },
   { label: t("AI চ্যাট", "AI chat"), icon: MessageCircle, tone: "bg-violet-50 text-violet-600", href: "/chat" },
   { label: t("বাজেট", "Budget"), icon: Target, tone: "bg-teal-50 text-teal-600", href: "/budget" },
   { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, tone: "bg-sky-50 text-sky-600", href: "/dashboard" },
@@ -74,10 +78,13 @@ export interface DuesSummary {
 
 export default function HomeClient({
   rows,
+  transfers,
   dues,
   month,
 }: {
   rows: TxRow[];
+  /** This month's moves between wallets: they change wallet balances, not income or expense. */
+  transfers: TransferRow[];
   dues: DuesSummary;
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
@@ -108,9 +115,14 @@ export default function HomeClient({
 
   const balances = useMemo(() => {
     const out = new Map<WalletId, number>();
-    for (const r of rows) out.set(r.wallet, (out.get(r.wallet) ?? 0) + (r.kind === "income" ? r.amount : -r.amount));
+    const add = (w: WalletId, n: number) => out.set(w, (out.get(w) ?? 0) + n);
+    for (const r of rows) add(r.wallet, r.kind === "income" ? r.amount : -r.amount);
+    for (const x of transfers) {
+      add(x.from, -x.amount);
+      add(x.to, x.amount);
+    }
     return out;
-  }, [rows]);
+  }, [rows, transfers]);
 
   // Every expense category, busiest first.
   const cats = categoryStats(catalog, scoped, "expense");
@@ -121,6 +133,10 @@ export default function HomeClient({
   const today = todayDhaka();
   // Only today's entries are listed here; older ones are on the analytics and category pages.
   const todays = scoped.filter((r) => r.occurred_on === today);
+  const todaysTransfers =
+    filter === "all" && !q
+      ? transfers.filter((x) => x.occurred_on === today && (wallet === "all" || x.from === wallet || x.to === wallet))
+      : [];
   const list = todays.filter(
     (r) =>
       (filter === "all" || r.kind === filter) &&
@@ -150,6 +166,20 @@ export default function HomeClient({
   const entryTitle = (r: TxRow, category: string) => r.note || catalog.subName(catName(r), r.sub, lang) || category;
   // The biggest category opens first, until one is opened or closed by hand.
   const openGroup = openKey === undefined ? byCat[0]?.key : openKey;
+
+  function askDeleteTransfer(x: TransferRow) {
+    confirm({
+      title: t("ট্রান্সফার মুছবেন?", "Delete this transfer?"),
+      message: x.fee
+        ? t("ট্রান্সফার আর তার চার্জ দুটোই মুছে যাবে।", "The transfer and its charge will both be deleted.")
+        : t("আপনি কি নিশ্চিতভাবে এটি মুছতে চান?", "Are you sure you want to delete this?"),
+      confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
+      onConfirm: async () => {
+        const res = await deleteTransfer(x.id);
+        toast(res.message);
+      },
+    });
+  }
 
   function askDelete(r: TxRow) {
     confirm({
@@ -183,7 +213,7 @@ export default function HomeClient({
             </button>
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <h2 className="font-num text-3xl font-extrabold tracking-tight">{shown(income - expense)}</h2>
+            <h2 className="font-num text-3xl font-extrabold tracking-tight">{shown(wallet === "all" ? income - expense : (balances.get(wallet) ?? 0))}</h2>
             {wallet !== "all" && (
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{walletLabel(walletMeta(wallet), lang)}</span>
             )}
@@ -323,7 +353,39 @@ export default function HomeClient({
           />
         </div>
 
-        {list.length === 0 ? (
+        {todaysTransfers.length > 0 && (
+          <ul className="card-shadow divide-y divide-slate-100 rounded-3xl border border-slate-900/6 bg-white">
+            {todaysTransfers.map((x) => (
+              <li key={x.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-600" aria-hidden="true">
+                  <ArrowLeftRight className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1 text-[13px] font-bold text-slate-900">
+                    {walletLabel(walletMeta(x.from), lang)}
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-label={t("থেকে", "to")} />
+                    {walletLabel(walletMeta(x.to), lang)}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {x.note || t("ট্রান্সফার", "Transfer")}
+                    {x.fee > 0 && ` · ${t("চার্জ", "charge")} ${shown(x.fee)}`}
+                  </p>
+                </div>
+                <span className="font-num shrink-0 text-[13px] font-bold text-sky-700">{shown(x.amount)}</span>
+                <button
+                  type="button"
+                  onClick={() => askDeleteTransfer(x)}
+                  aria-label={t("ট্রান্সফার মুছুন", "Delete transfer")}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {list.length === 0 && todaysTransfers.length > 0 ? null : list.length === 0 ? (
           <div className="rounded-2xl border border-slate-200/70 bg-white p-8 text-center">
             <Receipt className="mx-auto mb-2 h-8 w-8 text-slate-300" />
             <p className="text-xs font-bold text-slate-700">
