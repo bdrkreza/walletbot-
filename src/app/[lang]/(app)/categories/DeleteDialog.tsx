@@ -1,165 +1,22 @@
 "use client";
 
-import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
-import Link from "next/link";
 import { useState, useTransition } from "react";
-import { useAppUI } from "@/components/AppUI";
 import { useCatalog, useForgetCategory } from "@/components/CatalogProvider";
-import CategoryForm from "@/components/CategoryForm";
 import CatIcon from "@/components/CatIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { Modal } from "@/components/Sheet";
-import { nameIn, type CustomCategory, type Kind } from "@/lib/categories";
+import { nameIn, type CustomCategory } from "@/lib/categories";
 import { bn, money } from "@/lib/format";
-import { deleteCategory } from "../actions";
+import { deleteCategory } from "./actions";
 
+/** How many entries a category holds, and their total. */
 export interface Usage {
   count: number;
   total: number;
 }
 
-const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
-
-/** The user's own categories: change or delete them, or make another. */
-export default function MyCategoriesClient({
-  usage,
-  budgets,
-}: {
-  usage: Record<string, Usage>;
-  /** Each category's monthly limit, by id. */
-  budgets: Record<string, number | null>;
-}) {
-  const catalog = useCatalog();
-  const t = useT();
-  const lang = useLang();
-  const { toast } = useAppUI();
-  const [editing, setEditing] = useState<CustomCategory | null>(null);
-  const [making, setMaking] = useState<Kind | null>(null);
-  const [deleting, setDeleting] = useState<CustomCategory | null>(null);
-
-  const list = catalog.custom;
-  const line = (c: CustomCategory) => {
-    const u = usage[c.id];
-    return [
-      nameIn(catalog.groupOf(c.name)?.name ?? "", lang),
-      c.kind === "income" ? t("আয়", "Income") : null,
-      u
-        ? t(`${bn(u.count)}টি হিসাব`, `${bn(u.count, lang)} ${u.count === 1 ? "entry" : "entries"}`)
-        : t("এখনো হিসাব নেই", "No entries yet"),
-      c.subs.length ? t(`${bn(c.subs.length)}টি ধরন`, `${bn(c.subs.length, lang)} ${c.subs.length === 1 ? "type" : "types"}`) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  };
-
-  return (
-    <div className="space-y-4 px-4 pb-6 pt-3.5">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/categories"
-          aria-label={t("খাতসমূহে ফিরে যান", "Back to categories")}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700"
-        >
-          <ArrowLeft className="h-4.5 w-4.5" />
-        </Link>
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900">{t("নিজের খাত", "My categories")}</h2>
-          <p className="text-[11px] text-slate-500">
-            {list.length
-              ? t(
-                  `আপনার বানানো ${bn(list.length)}টি খাত`,
-                  `${bn(list.length, lang)} ${list.length === 1 ? "category" : "categories"} you made`,
-                )
-              : t("এখনো কোনো খাত বানাননি", "You haven't made any categories yet")}
-          </p>
-        </div>
-      </div>
-
-      {list.length > 0 && (
-        <section className={`${CARD} divide-y divide-slate-100 px-4`}>
-          {list.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 py-3">
-              <CatIcon name={c.name} size="lg" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-slate-900">{c.name}</p>
-                <p className="truncate text-[11px] text-slate-500">{line(c)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditing(c)}
-                aria-label={t(`${c.name} বদলান`, `Edit ${c.name}`)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200"
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeleting(c)}
-                aria-label={t(`${c.name} মুছুন`, `Delete ${c.name}`)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        {(["expense", "income"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setMaking(k)}
-            className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 py-3 text-sm font-bold text-emerald-700 transition hover:border-emerald-400"
-          >
-            <Plus className="h-4.5 w-4.5" strokeWidth={2.4} />
-            {k === "expense" ? t("ব্যয়ের খাত", "Expense category") : t("আয়ের খাত", "Income category")}
-          </button>
-        ))}
-      </div>
-      <p className="text-center text-[11px] text-slate-500">
-        {t(
-          "অ্যাপের দেওয়া খাত মোছা যায় না, শুধু নিজের বানানো খাত মোছা যায়",
-          "Built-in categories can't be deleted, only the ones you made",
-        )}
-      </p>
-
-      {(editing || making) && (
-        <CategoryForm
-          key={editing?.id ?? making!}
-          kind={editing?.kind ?? making!}
-          initial={editing ?? undefined}
-          onClose={() => {
-            setEditing(null);
-            setMaking(null);
-          }}
-          onSaved={(_, message) => {
-            setEditing(null);
-            setMaking(null);
-            toast(message);
-          }}
-        />
-      )}
-
-      {deleting && (
-        <DeleteDialog
-          category={deleting}
-          usage={usage[deleting.id]}
-          budget={budgets[deleting.id] ?? null}
-          onClose={() => setDeleting(null)}
-          onDone={(message) => {
-            setDeleting(null);
-            toast(message);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 /** "Delete X?": where its transactions go, and what goes with it. */
-function DeleteDialog({
+export default function DeleteDialog({
   category: c,
   usage,
   budget,

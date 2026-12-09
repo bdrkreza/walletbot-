@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, Plus, Sparkles, Users } from "lucide-react";
+import { Check, Mic, Plus, Sparkles, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
+import { AiControls, AiScreen, VoicePanel } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
@@ -25,7 +25,7 @@ export interface ChatContext {
 }
 
 type Msg =
-  | { id: number; kind: "user"; text: string; at: number | null }
+  | { id: number; kind: "user"; text: string; at: number | null; voice?: boolean }
   | { id: number; kind: "bot"; text: string; at: number | null }
   | {
       id: number;
@@ -126,15 +126,6 @@ const TYPE_LABEL = (t: T): Record<ParsedEntry["type"], string> => ({
 
 const isDebt = (e: ParsedEntry) => e.type === "debt_lent" || e.type === "debt_borrowed";
 
-function Chip({ label, value, dot }: { label: string; value: number; dot: string }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600">
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      {label} <b className="font-num text-slate-900">{money(value)}</b>
-    </span>
-  );
-}
-
 function BotAvatar() {
   return (
     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white" aria-hidden="true">
@@ -163,6 +154,8 @@ export default function ChatClient({
   const nextId = useRef(history.length + 1);
   const endRef = useRef<HTMLDivElement>(null);
   const speech = useSpeech((text) => void send(text, "voice"));
+  // "Type" while listening moves what was heard into a fresh text box.
+  const [typed, setTyped] = useState({ key: 0, text: "" });
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -186,7 +179,7 @@ export default function ChatClient({
     const clean = text.trim();
     if (!clean || busy) return;
     setBusy(true);
-    setMsgs((all) => [...all, { id: id(), kind: "user", text: clean, at: Date.now() }]);
+    setMsgs((all) => [...all, { id: id(), kind: "user", text: clean, at: Date.now(), voice: source === "voice" }]);
 
     try {
       const res = await fetch("/api/parse", {
@@ -276,30 +269,43 @@ export default function ChatClient({
       title={t("AI চ্যাট", "AI chat")}
       back={{ href: "/voice", label: t("আজকের হিসাব", "Today's entries") }}
       listening={speech.listening}
+      aside={
+        <span className="shrink-0 rounded-full border border-[#DDE3DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#5B6B63]">
+          {t("ব্যালেন্স", "Balance")} <b className="font-num text-slate-900">{money(context.income - context.expense)}</b>
+        </span>
+      }
       menu={hasUserMsgs ? [{ label: t("চ্যাট মুছে নতুন শুরু", "Clear chat and start over"), onSelect: askClear, danger: true }] : []}
       controls={
-        <AiControls
-          listening={speech.listening}
-          supported={speech.supported}
-          disabled={busy}
-          onMicStart={() => speech.start()}
-          onMicStop={speech.stop}
-          onSend={(text) => void send(text)}
-          side={{ label: t("ফর্মে যোগ", "Add with form"), icon: Plus, onClick: () => openEntry() }}
-          startWriting
-          placeholder={t("হিসাব লিখুন…", "Type an entry…")}
-        />
+        speech.listening ? (
+          <VoicePanel
+            heard={speech.interim}
+            onStop={speech.stop}
+            onCancel={speech.cancel}
+            onType={() => {
+              const heard = speech.interim;
+              speech.cancel();
+              setTyped((p) => ({ key: p.key + 1, text: heard }));
+            }}
+          />
+        ) : (
+          <AiControls
+            key={typed.key}
+            initialDraft={typed.text}
+            micStartsListening
+            listening={speech.listening}
+            supported={speech.supported}
+            disabled={busy}
+            onMicStart={() => speech.start()}
+            onMicStop={speech.stop}
+            onSend={(text) => void send(text)}
+            side={{ label: t("ফর্মে যোগ", "Add with form"), icon: Plus, onClick: () => openEntry() }}
+            startWriting
+            placeholder={t("হিসাব লিখুন…", "Type an entry…")}
+          />
+        )
       }
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-2">
-          <Chip label={t("ব্যালেন্স", "Balance")} value={context.income - context.expense} dot="bg-slate-900" />
-          <Chip label={t("আয়", "Income")} value={context.income} dot="bg-emerald-500" />
-          <Chip label={t("ব্যয়", "Spent")} value={context.expense} dot="bg-rose-500" />
-          <Chip label={t("পাবো", "To get")} value={context.toReceive} dot="bg-amber-500" />
-          <Chip label={t("দেবো", "To pay")} value={context.toPay} dot="bg-violet-500" />
-        </div>
-
         <div className="no-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3" aria-live="polite">
           {msgs.map((m) => {
             let separator = null;
@@ -321,7 +327,8 @@ export default function ChatClient({
             if (m.kind === "user") {
               bubble = (
                 <div className="flex animate-msg justify-end">
-                  <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-emerald-600 px-4 py-2.5 text-sm leading-relaxed text-white">
+                  <div className="max-w-[80%] whitespace-pre-wrap wrap-break-word rounded-3xl rounded-br-lg bg-emerald-600 px-4 py-2.5 text-sm leading-relaxed text-white">
+                    {m.voice && <Mic className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-label={t("বলে পাঠানো", "Sent by voice")} />}
                     {m.text}
                     {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-white/70">{timeLabel(m.at, lang)}</span>}
                   </div>
@@ -331,7 +338,7 @@ export default function ChatClient({
               bubble = (
                 <div className="flex animate-msg items-end gap-2">
                   <BotAvatar />
-                  <div className="max-w-[82%] break-words rounded-3xl rounded-bl-lg border border-slate-200/70 bg-white px-4 py-2.5 text-sm leading-relaxed text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+                  <div className="max-w-[82%] wrap-break-word rounded-3xl rounded-bl-lg border border-slate-200/70 bg-white px-4 py-2.5 text-sm leading-relaxed text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
                     {m.text}
                     {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-slate-400">{timeLabel(m.at, lang)}</span>}
                   </div>
@@ -446,13 +453,6 @@ export default function ChatClient({
               </div>
             </div>
           )}
-          {speech.listening && (
-            <div className="flex justify-end">
-              <div className="max-w-[80%] rounded-3xl rounded-br-lg border border-dashed border-emerald-400 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-                {speech.interim || t("শুনছি… বলুন", "Listening… go ahead")}
-              </div>
-            </div>
-          )}
           <div ref={endRef} />
         </div>
 
@@ -477,7 +477,6 @@ export default function ChatClient({
             ))}
           </div>
         )}
-        <Wave small />
       </div>
     </AiScreen>
   );

@@ -137,6 +137,9 @@ function MonthSelect() {
         value={value}
         onChange={(e) => {
           const next = new URLSearchParams(params);
+          // A month replaces any from–to range picked on the analytics page.
+          next.delete("from");
+          next.delete("to");
           if (e.target.value === now) next.delete("m");
           else next.set("m", e.target.value);
           const q = next.toString();

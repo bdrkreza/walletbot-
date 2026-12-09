@@ -460,8 +460,18 @@ export interface CustomCategory {
   color: string;
   /** The id of the group it sits in. */
   group: string;
-  subs: { id: string; name: string }[];
+  /**
+   * The category's types. On a row of one of the app's categories these are the user's
+   * changes: new types, new names for the app's types (same id), and hidden: true for
+   * the app's types the user deleted.
+   */
+  subs: { id: string; name: string; hidden?: boolean }[];
+  /** Set on a row of one of the app's categories the user has hidden. */
+  hidden?: boolean;
 }
+
+/** Where entries go when nothing else fits; these can't be hidden. */
+export const FALLBACK_CATEGORIES = ["অন্যান্য", "অন্যান্য আয়"];
 
 /** Icons a user's category can take (names as in components/CatIcon). */
 export const CUSTOM_ICONS = [
@@ -509,7 +519,7 @@ function customDef(c: CustomCategory): CategoryDef {
     tile: "",
     tint: tintOf(c.color),
     customId: c.id,
-    subs: c.subs.map((s) => ({ ...s, en: "" })),
+    subs: c.subs.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name, en: "" })),
   };
 }
 
@@ -533,7 +543,12 @@ export interface SearchHit {
 export interface Catalog {
   custom: CustomCategory[];
   all: CategoryDef[];
+  /** The groups of a kind with their categories, leaving out hidden ones. */
   groupsFor: (kind: Kind) => CategoryGroup[];
+  /** Whether the user hid this one of the app's categories. */
+  isHidden: (name: string) => boolean;
+  /** The app's categories of a kind the user has hidden. */
+  hiddenOf: (kind: Kind) => CategoryDef[];
   categoryDef: (name: string) => CategoryDef | null;
   groupOf: (name: string) => CategoryGroup | null;
   /** Category names of a kind, in catalog order. */
@@ -558,14 +573,32 @@ export interface Catalog {
 
 function build(custom: CustomCategory[]): Catalog {
   const extra = new Map<string, CategoryDef[]>();
+  // The user's changes to the app's own categories' types, stored on that category's row.
+  const addedTypes = new Map<string, CustomCategory["subs"]>();
+  const hidden = new Set<string>();
   const kept: CustomCategory[] = [];
   for (const c of custom) {
-    if (BUILT_IN.has(c.name)) continue;
+    if (BUILT_IN.has(c.name)) {
+      if (c.subs.length) addedTypes.set(c.name, c.subs);
+      if (c.hidden && !FALLBACK_CATEGORIES.includes(c.name)) hidden.add(c.name);
+      continue;
+    }
     const g = GROUPS.find((x) => x.id === c.group && x.kind === c.kind) ?? fallbackGroup(c.kind);
     extra.set(g.id, [...(extra.get(g.id) ?? []), customDef(c)]);
     kept.push(c);
   }
-  const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories, ...(extra.get(g.id) ?? [])] }));
+  const withAdded = (c: CategoryDef): CategoryDef => {
+    const changes = addedTypes.get(c.name);
+    if (!changes) return c;
+    const own = c.subs.flatMap((b) => {
+      const ch = changes.find((s) => s.id === b.id);
+      if (ch?.hidden) return [];
+      return [ch ? { ...b, name: ch.name } : b];
+    });
+    const more = changes.filter((s) => !s.hidden && !c.subs.some((b) => b.id === s.id)).map((s) => ({ id: s.id, name: s.name, en: "" }));
+    return { ...c, subs: [...own, ...more] };
+  };
+  const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories.map(withAdded), ...(extra.get(g.id) ?? [])] }));
   const all = groups.flatMap((g) => g.categories);
   const byName = new Map(all.map((c) => [c.name, c]));
   const groupOfName = new Map(groups.flatMap((g) => g.categories.map((c) => [c.name, g] as const)));
@@ -580,7 +613,10 @@ function build(custom: CustomCategory[]): Catalog {
   return {
     custom: kept,
     all,
-    groupsFor: (kind) => groups.filter((g) => g.kind === kind),
+    groupsFor: (kind) =>
+      groups.filter((g) => g.kind === kind).map((g) => (hidden.size ? { ...g, categories: g.categories.filter((c) => !hidden.has(c.name)) } : g)),
+    isHidden: (name) => hidden.has(name),
+    hiddenOf: (kind) => all.filter((c) => c.kind === kind && hidden.has(c.name)),
     categoryDef: (name) => byName.get(name) ?? null,
     groupOf: (name) => groupOfName.get(name) ?? null,
     names: (kind) => all.filter((c) => c.kind === kind).map((c) => c.name),
@@ -606,7 +642,7 @@ function build(custom: CustomCategory[]): Catalog {
       const has = (...texts: string[]) => texts.some((t) => t.toLowerCase().includes(q));
       const hits: SearchHit[] = [];
       for (const c of all) {
-        if (c.kind !== kind) continue;
+        if (c.kind !== kind || hidden.has(c.name)) continue;
         if (has(c.name, c.en, nameIn(c.name, "en"))) hits.push({ category: c, sub: null });
         for (const s of c.subs) if (has(s.name, s.en, nameIn(s.name, "en"))) hits.push({ category: c, sub: s });
       }

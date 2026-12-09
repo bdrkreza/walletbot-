@@ -19,6 +19,7 @@ export function AiScreen({
   menu = [],
   back: backProp,
   listening,
+  aside,
   children,
   controls,
 }: {
@@ -28,6 +29,8 @@ export function AiScreen({
   /** Where the ← button goes. */
   back?: { href: string; label: string };
   listening: boolean;
+  /** Shown in the header, before the ⋮ menu. */
+  aside?: ReactNode;
   children: ReactNode;
   controls: ReactNode;
 }) {
@@ -45,6 +48,7 @@ export function AiScreen({
           <p className="truncate text-[12px] leading-tight text-[#5B6B63]">{dateLine}</p>
           <h2 className="truncate text-[19px] font-bold leading-tight">{title}</h2>
         </div>
+        {aside}
         {menu.length > 0 && (
           <div className="relative">
             <button
@@ -121,6 +125,8 @@ export function AiControls({
   onWrite,
   startWriting = false,
   placeholder: placeholderProp,
+  initialDraft = "",
+  micStartsListening = false,
 }: {
   listening: boolean;
   supported: boolean;
@@ -134,13 +140,17 @@ export function AiControls({
   /** Open with the text box showing. */
   startWriting?: boolean;
   placeholder?: string;
+  /** Text already in the box when it opens. */
+  initialDraft?: string;
+  /** In the text box, the mic button starts listening instead of switching to the big mic. */
+  micStartsListening?: boolean;
 }) {
   const t = useT();
   const placeholder = placeholderProp ?? t("লিখুন: দুপুরে ভাত ১২০ টাকা", "Type: Lunch 120");
   const [writingChosen, setWriting] = useState(startWriting);
   // Without speech support the text box is the only way in.
   const writing = writingChosen || !supported;
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialDraft);
   const downAt = useRef(0);
   const startedNow = useRef(false);
   const SideIcon = side.icon;
@@ -162,7 +172,13 @@ export function AiControls({
         className="flex items-end gap-2"
       >
         {supported && (
-          <button type="button" onClick={() => setWriting(false)} aria-label={t("মাইকে ফিরে যান", "Back to mic")} className="round-btn h-11! w-11! shrink-0">
+          <button
+            type="button"
+            disabled={micStartsListening && disabled}
+            onClick={() => (micStartsListening ? onMicStart() : setWriting(false))}
+            aria-label={micStartsListening ? t("বলে লিখুন", "Speak instead") : t("মাইকে ফিরে যান", "Back to mic")}
+            className="round-btn h-11! w-11! shrink-0 disabled:opacity-60"
+          >
             <Mic className="h-5 w-5" />
           </button>
         )}
@@ -262,6 +278,70 @@ export function AiControls({
         </button>
         <span className="text-[13px] font-medium">{side.label}</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Shown in place of the text box while the mic is listening: what has been heard so far,
+ * the wave, and Cancel / stop-and-send / Type.
+ */
+export function VoicePanel({
+  heard,
+  onStop,
+  onCancel,
+  onType,
+}: {
+  heard: string;
+  onStop: () => void;
+  onCancel: () => void;
+  /** Stop listening and carry on in the text box, with what was heard in it. */
+  onType: () => void;
+}) {
+  const t = useT();
+  return (
+    <div
+      role="region"
+      aria-label={t("শুনছি", "Listening")}
+      className="flex animate-pop flex-col items-center gap-3 rounded-[28px] bg-white px-4 pb-5 pt-4 shadow-[0_8px_30px_rgba(15,23,42,0.08)]"
+    >
+      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#12805A]">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-rose-600" aria-hidden="true" />
+        {t("শুনছি", "Listening")}
+      </p>
+      <p aria-live="polite" className="min-h-7 w-full wrap-break-word text-center text-xl font-semibold leading-7 text-slate-900">
+        {heard || <span className="text-slate-400">{t("বলুন, কী খরচ করলেন…", "Say what you spent…")}</span>}
+      </p>
+      <Wave />
+      <div className="flex w-full items-center justify-between">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-11 min-w-19 rounded-full border border-[#DDE3DB] bg-white px-3 text-[13px] font-semibold text-rose-700 hover:bg-rose-50"
+        >
+          {t("বাতিল", "Cancel")}
+        </button>
+        <div className="mic-ring flex h-24 w-24 items-center justify-center rounded-full">
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label={t("থামিয়ে পাঠান", "Stop and send")}
+            className="mic-btn flex h-20 w-20 items-center justify-center rounded-full bg-[#12805A] text-white shadow-lg shadow-emerald-900/20"
+          >
+            <Mic className="h-8 w-8" />
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onType}
+          aria-label={t("লিখে জানান", "Type instead")}
+          className="flex min-h-11 min-w-19 items-center justify-center gap-1 rounded-full border border-[#DDE3DB] bg-white px-3 text-[13px] font-semibold text-slate-900 hover:bg-slate-50"
+        >
+          <Keyboard className="h-4 w-4" />
+          {t("লিখুন", "Type")}
+        </button>
+      </div>
+      <p className="text-xs text-[#5B6B63]">{t("পাঠাতে মাইকে আবার চাপুন", "Tap the mic again to send")}</p>
     </div>
   );
 }

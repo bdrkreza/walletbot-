@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRight, Check, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, Pencil, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState, useTransition, type ReactNode } from "react";
-import { createCategory } from "@/app/[lang]/(app)/categories/actions";
+import { addType, createCategory, deleteType, renameType } from "@/app/[lang]/(app)/categories/actions";
 import { bn } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import {
@@ -116,26 +116,6 @@ export const GRID_COLS = 4;
 /** Splits a list into the grid's rows. */
 export const rowsOf = <T,>(list: T[]) =>
   Array.from({ length: Math.ceil(list.length / GRID_COLS) }, (_, i) => list.slice(i * GRID_COLS, (i + 1) * GRID_COLS));
-
-/** "+ নতুন খাত": a dashed round tile at the end of a group. */
-export function NewCategoryTile({ onClick }: { onClick: () => void }) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-1 text-center"
-    >
-      <span className="rounded-full p-0.5">
-        <span className="flex h-13 w-13 items-center justify-center rounded-full border-2 border-dashed border-emerald-200 bg-emerald-50/50 text-emerald-600 transition group-hover:scale-105 group-hover:border-emerald-400 group-active:scale-95">
-          <Plus className="h-6 w-6" strokeWidth={2.2} />
-        </span>
-      </span>
-      <span className="text-[11px] font-semibold leading-tight text-emerald-700">{t("নতুন খাত", "New category")}</span>
-      <span className="-mt-1 text-[10px] text-slate-400">{t("নিজে বানান", "Make your own")}</span>
-    </button>
-  );
-}
 
 export const typesLine = (c: CategoryDef, t: T, lang: Lang) =>
   c.subs.length
@@ -256,6 +236,17 @@ export default function CategoryPicker({
             </button>
           )}
         </div>
+
+        {!query && (
+          <button
+            type="button"
+            onClick={() => setForm({ name: "" })}
+            className="-mt-2 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
+            {t("খুঁজে না পেলে নতুন খাত বানান", "Can't find it? Make a new category")}
+          </button>
+        )}
 
         {query ? (
           <>
@@ -379,8 +370,9 @@ export default function CategoryPicker({
                         onClick={() => tap(c.name)}
                       />
                     ))}
-                    {row.some((c) => c.name === open) && (catalog.categoryDef(open!)?.subs.length ?? 0) > 0 && (
+                    {row.some((c) => c.name === open) && (
                       <TypeChips
+                        key={open}
                         def={catalog.categoryDef(open!)!}
                         type={cat === open ? type : null}
                         onPick={(id) => {
@@ -391,7 +383,6 @@ export default function CategoryPicker({
                     )}
                   </Fragment>
                 ))}
-                <NewCategoryTile onClick={() => setForm({ name: "", group: g.id })} />
               </div>
             </section>
           ))
@@ -439,43 +430,229 @@ function TypeChips({
 }) {
   const t = useT();
   const lang = useLang();
+  const addToCatalog = useAddToCatalog();
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [editing, setEditing] = useState(false);
+  // The type being renamed, and the one waiting for a second tap to delete.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState("");
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [saving, startSaving] = useTransition();
   const defName = nameIn(def.name, lang);
+
+  function save() {
+    if (!newName.trim()) {
+      setAdding(false);
+      return;
+    }
+    setError("");
+    startSaving(async () => {
+      const res = await addType(def.name, newName);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      if (res.category) addToCatalog(res.category);
+      onPick(res.sub);
+      setNewName("");
+      setAdding(false);
+    });
+  }
+
+  function rename(id: string) {
+    const old = def.subs.find((s) => s.id === id);
+    if (!renameText.trim() || renameText.trim() === old?.name) {
+      setRenaming(null);
+      return;
+    }
+    setError("");
+    startSaving(async () => {
+      const res = await renameType(def.name, id, renameText);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      addToCatalog(res.category);
+      setRenaming(null);
+    });
+  }
+
+  function remove(id: string) {
+    setError("");
+    startSaving(async () => {
+      const res = await deleteType(def.name, id);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      addToCatalog(res.category);
+      if (type === id) onPick(null);
+      setDeleting(null);
+    });
+  }
+
+  function toggleEditing() {
+    setEditing((e) => !e);
+    setAdding(false);
+    setRenaming(null);
+    setDeleting(null);
+    setError("");
+  }
+
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
       active
         ? "border-emerald-600 bg-emerald-600 text-white"
         : "border-slate-200 bg-white text-slate-700 hover:border-emerald-400"
     }`;
+  const nameInput = (value: string, onChange: (v: string) => void, onEnter: () => void, onEscape: () => void, label: string) => (
+    <input
+      autoFocus
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onEnter();
+        } else if (e.key === "Escape") {
+          e.stopPropagation();
+          onEscape();
+        }
+      }}
+      maxLength={24}
+      aria-label={label}
+      placeholder={t("নাম লিখুন", "Type a name")}
+      className="w-28 bg-transparent text-[11px] font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+    />
+  );
+  const okButton = (onClick: () => void, label: string, danger = false) => (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={saving}
+      aria-label={label}
+      className={`rounded-full p-1 text-white disabled:opacity-60 ${danger ? "bg-rose-600" : "bg-emerald-600"}`}
+    >
+      <Check className="h-3 w-3" strokeWidth={3} />
+    </button>
+  );
+
   return (
     <div
       className="col-span-4 animate-fade rounded-2xl bg-slate-50 p-3"
       role="group"
       aria-label={t(`${def.name}: ধরন`, `${defName}: types`)}
     >
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-        {t(`${def.name}: ধরন`, `${defName}: types`)}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          aria-pressed={type === null}
-          onClick={() => onPick(null)}
-          className={chip(type === null)}
-        >
-          {t("সাধারণ", "General")}
-        </button>
-        {def.subs.map((s) => (
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{t(`${def.name}: ধরন`, `${defName}: types`)}</p>
+        {def.subs.length > 0 && (
           <button
-            key={s.id}
             type="button"
-            aria-pressed={type === s.id}
-            onClick={() => onPick(s.id)}
-            className={chip(type === s.id)}
+            onClick={toggleEditing}
+            aria-pressed={editing}
+            className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
           >
-            {nameIn(s.name, lang)}
+            {editing ? (
+              t("হয়ে গেছে", "Done")
+            ) : (
+              <>
+                <Pencil className="h-3 w-3" />
+                {t("সম্পাদনা", "Edit")}
+              </>
+            )}
           </button>
-        ))}
+        )}
       </div>
+
+      {editing ? (
+        <div className="flex flex-wrap gap-1.5">
+          {def.subs.map((s) =>
+            renaming === s.id ? (
+              <span key={s.id} className="flex items-center gap-1 rounded-full border border-emerald-400 bg-white py-0.5 pl-3 pr-0.5">
+                {nameInput(renameText, setRenameText, () => rename(s.id), () => setRenaming(null), t("ধরনের নতুন নাম", "New name for the type"))}
+                {okButton(() => rename(s.id), t("নাম রাখুন", "Save name"))}
+              </span>
+            ) : deleting === s.id ? (
+              <span key={s.id} className="flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 py-0.5 pl-3 pr-0.5">
+                <span className="text-[11px] font-semibold text-rose-700">{t(`"${s.name}" মুছবেন?`, `Delete "${nameIn(s.name, lang)}"?`)}</span>
+                <button
+                  type="button"
+                  onClick={() => setDeleting(null)}
+                  aria-label={t("না", "No")}
+                  className="rounded-full p-1 text-rose-400 hover:text-rose-700"
+                >
+                  <X className="h-3 w-3" strokeWidth={3} />
+                </button>
+                {okButton(() => remove(s.id), t("হ্যাঁ, মুছুন", "Yes, delete"), true)}
+              </span>
+            ) : (
+              <span key={s.id} className="flex items-center rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleting(null);
+                    setRenaming(s.id);
+                    setRenameText(nameIn(s.name, lang));
+                  }}
+                  aria-label={t(`"${s.name}" এর নাম বদলান`, `Rename "${nameIn(s.name, lang)}"`)}
+                  className="flex items-center gap-1 py-1.5 pl-3 pr-1.5 hover:text-emerald-700"
+                >
+                  {nameIn(s.name, lang)}
+                  <Pencil className="h-3 w-3 text-slate-400" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenaming(null);
+                    setDeleting(s.id);
+                  }}
+                  aria-label={t(`"${s.name}" মুছুন`, `Delete "${nameIn(s.name, lang)}"`)}
+                  className="border-l border-slate-200 py-1.5 pl-1.5 pr-2.5 text-slate-400 hover:text-rose-600"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </span>
+            ),
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" aria-pressed={type === null} onClick={() => onPick(null)} className={chip(type === null)}>
+            {t("সাধারণ", "General")}
+          </button>
+          {def.subs.map((s) => (
+            <button key={s.id} type="button" aria-pressed={type === s.id} onClick={() => onPick(s.id)} className={chip(type === s.id)}>
+              {nameIn(s.name, lang)}
+            </button>
+          ))}
+          {adding ? (
+            <span className="flex items-center gap-1 rounded-full border border-emerald-400 bg-white py-0.5 pl-3 pr-0.5">
+              {nameInput(newName, setNewName, save, () => {
+                setAdding(false);
+                setNewName("");
+              }, t("নতুন ধরনের নাম", "New type name"))}
+              {okButton(save, t("যোগ করুন", "Add"))}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="flex items-center gap-1 rounded-full border border-dashed border-emerald-300 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:border-emerald-500 hover:bg-emerald-50"
+            >
+              <Plus className="h-3 w-3" strokeWidth={2.5} />
+              {t("নতুন ধরন", "New type")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-2 text-[11px] font-semibold text-rose-600">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

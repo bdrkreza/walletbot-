@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { createClient } from "@/lib/supabase/server";
+import { catOf } from "@/lib/category-stats";
 import { getCatalog } from "@/lib/custom-categories";
-import { currentMonth, isMonth, todayDhaka } from "@/lib/format";
+import { currentMonth, isDate, isMonth, shiftMonth, todayDhaka } from "@/lib/format";
 import { getLang } from "@/lib/i18n-server";
-import { getTransactions, getTransactionsBetween } from "@/lib/queries";
-import AnalyticsClient, { type AnalyticsData } from "./AnalyticsClient";
+import { getTransactionsBetween, type TxRow } from "@/lib/queries";
+import { createClient } from "@/lib/supabase/server";
+import AnalyticsClient, { type AnalyticsData, type CatSummary, type Preset } from "./AnalyticsClient";
 
-type Params = Promise<{ m?: string }>;
+type Params = Promise<{ m?: string; from?: string; to?: string }>;
 
 export default function DashboardPage({ searchParams }: { searchParams: Params }) {
   return (
@@ -17,8 +18,10 @@ export default function DashboardPage({ searchParams }: { searchParams: Params }
   );
 }
 
-const WEEKDAYS = ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
-const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** Transactions shown in a category's sheet. */
+const RECENT = 3;
+/** Longest range the page will load, in days. */
+const MAX_DAYS = 400;
 
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -26,48 +29,101 @@ const addDays = (date: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
+
+const lastDayOf = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+
 async function Dashboard({ searchParams }: { searchParams: Params }) {
-  const { m } = await searchParams;
+  const { m, from, to } = await searchParams;
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
   const lang = await getLang();
-  const month = isMonth(m) ? m : currentMonth();
-
-  // The week chart ends today, or on the month's last day for a past month.
-  const [y, mo] = month.split("-").map(Number);
-  const lastDay = `${month}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0")}`;
   const today = todayDhaka();
-  const end = month === currentMonth() ? today : lastDay;
-  const start = addDays(end, -6);
+  const now = currentMonth();
 
-  const [rows, weekRows, catalog] = await Promise.all([
-    getTransactions(supabase, month),
+  // The range shown, both ends included: a chosen from–to, else a month (this one up to today).
+  let start: string;
+  let end: string;
+  if (isDate(from) && isDate(to)) {
+    [start, end] = from <= to ? [from, to] : [to, from];
+    if (daysBetween(start, end) > MAX_DAYS) start = addDays(end, -(MAX_DAYS - 1));
+  } else {
+    const month = isMonth(m) ? m : now;
+    start = `${month}-01`;
+    end = month === now ? today : lastDayOf(month);
+  }
+  const days = daysBetween(start, end);
+  // Compared with the same number of days just before.
+  const prevEnd = addDays(start, -1);
+  const prevStart = addDays(prevEnd, -(days - 1));
+
+  const [rows, prevRows, catalog] = await Promise.all([
     getTransactionsBetween(supabase, start, addDays(end, 1)),
+    getTransactionsBetween(supabase, prevStart, start),
     getCatalog(),
   ]);
 
-  const byCat = new Map<string, number>();
-  for (const r of rows) {
-    if (r.kind !== "expense") continue;
-    const name = r.category?.name ?? "অন্যান্য";
-    byCat.set(name, (byCat.get(name) ?? 0) + r.amount);
-  }
+  const summarize = (kind: TxRow["kind"]): CatSummary[] => {
+    const prev = new Map<string, number>();
+    for (const r of prevRows) if (r.kind === kind) prev.set(catOf(r), (prev.get(catOf(r)) ?? 0) + r.amount);
 
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(start, i);
-    return {
-      date,
-      label: (lang === "en" ? WEEKDAYS_EN : WEEKDAYS)[new Date(`${date}T12:00:00Z`).getUTCDay()],
-      value: weekRows.filter((r) => r.kind === "expense" && r.occurred_on === date).reduce((s, r) => s + r.amount, 0),
-    };
-  });
+    const byCat = new Map<string, TxRow[]>();
+    for (const r of rows) {
+      if (r.kind !== kind) continue;
+      const list = byCat.get(catOf(r)) ?? [];
+      list.push(r);
+      byCat.set(catOf(r), list);
+    }
 
-  const data: AnalyticsData = {
-    categories: [...byCat.entries()]
-      .map(([name, total]) => ({ name, total, color: catalog.colorFor(name) }))
-      .sort((a, b) => b.total - a.total),
-    week,
+    return [...byCat.entries()]
+      .map(([name, list]): CatSummary => {
+        const subs = new Map<string, number>();
+        for (const r of list) {
+          const sub = catalog.subName(name, r.sub, lang) ?? "";
+          subs.set(sub, (subs.get(sub) ?? 0) + r.amount);
+        }
+        return {
+          name,
+          slug: catalog.slugFor(name),
+          color: catalog.colorFor(name),
+          total: list.reduce((s, r) => s + r.amount, 0),
+          count: list.length,
+          prev: prev.get(name) ?? 0,
+          subs: [...subs.entries()].map(([sub, total]) => ({ name: sub, total })).sort((a, b) => b.total - a.total),
+          // Rows come newest first.
+          recent: list.slice(0, RECENT).map((r) => ({
+            id: r.id,
+            note: r.note,
+            sub: catalog.subName(name, r.sub, lang),
+            date: r.occurred_on,
+            amount: r.amount,
+          })),
+        };
+      })
+      .sort((a, b) => b.total - a.total);
   };
 
-  return <AnalyticsClient data={data} />;
+  const lastMonth = shiftMonth(now, -1);
+  const presets: Preset[] = [
+    { id: "today", href: `/dashboard?from=${today}&to=${today}`, start: today, end: today },
+    { id: "week", href: `/dashboard?from=${addDays(today, -6)}&to=${today}`, start: addDays(today, -6), end: today },
+    { id: "month", href: "/dashboard", start: `${now}-01`, end: today },
+    { id: "last", href: `/dashboard?m=${lastMonth}`, start: `${lastMonth}-01`, end: lastDayOf(lastMonth) },
+  ];
+
+  const data: AnalyticsData = {
+    start,
+    end,
+    days,
+    today,
+    presets,
+    expense: summarize("expense"),
+    income: summarize("income"),
+  };
+
+  return <AnalyticsClient key={`${start}:${end}`} data={data} />;
 }
