@@ -327,7 +327,7 @@ export default function ChatClient({
             if (m.kind === "user") {
               bubble = (
                 <div className="flex animate-msg justify-end">
-                  <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-emerald-600 px-4 py-2.5 text-sm leading-relaxed text-white">
+                  <div className="max-w-[80%] whitespace-pre-wrap wrap-break-word rounded-3xl rounded-br-lg bg-emerald-600 px-4 py-2.5 text-sm leading-relaxed text-white">
                     {m.voice && <Mic className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-label={t("বলে পাঠানো", "Sent by voice")} />}
                     {m.text}
                     {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-white/70">{timeLabel(m.at, lang)}</span>}
@@ -338,7 +338,7 @@ export default function ChatClient({
               bubble = (
                 <div className="flex animate-msg items-end gap-2">
                   <BotAvatar />
-                  <div className="max-w-[82%] break-words rounded-3xl rounded-bl-lg border border-slate-200/70 bg-white px-4 py-2.5 text-sm leading-relaxed text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+                  <div className="max-w-[82%] wrap-break-word rounded-3xl rounded-bl-lg border border-slate-200/70 bg-white px-4 py-2.5 text-sm leading-relaxed text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
                     {m.text}
                     {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-slate-400">{timeLabel(m.at, lang)}</span>}
                   </div>

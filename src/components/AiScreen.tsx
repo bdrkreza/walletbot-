@@ -309,7 +309,7 @@ export function VoicePanel({
         <span className="h-2 w-2 animate-pulse rounded-full bg-rose-600" aria-hidden="true" />
         {t("শুনছি", "Listening")}
       </p>
-      <p aria-live="polite" className="min-h-7 w-full break-words text-center text-xl font-semibold leading-7 text-slate-900">
+      <p aria-live="polite" className="min-h-7 w-full wrap-break-word text-center text-xl font-semibold leading-7 text-slate-900">
         {heard || <span className="text-slate-400">{t("বলুন, কী খরচ করলেন…", "Say what you spent…")}</span>}
       </p>
       <Wave />

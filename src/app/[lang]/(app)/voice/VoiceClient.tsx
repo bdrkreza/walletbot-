@@ -311,7 +311,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 py-3">
               <div className="max-w-[86%] rounded-[18px] bg-[#1F2A26] px-5 py-3 text-center text-white" aria-live="polite">
                 <p className="text-[12px] leading-tight text-white/75">{label}</p>
-                <p className="mt-1 break-words text-[16px] font-semibold leading-snug">{text}</p>
+                <p className="mt-1 wrap-break-word text-[16px] font-semibold leading-snug">{text}</p>
                 {phase === "done" && saved && !speech.listening && (
                   <button
                     type="button"
