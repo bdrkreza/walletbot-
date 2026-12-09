@@ -21,6 +21,7 @@ import {
   Plus,
   Receipt,
   Search,
+  SlidersHorizontal,
   Target,
   Trash2,
   Users,
@@ -38,6 +39,7 @@ import { categoryStats } from "@/lib/category-stats";
 import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import type { TransferRow, TxRow } from "@/lib/queries";
+import { matchesQuery } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
 import { deleteTransfer } from "./transfer-actions";
@@ -139,19 +141,7 @@ export default function HomeClient({
     filter === "all" && !q
       ? transfers.filter((x) => x.occurred_on === today && (wallet === "all" || x.from === wallet || x.to === wallet))
       : [];
-  const list = todays.filter(
-    (r) =>
-      (filter === "all" || r.kind === filter) &&
-      (!q ||
-        catName(r).toLowerCase().includes(q) ||
-        (catalog.subName(catName(r), r.sub) ?? "").includes(q) ||
-        (r.note ?? "").toLowerCase().includes(q) ||
-        walletMeta(r.wallet).label.includes(q) ||
-        (lang === "en" &&
-          (nameIn(catName(r), "en").toLowerCase().includes(q) ||
-            (catalog.subName(catName(r), r.sub, "en") ?? "").toLowerCase().includes(q) ||
-            walletLabel(walletMeta(r.wallet), "en").toLowerCase().includes(q)))),
-  );
+  const list = todays.filter((r) => (filter === "all" || r.kind === filter) && matchesQuery(r, q, catalog, lang));
 
   // Today's list by category, biggest first; income and expense never share a group.
   const groups = new Map<string, { key: string; name: string; kind: TxRow["kind"]; rows: TxRow[]; total: number }>();
@@ -343,7 +333,7 @@ export default function HomeClient({
           </div>
         </div>
 
-        <div className="relative">
+        <div className="relative flex gap-2">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -353,6 +343,13 @@ export default function HomeClient({
             placeholder={t("নোট বা খাত খুঁজুন (যেমন: বাজার, বিকাশ)...", "Search notes or categories (e.g. groceries, bKash)...")}
             className="w-full rounded-xl border border-slate-200/90 bg-white py-2 pl-9 pr-3 text-xs transition focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
           />
+          <Link
+            href={q ? `/search?q=${encodeURIComponent(query.trim())}` : "/search"}
+            className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-2.5 text-[11px] font-bold text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t("সব হিসাব", "All entries")}
+          </Link>
         </div>
 
         {todaysTransfers.length > 0 && (
@@ -393,7 +390,16 @@ export default function HomeClient({
             <p className="text-xs font-bold text-slate-700">
               {todays.length === 0 ? t("আজ এখনো কোনো হিসাব নেই", "Nothing recorded today yet") : t("কোনো লেনদেন পাওয়া যায়নি", "No transactions found")}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
+            {q ? (
+              <Link
+                href={`/search?q=${encodeURIComponent(query.trim())}`}
+                className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 hover:underline"
+              >
+                {t("আগের সব হিসাবে খুঁজুন", "Search all past entries")} <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
+            )}
           </div>
         ) : (
           <div className="card-shadow rounded-3xl border border-slate-900/6 bg-white">

@@ -8,7 +8,7 @@ import { AI_PATHS } from "./HeaderBar";
 import { useT } from "./LangProvider";
 
 const TABS = (t: T): { href: string; label: string; icon: LucideIcon; also?: string[] }[] => [
-  { href: "/", label: t("হোম", "Home"), icon: Home, also: ["/dues", "/categories", "/recurring"] },
+  { href: "/", label: t("হোম", "Home"), icon: Home, also: ["/dues", "/categories", "/recurring", "/search"] },
   { href: "/dashboard", label: t("বিশ্লেষণ", "Analytics"), icon: PieChart },
   { href: "/budget", label: t("বাজেট", "Budget"), icon: Target },
   { href: "/account", label: t("অ্যাকাউন্ট", "Account"), icon: UserRound },
