@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   MessageCircle,
   Mic,
+  MoreVertical,
   Pencil,
   PieChart,
   Plus,
@@ -38,7 +39,6 @@ import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
-
 const FILTERS = (t: T) =>
   [
     { key: "all", label: t("সব", "All") },
@@ -92,6 +92,8 @@ export default function HomeClient({
   const [query, setQuery] = useState("");
   const [moreActions, setMoreActions] = useState(false);
   const [moreCats, setMoreCats] = useState(false);
+  const [openKey, setOpenKey] = useState<string | null>();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
@@ -143,6 +145,11 @@ export default function HomeClient({
     groups.set(key, g);
   }
   const byCat = [...groups.values()].sort((a, b) => b.total - a.total);
+  for (const g of byCat) g.rows.sort((a, b) => b.amount - a.amount);
+  /** What an entry is called in the list: its note, else its type, else its category. */
+  const entryTitle = (r: TxRow, category: string) => r.note || catalog.subName(catName(r), r.sub, lang) || category;
+  // The biggest category opens first, until one is opened or closed by hand.
+  const openGroup = openKey === undefined ? byCat[0]?.key : openKey;
 
   function askDelete(r: TxRow) {
     confirm({
@@ -316,93 +323,145 @@ export default function HomeClient({
           />
         </div>
 
-        <div className="space-y-2">
-          {list.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200/70 bg-white p-8 text-center">
-              <Receipt className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-              <p className="text-xs font-bold text-slate-700">
-                {todays.length === 0 ? t("আজ এখনো কোনো হিসাব নেই", "Nothing recorded today yet") : t("কোনো লেনদেন পাওয়া যায়নি", "No transactions found")}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
-            </div>
-          ) : (
-            byCat.map((g) => (
-              <div key={g.key} role="group" aria-label={nameIn(g.name, lang)} className="space-y-2">
-                <div className="flex items-center justify-between gap-2 px-1 pt-1">
-                  <h4 className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-800">
-                    <CatIcon name={g.name} size="sm" />
-                    <span className="truncate">{nameIn(g.name, lang)}</span>
-                    <span className="shrink-0 font-semibold text-slate-400">{t(`${bn(g.rows.length)}টি`, `${g.rows.length}`)}</span>
-                  </h4>
-                  <span className={`font-num shrink-0 text-xs font-extrabold ${g.kind === "income" ? "text-emerald-600" : "text-rose-600"}`}>
-                    {g.kind === "income" ? "+" : "-"}
-                    {shown(g.total)}
-                  </span>
+        {list.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200/70 bg-white p-8 text-center">
+            <Receipt className="mx-auto mb-2 h-8 w-8 text-slate-300" />
+            <p className="text-xs font-bold text-slate-700">
+              {todays.length === 0 ? t("আজ এখনো কোনো হিসাব নেই", "Nothing recorded today yet") : t("কোনো লেনদেন পাওয়া যায়নি", "No transactions found")}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের + বাটনে ট্যাপ করে নতুন হিসাব যোগ করুন", "Tap the + button below to add an entry")}</p>
+          </div>
+        ) : (
+          <div className="card-shadow rounded-3xl border border-slate-900/6 bg-white">
+            {byCat.map((g, gi) => {
+              const isOpen = g.key === openGroup;
+              const label = nameIn(g.name, lang);
+              const income = g.kind === "income";
+              const color = catalog.colorFor(g.name);
+              // The category's colour, paler for each smaller entry.
+              const shade = (i: number) => `color-mix(in srgb, ${color} ${[100, 70, 50, 35][Math.min(i, 3)]}%, white)`;
+              return (
+                <div
+                  key={g.key}
+                  className={`first:rounded-t-3xl last:rounded-b-3xl ${gi ? "border-t border-slate-100" : ""} ${isOpen ? "bg-slate-50/70" : ""}`}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenKey(isOpen ? null : g.key)}
+                    className="flex w-full flex-col gap-2 px-3.5 py-3 text-left"
+                  >
+                    <span className="flex w-full items-center gap-3">
+                      <CatIcon name={g.name} size="lg" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold text-slate-900">{label}</span>
+                        <span className="block truncate text-[11px] text-slate-500">
+                          {t(`${bn(g.rows.length)}টি`, `${g.rows.length}`)} · {g.rows.map((r) => entryTitle(r, label)).join(", ")}
+                        </span>
+                      </span>
+                      <span className={`font-num shrink-0 text-sm font-extrabold ${income ? "text-emerald-600" : "text-rose-600"}`}>
+                        {income ? "+" : "-"}
+                        {shown(g.total)}
+                      </span>
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                    </span>
+                    {g.rows.length > 1 && (
+                      <span className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+                        {g.rows.map((r, i) => (
+                          <span key={r.id} style={{ flex: r.amount, background: shade(i) }} />
+                        ))}
+                      </span>
+                    )}
+                  </button>
+
+                  {isOpen && (
+                    <ul className="pb-1.5 pl-15 pr-1.5">
+                      {g.rows.map((r, i) => {
+                        const w = walletMeta(r.wallet);
+                        const sub = catalog.subName(g.name, r.sub, lang);
+                        const title = entryTitle(r, label);
+                        return (
+                          <li key={r.id} className="relative flex items-center gap-2 border-t border-slate-100">
+                            <span className="h-2 w-2 shrink-0 rounded-xs" style={{ background: shade(i) }} aria-hidden="true" />
+                            <div className="min-w-0 flex-1 py-2">
+                              <p className="truncate text-[13px] font-semibold text-slate-900">{title}</p>
+                              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                                <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
+                                {r.note && sub && <span className="truncate">{sub}</span>}
+                              </p>
+                            </div>
+                            <span className="font-num shrink-0 text-[13px] font-bold text-slate-900">{shown(r.amount)}</span>
+                            <button
+                              type="button"
+                              aria-haspopup="menu"
+                              aria-expanded={menuFor === r.id}
+                              aria-label={t(`${title}: এডিট বা মুছুন`, `${title}: edit or delete`)}
+                              onClick={() => setMenuFor(menuFor === r.id ? null : r.id)}
+                              className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
+                            {menuFor === r.id && (
+                              <>
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  aria-label={t("বন্ধ করুন", "Close")}
+                                  onClick={() => setMenuFor(null)}
+                                  className="fixed inset-0 z-20 cursor-default"
+                                />
+                                <div
+                                  role="menu"
+                                  onKeyDown={(e) => e.key === "Escape" && setMenuFor(null)}
+                                  className="absolute right-1 top-full z-30 -mt-1 w-36 animate-pop overflow-hidden rounded-2xl border border-slate-100 bg-white py-1 shadow-xl"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    autoFocus
+                                    onClick={() => {
+                                      setMenuFor(null);
+                                      openEntry(r.kind, {
+                                        id: r.id,
+                                        kind: r.kind,
+                                        amount: r.amount,
+                                        category: g.name,
+                                        sub: r.sub,
+                                        wallet: r.wallet,
+                                        date: r.occurred_on,
+                                        note: r.note ?? "",
+                                      });
+                                    }}
+                                    className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                                  >
+                                    <Pencil className="h-4 w-4 text-slate-500" />
+                                    {t("এডিট", "Edit")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMenuFor(null);
+                                      askDelete(r);
+                                    }}
+                                    className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                    {t("মুছুন", "Delete")}
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
-                {g.rows.map((r) => {
-                  const name = catName(r);
-                  const w = walletMeta(r.wallet);
-                  const isIncome = r.kind === "income";
-                  return (
-                    <div
-                      key={r.id}
-                      className="card-shadow flex items-center justify-between gap-2.5 rounded-2xl border border-slate-900/6 bg-white p-3 transition hover:-translate-y-px"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-slate-900">{r.note || catalog.subName(name, r.sub, lang) || nameIn(name, lang)}</p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <div className="text-right">
-                          <span className={`font-num block text-xs font-extrabold ${isIncome ? "text-emerald-600" : "text-rose-600"}`}>
-                            {isIncome ? "+" : "-"}
-                            {money(r.amount)}
-                          </span>
-                          {r.note && catalog.subName(name, r.sub, lang) && (
-                            <span className="block max-w-24 truncate text-[10px] text-slate-400">{catalog.subName(name, r.sub, lang)}</span>
-                          )}
-                        </div>
-                        <div className="flex flex-col gap-1 border-l border-slate-100 pl-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openEntry(r.kind, {
-                                id: r.id,
-                                kind: r.kind,
-                                amount: r.amount,
-                                category: name,
-                                sub: r.sub,
-                                wallet: r.wallet,
-                                date: r.occurred_on,
-                                note: r.note ?? "",
-                              })
-                            }
-                            aria-label={t(`${name} এডিট করুন`, `Edit ${nameIn(name, "en")}`)}
-                            className="rounded-lg p-1 text-slate-400 hover:text-blue-600"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => askDelete(r)}
-                            aria-label={t(`${name} মুছুন`, `Delete ${nameIn(name, "en")}`)}
-                            className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))
-          )}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. */}
