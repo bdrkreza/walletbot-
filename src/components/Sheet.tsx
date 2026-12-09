@@ -14,8 +14,11 @@ export function Sheet({
   children,
   tall = true,
   overlay,
+  header,
 }: {
   title: ReactNode;
+  /** Replaces the title row; the title is then kept only for screen readers. */
+  header?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   tall?: boolean;
@@ -36,6 +39,14 @@ export function Sheet({
       >
         <div className="sticky top-0 z-10 border-b border-slate-100 bg-white px-5 pb-3 pt-2.5">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-200" aria-hidden="true" />
+          {header ? (
+            <>
+              <h3 id={titleId} className="sr-only">
+                {title}
+              </h3>
+              {header}
+            </>
+          ) : (
           <div className="flex items-center justify-between gap-2">
             <h3 id={titleId} className="text-base font-bold text-slate-900">
               {title}
@@ -49,6 +60,7 @@ export function Sheet({
               <X className="h-4 w-4" />
             </button>
           </div>
+          )}
         </div>
         {children}
       </div>

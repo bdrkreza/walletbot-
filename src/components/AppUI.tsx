@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2 } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
@@ -8,7 +8,7 @@ import { useCatalog } from "./CatalogProvider";
 import { useLang, useT } from "./LangProvider";
 import { nameIn } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
-import { bn, todayDhaka } from "@/lib/format";
+import { bn, dayLabel, isDate, todayDhaka } from "@/lib/format";
 import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
 import CategoryPicker from "./CategoryPicker";
 import CatIcon from "./CatIcon";
@@ -135,14 +135,11 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
   );
 }
 
-const MODE_BTN: Record<Mode, string> = {
-  expense: "bg-rose-600 text-white",
-  income: "bg-emerald-600 text-white",
-  due: "bg-amber-600 text-white",
+const MODE_TEXT: Record<Mode, string> = {
+  expense: "text-rose-600",
+  income: "text-emerald-600",
+  due: "text-amber-600",
 };
-
-const field =
-  "w-full rounded-xl border border-slate-200 bg-slate-50 focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
 
 function EntrySheet({
   mode: initialMode,
@@ -165,6 +162,7 @@ function EntrySheet({
   const [sub, setSub] = useState<string | null>(tx?.sub ?? null);
   const [picking, setPicking] = useState(false);
   const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? "cash");
+  const [walletOpen, setWalletOpen] = useState(false);
   const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
   const [person, setPerson] = useState("");
   const [date, setDate] = useState(tx?.date ?? todayDhaka());
@@ -214,10 +212,49 @@ function EntrySheet({
     });
   }
 
+  const modes = (
+    [
+      ["expense", t("ব্যয়", "Expense")],
+      ["income", t("আয়", "Income")],
+      ...(tx ? [] : [["due", t("বাকি", "Due")]]),
+    ] as [Mode, string][]
+  );
+  const walletNow = WALLETS.find((w) => w.id === wallet) ?? WALLETS[0];
+  const row = "flex w-full items-center gap-3 px-4 py-3.5 text-left";
+  const rowLabel = "w-16 shrink-0 text-sm font-semibold text-slate-500";
+
   return (
     <Sheet
       title={tx ? t("হিসাব সম্পাদনা করুন", "Edit entry") : t("নতুন হিসাব যোগ করুন", "Add an entry")}
       onClose={onClose}
+      header={
+        <div className="flex items-center justify-between gap-2">
+          <span className="w-8" aria-hidden="true" />
+          <div className="flex rounded-xl bg-slate-100 p-0.5" role="group" aria-label={t("হিসাবের ধরন", "Entry type")}>
+            {modes.map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => chooseMode(m)}
+                className={`rounded-[10px] px-3.5 py-1.5 text-xs font-bold transition ${
+                  mode === m ? `bg-white shadow-sm ${MODE_TEXT[m]}` : "text-slate-500"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("বন্ধ করুন", "Close")}
+            className="rounded-xl bg-slate-100 p-1.5 text-slate-500 hover:text-slate-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      }
       overlay={
         picking &&
         mode !== "due" && (
@@ -235,33 +272,13 @@ function EntrySheet({
         )
       }
     >
-      <form onSubmit={submit} className="space-y-4 p-5">
-        <div className={`grid gap-1.5 rounded-2xl bg-slate-100 p-1 ${tx ? "grid-cols-2" : "grid-cols-3"}`}>
-          {(
-            [
-              ["expense", t("ব্যয় (Expense)", "Expense")],
-              ["income", t("আয় (Income)", "Income")],
-              ...(tx ? [] : [["due", t("বাকি/পাওনা", "Dues")]]),
-            ] as [Mode, string][]
-          ).map(([m, label]) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => chooseMode(m)}
-              className={`rounded-xl py-2 text-xs font-bold transition ${mode === m ? MODE_BTN[m] : "text-slate-600"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div>
-          <label htmlFor="entryAmount" className="mb-1 block text-xs font-bold text-slate-700">
-            {t("টাকার পরিমাণ (Amount)", "Amount")} *
+      <form onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-5">
+        <div className="text-center">
+          <label htmlFor="entryAmount" className="sr-only">
+            {t("টাকার পরিমাণ", "Amount")}
           </label>
-          <div className="relative">
-            <span className="font-num absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-extrabold text-slate-400">৳</span>
+          <div className="flex items-baseline justify-center gap-1">
+            <span className={`font-num text-3xl font-extrabold ${amount ? MODE_TEXT[mode] : "text-slate-300"}`}>৳</span>
             <input
               id="entryAmount"
               inputMode="decimal"
@@ -269,148 +286,153 @@ function EntrySheet({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0"
-              className="font-num w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-2xl font-extrabold focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+              size={Math.max(amount.length, 1)}
+              className="font-num min-w-[1ch] max-w-full bg-transparent text-center text-5xl font-extrabold text-slate-900 placeholder:text-slate-300 focus:outline-hidden"
             />
           </div>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-3 flex justify-center gap-2">
             {[100, 500, 1000].map((n) => (
               <button
                 key={n}
                 type="button"
                 onClick={() => addQuick(n)}
-                className="font-num flex-1 rounded-xl bg-slate-100 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-700"
+                className="font-num rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
               >
-                + ৳{bn(n, lang)}
+                +{bn(n, lang)}
               </button>
             ))}
           </div>
         </div>
 
-        {mode !== "due" ? (
-          <div className="space-y-4">
-            <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">{t("খাত ও ধরন (Category)", "Category")}</p>
-              <button
-                type="button"
-                onClick={() => setPicking(true)}
-                className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 text-left transition hover:border-emerald-400"
-              >
-                <CatIcon name={category} size="lg" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-slate-900">
+        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100">
+          {mode !== "due" ? (
+            <>
+              <button type="button" onClick={() => setPicking(true)} className={`${row} hover:bg-slate-50`}>
+                <span className={rowLabel}>{t("খাত", "Category")}</span>
+                <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                  <CatIcon name={category} size="sm" />
+                  <span className="truncate text-sm font-bold text-slate-900">
                     {nameIn(category, lang)}
-                    {sub && <span className="text-slate-500"> › {catalog.subName(category, sub, lang)}</span>}
-                  </span>
-                  <span className="block truncate text-[11px] text-slate-400">{t(
-                      `${catalog.groupOf(category)?.name ?? "খাত"} · বদলাতে ট্যাপ করুন`,
-                      `${nameIn(catalog.groupOf(category)?.name ?? "", lang) || "Category"} · Tap to change`,
-                    )}
+                    {sub && <span className="font-semibold text-slate-500"> › {catalog.subName(category, sub, lang)}</span>}
                   </span>
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
               </button>
-            </div>
 
-            <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">{t("ওয়ালেট / মাধ্যম (Wallet)", "Wallet")}</p>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")}>
-                {WALLETS.map((w) => {
-                  const active = wallet === w.id;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setWallet(w.id)}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
-                        active ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      <WalletIcon id={w.id} size="sm" />
-                      <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3.5">
-            <div>
-              <p className="mb-1.5 block text-xs font-bold text-slate-700">{t("বাকির ধরন (Due Type)", "Type")}</p>
-              <div className="grid grid-cols-2 gap-2">
+              <div>
                 <button
                   type="button"
-                  aria-pressed={direction === "lent"}
-                  onClick={() => setDirection("lent")}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold ${
-                    direction === "lent" ? "border-2 border-emerald-600 bg-emerald-50 text-emerald-800" : "border border-slate-200 bg-white text-slate-600"
-                  }`}
+                  aria-expanded={walletOpen}
+                  onClick={() => setWalletOpen((o) => !o)}
+                  className={`${row} hover:bg-slate-50`}
                 >
-                  <ArrowDownCircle className="h-4 w-4" />
-                  {t("পাবো (ধার দিয়েছি)", "I lent")}
+                  <span className={rowLabel}>{t("ওয়ালেট", "Wallet")}</span>
+                  <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                    <WalletIcon id={walletNow.id} size="sm" />
+                    <span className="truncate text-sm font-bold text-slate-900">{walletLabel(walletNow, lang)}</span>
+                  </span>
+                  <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition ${walletOpen ? "rotate-90" : ""}`} />
                 </button>
-                <button
-                  type="button"
-                  aria-pressed={direction === "borrowed"}
-                  onClick={() => setDirection("borrowed")}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold ${
-                    direction === "borrowed" ? "border-2 border-rose-600 bg-rose-50 text-rose-800" : "border border-slate-200 bg-white text-slate-600"
-                  }`}
-                >
-                  <ArrowUpCircle className="h-4 w-4" />
-                  {t("দেবো (ধার নিয়েছি)", "I borrowed")}
-                </button>
+                {walletOpen && (
+                  <div className="grid grid-cols-2 gap-2 px-4 pb-3.5" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")}>
+                    {WALLETS.map((w) => {
+                      const active = wallet === w.id;
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setWallet(w.id);
+                            setWalletOpen(false);
+                          }}
+                          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left ring-1 transition ${
+                            active ? "bg-emerald-50 text-emerald-800 ring-emerald-500" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <WalletIcon id={w.id} size="sm" />
+                          <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-            <div>
-              <label htmlFor="duePerson" className="mb-1 block text-xs font-bold text-slate-700">
-                {t("ব্যক্তির নাম (Person Name)", "Person's name")} *
+            </>
+          ) : (
+            <>
+              <div className={row}>
+                <span className={rowLabel}>{t("ধরন", "Type")}</span>
+                <div className="flex flex-1 justify-end gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={direction === "lent"}
+                    onClick={() => setDirection("lent")}
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold ring-1 ${
+                      direction === "lent" ? "bg-emerald-50 text-emerald-800 ring-emerald-500" : "text-slate-500 ring-slate-200"
+                    }`}
+                  >
+                    <ArrowDownCircle className="h-3.5 w-3.5" />
+                    {t("পাবো", "I lent")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={direction === "borrowed"}
+                    onClick={() => setDirection("borrowed")}
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold ring-1 ${
+                      direction === "borrowed" ? "bg-rose-50 text-rose-800 ring-rose-500" : "text-slate-500 ring-slate-200"
+                    }`}
+                  >
+                    <ArrowUpCircle className="h-3.5 w-3.5" />
+                    {t("দেবো", "I borrowed")}
+                  </button>
+                </div>
+              </div>
+              <label htmlFor="duePerson" className={row}>
+                <span className={rowLabel}>{t("কার সাথে", "Person")}</span>
+                <input
+                  id="duePerson"
+                  value={person}
+                  onChange={(e) => setPerson(e.target.value)}
+                  maxLength={60}
+                  placeholder={t("নাম লিখুন", "Name")}
+                  className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+                />
               </label>
-              <input
-                id="duePerson"
-                value={person}
-                onChange={(e) => setPerson(e.target.value)}
-                maxLength={60}
-                placeholder={t("যেমন: তানভীর হাসান, রাকিব...", "e.g. Tanvir Hasan, Rakib...")}
-                className={`${field} px-3.5 py-2.5 text-sm`}
-              />
-            </div>
-          </div>
-        )}
+            </>
+          )}
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label htmlFor="entryDate" className="mb-1 block text-xs font-bold text-slate-700">
-              {t("তারিখ (Date)", "Date")}
-            </label>
+          <label htmlFor="entryDate" className={`${row} relative cursor-pointer hover:bg-slate-50`}>
+            <span className={rowLabel}>{t("তারিখ", "Date")}</span>
+            <span className="flex-1 truncate text-right text-sm font-bold text-slate-900">{isDate(date) ? dayLabel(date, lang) : "—"}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
             <input
               id="entryDate"
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className={`${field} font-num px-3 py-2 text-xs font-semibold`}
+              onClick={(e) => e.currentTarget.showPicker?.()}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
-          </div>
-          <div>
-            <label htmlFor="entryNote" className="mb-1 block text-xs font-bold text-slate-700">
-              {t("নোট (Note)", "Note")}
-            </label>
+          </label>
+
+          <label htmlFor="entryNote" className={row}>
+            <span className="sr-only">{t("নোট", "Note")}</span>
             <input
               id="entryNote"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={100}
-              placeholder={t("সংক্ষিপ্ত বিবরণ...", "Short description...")}
-              className={`${field} px-3 py-2 text-xs`}
+              placeholder={t("নোট লিখুন (না দিলেও চলবে)", "Add a note (optional)")}
+              className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
             />
-          </div>
+          </label>
         </div>
 
         {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-600">
+          <p role="alert" className="text-center text-xs font-semibold text-rose-600">
             {error}
           </p>
         )}
@@ -420,7 +442,7 @@ function EntrySheet({
           disabled={pending}
           className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
         >
-          {pending ? t("সংরক্ষণ হচ্ছে…", "Saving…") : t("হিসাব সংরক্ষণ করুন (Save)", "Save entry")}
+          {pending ? t("সংরক্ষণ হচ্ছে…", "Saving…") : t("সংরক্ষণ করুন", "Save")}
         </button>
       </form>
     </Sheet>
