@@ -6,6 +6,8 @@ import {
   FileSpreadsheet,
   FileText,
   Fingerprint,
+  KeyRound,
+  Trash2,
   Search,
   Check,
   ChevronRight,
@@ -37,6 +39,9 @@ import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
 import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
 import { askNotifyPermission, notifySupported } from "@/lib/notify";
+import { passkeyError, passkeySupported } from "@/lib/passkey";
+import { createClient } from "@/lib/supabase/client";
+import { dayLabel } from "@/lib/format";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -282,6 +287,12 @@ function SecuritySettings() {
   const { toast } = useAppUI();
   const lock = useSyncExternalStore(subscribeLock, lockState, () => "none" as const);
   const [lockOpen, setLockOpen] = useState(false);
+  const [passkeysOpen, setPasskeysOpen] = useState(false);
+  const canPasskey = useSyncExternalStore(
+    () => () => {},
+    passkeySupported,
+    () => false,
+  );
   const notify = useSyncExternalStore(
     () => () => {},
     () => (notifySupported() ? Notification.permission : "unsupported"),
@@ -313,6 +324,15 @@ function SecuritySettings() {
           sub={lock === "none" ? t("বন্ধ", "Off") : lock === "bio" ? t("PIN ও আঙুলের ছাপ চালু", "PIN and fingerprint on") : t("PIN চালু", "PIN on")}
           onClick={() => setLockOpen(true)}
         />
+        {canPasskey && (
+          <Row
+            icon={KeyRound}
+            tile="bg-emerald-50 text-emerald-700"
+            title={t("পাসকি দিয়ে লগইন", "Log in with a passkey")}
+            sub={t("আঙুলের ছাপে লগইন, পাসওয়ার্ড লাগবে না", "Log in with your fingerprint, no password")}
+            onClick={() => setPasskeysOpen(true)}
+          />
+        )}
         <Row
           icon={Bell}
           tile="bg-amber-50 text-amber-700"
@@ -329,6 +349,7 @@ function SecuritySettings() {
           onClick={permission === "default" ? turnOnNotify : undefined}
         />
       </div>
+      {passkeysOpen && <PasskeySheet onClose={() => setPasskeysOpen(false)} />}
       {lockOpen && <LockSheet state={lock} onClose={() => setLockOpen(false)} onDone={(m) => { setLockOpen(false); toast(m); }} />}
     </div>
   );
@@ -453,6 +474,113 @@ function LockSheet({ state, onClose, onDone }: { state: "none" | "pin" | "bio"; 
           </button>
         </form>
       )}
+    </Sheet>
+  );
+}
+
+type PasskeyItem = { id: string; friendly_name?: string; created_at: string; last_used_at?: string };
+
+/** Passkeys for signing in: this account's list, add this phone's, remove one. Stored by Supabase. */
+function PasskeySheet({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const lang = useLang();
+  const { toast } = useAppUI();
+  const [items, setItems] = useState<PasskeyItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void createClient()
+      .auth.passkey.list()
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (error) setError(passkeyError(error, t) ?? "");
+        setItems(data ?? []);
+      });
+    return () => {
+      live = false;
+    };
+  }, [t]);
+
+  async function add() {
+    setBusy(true);
+    setError("");
+    const supabase = createClient();
+    const { error } = await supabase.auth.registerPasskey();
+    if (error) {
+      setError(passkeyError(error, t) ?? "");
+      setBusy(false);
+      return;
+    }
+    const { data } = await supabase.auth.passkey.list();
+    setItems(data ?? []);
+    setBusy(false);
+    toast(t("পাসকি যোগ হয়েছে। এখন আঙুলের ছাপে লগইন করতে পারবেন।", "Passkey added. You can now log in with your fingerprint."));
+  }
+
+  async function remove(id: string) {
+    setBusy(true);
+    setError("");
+    const { error } = await createClient().auth.passkey.delete({ passkeyId: id });
+    setBusy(false);
+    if (error) return setError(t("মোছা গেল না, আবার চেষ্টা করুন।", "Couldn't remove it, please try again."));
+    setItems((all) => (all ?? []).filter((p) => p.id !== id));
+    toast(t("পাসকি মুছে ফেলা হয়েছে", "Passkey removed"));
+  }
+
+  return (
+    <Sheet title={t("পাসকি দিয়ে লগইন", "Log in with a passkey")} onClose={onClose} tall={false}>
+      <div className="space-y-3 p-5">
+        <p className="text-xs leading-relaxed text-slate-500">
+          {t(
+            "পাসকি যোগ করলে লগইন পাতায় \"আঙুলের ছাপ / পাসকি দিয়ে\" চেপে ফোনের আঙুলের ছাপ বা ফেস দিয়েই ঢুকতে পারবেন, পাসওয়ার্ড লাগবে না।",
+            "With a passkey, tap \"Use fingerprint / passkey\" on the login page and sign in with your phone's fingerprint or face, no password needed.",
+          )}
+        </p>
+        {items === null ? (
+          <p className="py-2 text-center text-xs text-slate-400">{t("লোড হচ্ছে…", "Loading…")}</p>
+        ) : items.length > 0 ? (
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl ring-1 ring-slate-100">
+            {items.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <KeyRound className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-slate-800">{p.friendly_name || t("পাসকি", "Passkey")}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {t("যোগ হয়েছে", "Added")} {dayLabel(p.created_at.slice(0, 10), lang)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void remove(p.id)}
+                  disabled={busy}
+                  aria-label={t("পাসকি মুছুন", "Remove passkey")}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="py-1 text-center text-xs text-slate-500">{t("এখনো কোনো পাসকি নেই", "No passkeys yet")}</p>
+        )}
+        {error && (
+          <p role="alert" className="text-center text-xs font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => void add()}
+          disabled={busy}
+          className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+        >
+          <Fingerprint className="h-4 w-4" />
+          {busy ? t("একটু অপেক্ষা…", "One moment…") : t("এই ফোনের পাসকি যোগ করুন", "Add this phone's passkey")}
+        </button>
+      </div>
     </Sheet>
   );
 }

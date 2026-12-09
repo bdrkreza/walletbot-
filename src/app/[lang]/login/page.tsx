@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Mail, Smartphone } from "lucide-react";
+import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
 import { useT } from "@/components/LangProvider";
 import { createClient } from "@/lib/supabase/client";
+import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { normalizePhone, phoneToEmail } from "@/lib/phone";
 
 function GoogleLogo({ size = 18 }: { size?: number }) {
@@ -76,6 +77,12 @@ function LoginCard() {
   const [method, setMethod] = useState<"phone" | "email">("phone");
 
   const normalizedPhone = method === "phone" ? normalizeLocalPhone(phone) : null;
+  const canPasskey = useSyncExternalStore(
+    () => () => {},
+    passkeySupported,
+    () => false,
+  );
+  const [passkeyMsg, setPasskeyMsg] = useState("");
 
   async function submitPhone(e: React.FormEvent) {
     e.preventDefault();
@@ -160,6 +167,25 @@ function LoginCard() {
     }
   }
 
+  /** A passkey added on the account page: the phone's fingerprint or face unlock, no password. */
+  async function signInWithPasskey() {
+    setLoading(true);
+    setFailed(false);
+    setPasskeyMsg("");
+    const supabase = createClient();
+    const { data, error } = await supabase.auth.signInWithPasskey();
+    if (error || !data?.session) {
+      setPasskeyMsg(
+        passkeyError(error, t) ??
+          t("পাসকি পাওয়া যায়নি? আগে লগইন করে অ্যাকাউন্ট পাতা থেকে পাসকি যোগ করুন।", "No passkey? Log in once, then add one on the account page."),
+      );
+      setLoading(false);
+      return;
+    }
+    router.replace("/");
+    router.refresh();
+  }
+
   function openForm(m: "login" | "signup") {
     setMode(m);
     setFormError("");
@@ -223,6 +249,22 @@ function LoginCard() {
             <Smartphone className="h-5 w-5 text-brand" aria-hidden="true" />
             {t("মোবাইল নম্বর বা ইমেইল দিয়ে", "Use mobile number or email")}
           </button>
+          {canPasskey && (
+            <button
+              type="button"
+              onClick={signInWithPasskey}
+              disabled={loading}
+              className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
+            >
+              <Fingerprint className="h-5 w-5 text-brand" aria-hidden="true" />
+              {t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
+            </button>
+          )}
+          {passkeyMsg && (
+            <p role="alert" className="text-center text-sm text-[#c2432b]">
+              {passkeyMsg}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => openForm("signup")}
