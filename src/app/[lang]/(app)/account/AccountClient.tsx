@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CalendarClock,
   Check,
   ChevronRight,
   Download,
@@ -140,6 +141,7 @@ export default function AccountClient({
           <Row icon={Wallet} tile="bg-teal-50 text-teal-600" title={t("মাসিক বেতন (নিজে থেকে যোগ)", "Monthly salary (added automatically)")} sub={salaryText} href="/budget" />
           <Row icon={LayoutGrid} tile="bg-violet-50 text-violet-600" title={t("খাতসমূহ", "Categories")} sub={t("খাত আর ধরন সাজান", "Manage categories and types")} href="/categories" />
           <Row icon={Users} tile="bg-amber-50 text-amber-700" title={t("বাকি ও পাওনা", "Dues")} sub={t("ধার দেওয়া-নেওয়ার তালিকা", "Money you lent and borrowed")} href="/dues" />
+          <Row icon={CalendarClock} tile="bg-indigo-50 text-indigo-600" title={t("নিয়মিত হিসাব", "Repeating entries")} sub={t("ভাড়া, বিল: প্রতি মাসে নিজে থেকে যোগ", "Rent and bills, added every month")} href="/recurring" />
         </div>
       </div>
 

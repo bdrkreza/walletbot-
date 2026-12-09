@@ -2,27 +2,34 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { addRecurringIfDue } from "@/lib/recurring";
 import { addSalaryIfDue } from "@/lib/salary";
 
-/** Called once per visit from the app shell; adds this month's salary when it is due. */
-export async function applyAutoSalary(): Promise<{ added: number | null }> {
+export interface AutoAdded {
+  /** The salary added, or null. */
+  added: number | null;
+  /** Repeating entries added (rent, bills, ...). */
+  recurring: number;
+}
+
+/** Called once per visit from the app shell; adds this month's salary and repeating entries when due. */
+export async function applyAutoSalary(): Promise<AutoAdded> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { added: null };
+  if (!user) return { added: null, recurring: 0 };
 
-  try {
-    const result = await addSalaryIfDue(supabase, user.id);
-    if (result.added) {
-      revalidatePath("/[lang]/dashboard", "page");
-      revalidatePath("/[lang]", "page");
-      revalidatePath("/[lang]/budget", "page");
-      revalidatePath("/[lang]/voice", "page");
-    }
-    return result;
-  } catch (error) {
-    console.error("auto salary failed", error);
-    return { added: null };
-  }
+  const [salary, recurring] = await Promise.all([
+    addSalaryIfDue(supabase, user.id).catch((error) => {
+      console.error("auto salary failed", error);
+      return { added: null };
+    }),
+    addRecurringIfDue(supabase).catch((error) => {
+      console.error("recurring entries failed", error);
+      return { count: 0, total: 0 };
+    }),
+  ]);
+  if (salary.added || recurring.count) revalidatePath("/[lang]", "layout");
+  return { added: salary.added, recurring: recurring.count };
 }

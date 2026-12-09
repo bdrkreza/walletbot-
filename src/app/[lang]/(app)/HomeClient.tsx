@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUpCircle,
   ArrowUpRight,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -65,6 +66,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("বাজেট", "Budget"), icon: Target, tone: "bg-teal-50 text-teal-600", href: "/budget" },
   { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, tone: "bg-sky-50 text-sky-600", href: "/dashboard" },
   { label: t("খাতসমূহ", "Categories"), icon: LayoutGrid, tone: "bg-orange-50 text-orange-600", href: "/categories" },
+  { label: t("নিয়মিত হিসাব", "Repeating"), icon: CalendarClock, tone: "bg-indigo-50 text-indigo-600", href: "/recurring" },
 ];
 
 /** Categories shown before "আরও দেখুন". */
