@@ -24,7 +24,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Suspense fallback={<HeaderFallback />}>
               <AppHeader />
             </Suspense>
-            <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto">{children}</main>
+            <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-y-contain">{children}</main>
             <BottomNav />
             <AutoSalary />
             <InstallPrompt />
