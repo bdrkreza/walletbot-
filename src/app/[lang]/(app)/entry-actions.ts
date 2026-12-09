@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCatalog } from "@/lib/custom-categories";
-import { actionT } from "@/lib/i18n-action";
+import { budgetWarnings } from "@/lib/budget-alert";
+import { actionLang, actionT } from "@/lib/i18n-action";
 import type { T } from "@/lib/i18n";
 import { missingColumn, writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
@@ -11,6 +12,8 @@ import { isWallet } from "@/lib/wallets";
 export interface ActionResult {
   ok: boolean;
   message: string;
+  /** A budget now 80% used or more, after an expense was saved. */
+  warning?: string;
 }
 
 export interface EntryInput {
@@ -84,6 +87,11 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     .single();
   if (catError) return failed(t);
 
+  const warn = async () =>
+    kind === "expense"
+      ? (await budgetWarnings(supabase, [{ category, date: input.date }], await actionLang()).catch(() => []))[0]
+      : undefined;
+
   const row = {
     category_id: cat.id,
     kind,
@@ -100,13 +108,13 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     const { error } = await writeTx(row, (v) => supabase.from("transactions").update(v).eq("id", input.id!));
     if (error) return failed(t);
     refreshAll();
-    return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated") };
+    return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated"), warning: await warn() };
   }
 
   const { error } = await writeTx({ ...row, source: "text" }, (v) => supabase.from("transactions").insert(v));
   if (error) return failed(t);
   refreshAll();
-  return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved") };
+  return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"), warning: await warn() };
 }
 
 export async function deleteTx(id: string): Promise<ActionResult> {

@@ -228,6 +228,10 @@ export default function ChatClient({
       });
       if (!res.ok) throw new Error(String(res.status));
       patch(m.id, { status: "saved" });
+      const data: { warnings?: string[] } = await res.json().catch(() => ({}));
+      if (data.warnings?.length) {
+        setMsgs((all) => [...all, { id: id(), kind: "bot", text: `⚠ ${data.warnings!.join("\n⚠ ")}`, at: Date.now() }]);
+      }
     } catch {
       patch(m.id, { status: "error" });
     }

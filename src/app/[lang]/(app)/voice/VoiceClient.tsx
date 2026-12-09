@@ -121,7 +121,8 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
         body: JSON.stringify({ entries, rawText: heard.text, source: heard.source, messageId: heard.messageId }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      const data: { saved: number; ids?: SavedIds } = await res.json();
+      const data: { saved: number; ids?: SavedIds; warnings?: string[] } = await res.json();
+      if (data.warnings?.length) toast(`⚠ ${data.warnings.join(" · ")}`);
       setSaved({ count: data.saved, ids: data.ids ?? { transactions: [], debts: [] } });
       setHeard(null);
       setEntries([]);

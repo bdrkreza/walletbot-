@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { budgetWarnings } from "@/lib/budget-alert";
 import { getCatalog } from "@/lib/custom-categories";
+import { actionLang } from "@/lib/i18n-action";
 import type { ParsedEntry } from "@/lib/parse";
 import { writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
@@ -92,5 +94,8 @@ export async function POST(request: Request) {
       .eq("kind", "entries");
   }
 
-  return NextResponse.json({ saved: entries.length, ids: saved });
+  const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: e.category.trim() || "অন্যান্য", date: e.date }));
+  const warnings = expenses.length ? await budgetWarnings(supabase, expenses, await actionLang()).catch(() => []) : [];
+
+  return NextResponse.json({ saved: entries.length, ids: saved, warnings });
 }

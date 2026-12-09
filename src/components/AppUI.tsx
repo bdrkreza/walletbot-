@@ -62,7 +62,8 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((message: string) => {
     setToastText(message);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToastText(null), 2400);
+    // Longer messages (budget warnings) stay up longer.
+    timer.current = setTimeout(() => setToastText(null), message.length > 40 ? 5000 : 2400);
   }, []);
 
   const ui = useMemo<AppUI>(
@@ -126,8 +127,8 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
         }`}
       >
         {toastText && (
-          <div className="flex items-center gap-2 whitespace-nowrap rounded-full bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+          <div className="flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:max-w-88">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             {toastText}
           </div>
         )}
@@ -231,7 +232,7 @@ function EntrySheet({
         return;
       }
       onClose();
-      toast(res.message);
+      toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
       if (mode === "due") router.push("/dues");
     });
   }
