@@ -460,7 +460,12 @@ export interface CustomCategory {
   color: string;
   /** The id of the group it sits in. */
   group: string;
-  subs: { id: string; name: string }[];
+  /**
+   * The category's types. On a row of one of the app's categories these are the user's
+   * changes: new types, new names for the app's types (same id), and hidden: true for
+   * the app's types the user deleted.
+   */
+  subs: { id: string; name: string; hidden?: boolean }[];
 }
 
 /** Icons a user's category can take (names as in components/CatIcon). */
@@ -509,7 +514,7 @@ function customDef(c: CustomCategory): CategoryDef {
     tile: "",
     tint: tintOf(c.color),
     customId: c.id,
-    subs: c.subs.map((s) => ({ ...s, en: "" })),
+    subs: c.subs.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name, en: "" })),
   };
 }
 
@@ -558,12 +563,12 @@ export interface Catalog {
 
 function build(custom: CustomCategory[]): Catalog {
   const extra = new Map<string, CategoryDef[]>();
-  // Types the user added to the app's own categories, stored on that category's row.
-  const addedTypes = new Map<string, SubCategory[]>();
+  // The user's changes to the app's own categories' types, stored on that category's row.
+  const addedTypes = new Map<string, CustomCategory["subs"]>();
   const kept: CustomCategory[] = [];
   for (const c of custom) {
     if (BUILT_IN.has(c.name)) {
-      if (c.subs.length) addedTypes.set(c.name, c.subs.map((s) => ({ ...s, en: "" })));
+      if (c.subs.length) addedTypes.set(c.name, c.subs);
       continue;
     }
     const g = GROUPS.find((x) => x.id === c.group && x.kind === c.kind) ?? fallbackGroup(c.kind);
@@ -571,8 +576,15 @@ function build(custom: CustomCategory[]): Catalog {
     kept.push(c);
   }
   const withAdded = (c: CategoryDef): CategoryDef => {
-    const more = addedTypes.get(c.name)?.filter((s) => !c.subs.some((b) => b.id === s.id));
-    return more?.length ? { ...c, subs: [...c.subs, ...more] } : c;
+    const changes = addedTypes.get(c.name);
+    if (!changes) return c;
+    const own = c.subs.flatMap((b) => {
+      const ch = changes.find((s) => s.id === b.id);
+      if (ch?.hidden) return [];
+      return [ch ? { ...b, name: ch.name } : b];
+    });
+    const more = changes.filter((s) => !s.hidden && !c.subs.some((b) => b.id === s.id)).map((s) => ({ id: s.id, name: s.name, en: "" }));
+    return { ...c, subs: [...own, ...more] };
   };
   const groups = GROUPS.map((g) => ({ ...g, categories: [...g.categories.map(withAdded), ...(extra.get(g.id) ?? [])] }));
   const all = groups.flatMap((g) => g.categories);

@@ -5,7 +5,7 @@ import { BASE_CATALOG, catalogFor, type Catalog, type CustomCategory } from "@/l
 
 interface CatalogState {
   custom: Promise<CustomCategory[]>;
-  /** Made in this visit and not yet in the server's list. */
+  /** Made or changed in this visit, maybe not yet in the server's list. */
   added: CustomCategory[];
   add: (c: CustomCategory) => void;
   forget: (id: string) => void;
@@ -32,8 +32,11 @@ export function useCatalog(): Catalog {
   const added = ctx?.added;
   return useMemo(() => {
     if (!server) return BASE_CATALOG;
-    const fresh = (added ?? []).filter((a) => !server.some((s) => s.id === a.id));
-    return catalogFor(fresh.length ? [...server, ...fresh] : server);
+    if (!added?.length) return catalogFor(server);
+    // A row changed in this visit (say, a renamed type) wins over the server's older copy.
+    const merged = server.map((s) => added.find((a) => a.id === s.id) ?? s);
+    const fresh = added.filter((a) => !server.some((s) => s.id === a.id));
+    return catalogFor([...merged, ...fresh]);
   }, [server, added]);
 }
 

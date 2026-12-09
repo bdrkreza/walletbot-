@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  BASE_CATALOG,
   CUSTOM_COLORS,
   CUSTOM_ICONS,
   GROUPS,
@@ -228,4 +229,82 @@ export async function addType(categoryName: string, typeName: string): Promise<T
 
   revalidatePath("/[lang]", "layout");
   return { ok: true, message: t(`"${name}" ধরন যোগ হয়েছে।`, `Type "${name}" added.`), sub: sub.id, category: asCategory(data as Row) };
+}
+
+type TypeChange = { ok: true; message: string; category: CustomCategory } | { ok: false; message: string };
+
+/** The category and its stored row (null when the user has none yet), for changing its types. */
+async function typeTarget(categoryName: string, id: string, t: T) {
+  const catalog = await getCatalog();
+  const def = catalog.categoryDef(String(categoryName ?? ""));
+  if (!def || !def.subs.some((s) => s.id === id)) return { ok: false as const, message: t("ধরনটি পাওয়া যায়নি।", "Type not found.") };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("categories").select(COLS).eq("name", def.name).maybeSingle();
+  if (error) {
+    if (missingColumn(error, "subs") || missingColumn(error, "icon")) return { ok: false as const, message: NEED_SQL(t) };
+    return { ok: false as const, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
+  // A type that comes with the app is changed by a note on the row, never removed from it.
+  const appType = !def.customId && !!BASE_CATALOG.categoryDef(def.name)?.subs.some((s) => s.id === id);
+  return { ok: true as const, def, row: data as Row | null, appType, supabase };
+}
+
+/** Stores a category's new list of types, making its row when it has none. */
+async function storeTypes(
+  target: Extract<Awaited<ReturnType<typeof typeTarget>>, { ok: true }>,
+  subs: CustomCategory["subs"],
+  t: T,
+): Promise<{ ok: true; row: Row } | { ok: false; message: string }> {
+  const { def, row, supabase } = target;
+  if (subs.length > SUBS_MAX) return { ok: false, message: t("এই খাতে আর পরিবর্তন রাখা যাবে না।", "This category can't take more changes.") };
+  const { data, error } = row
+    ? await supabase.from("categories").update({ subs }).eq("id", row.id).select(COLS).single()
+    : await supabase.from("categories").insert({ name: def.name, kind: def.kind, color: def.color, subs }).select(COLS).single();
+  if (error) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  return { ok: true, row: data as Row };
+}
+
+const rowCategory = (r: Row, icon: string): CustomCategory => ({ ...toCategory(r), icon: r.icon ?? icon, group: r.group_id ?? "" });
+
+/** Gives a type a new name; its entries keep it. */
+export async function renameType(categoryName: string, id: string, typeName: string): Promise<TypeChange> {
+  const t = await actionT();
+  const name = String(typeName ?? "").trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, message: t("ধরনের নাম দিন।", "Enter a type name.") };
+  if (name.length > SUB_MAX) return { ok: false, message: t(`ধরনের নাম ${SUB_MAX} অক্ষরের মধ্যে রাখুন।`, `Keep type names under ${SUB_MAX} characters.`) };
+  const target = await typeTarget(categoryName, id, t);
+  if (!target.ok) return target;
+  if (target.def.subs.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) {
+    return { ok: false, message: t(`"${name}" নামে ধরন আগেই আছে।`, `A type named "${name}" already exists.`) };
+  }
+
+  const stored = target.row?.subs ?? [];
+  const subs = stored.some((s) => s.id === id)
+    ? stored.map((s) => (s.id === id ? { id, name } : s))
+    : [...stored, { id, name }];
+  const saved = await storeTypes(target, subs, t);
+  if (!saved.ok) return saved;
+
+  revalidatePath("/[lang]", "layout");
+  return { ok: true, message: t("ধরনের নাম বদলানো হয়েছে।", "Type renamed."), category: rowCategory(saved.row, target.def.icon) };
+}
+
+/** Deletes a type; its entries stay in the category without a type. */
+export async function deleteType(categoryName: string, id: string): Promise<TypeChange> {
+  const t = await actionT();
+  const target = await typeTarget(categoryName, id, t);
+  if (!target.ok) return target;
+
+  const stored = target.row?.subs ?? [];
+  const old = target.def.subs.find((s) => s.id === id)!;
+  const subs = target.appType
+    ? [...stored.filter((s) => s.id !== id), { id, name: old.name, hidden: true }]
+    : stored.filter((s) => s.id !== id);
+  const saved = await storeTypes(target, subs, t);
+  if (!saved.ok) return saved;
+
+  await target.supabase.from("transactions").update({ subcategory: null }).eq("category_id", saved.row.id).eq("subcategory", id);
+
+  revalidatePath("/[lang]", "layout");
+  return { ok: true, message: t(`"${old.name}" ধরন মুছে ফেলা হয়েছে।`, `Type "${old.name}" deleted.`), category: rowCategory(saved.row, target.def.icon) };
 }

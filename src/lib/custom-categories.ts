@@ -16,10 +16,12 @@ type Row = {
 
 const subsOf = (value: unknown): CustomCategory["subs"] =>
   Array.isArray(value)
-    ? value.filter(
-        (s): s is { id: string; name: string } =>
-          !!s && typeof s === "object" && typeof s.id === "string" && typeof s.name === "string",
-      )
+    ? value
+        .filter(
+          (s): s is { id: string; name: string; hidden?: unknown } =>
+            !!s && typeof s === "object" && typeof s.id === "string" && typeof s.name === "string",
+        )
+        .map((s) => (s.hidden === true ? { id: s.id, name: s.name, hidden: true } : { id: s.id, name: s.name }))
     : [];
 
 /**
