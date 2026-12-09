@@ -335,6 +335,69 @@ export async function parseReceipt(
   return firstThatAnswers(providers, "Set GEMINI_API_KEY or ANTHROPIC_API_KEY to read photos");
 }
 
+/* ---------- Free text (the monthly summary) ---------- */
+
+/** A short plain-text answer, from the first provider that gives one. */
+export async function generateText(system: string, prompt: string): Promise<string> {
+  const env = process.env;
+  const providers: [string, () => Promise<string>][] = [];
+  if (env.GROQ_API_KEY) {
+    providers.push([
+      "groq",
+      async () => {
+        const data = await post(
+          "https://api.groq.com/openai/v1/chat/completions",
+          { Authorization: `Bearer ${env.GROQ_API_KEY}` },
+          { model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] },
+        );
+        const text = data?.choices?.[0]?.message?.content;
+        if (typeof text !== "string" || !text.trim()) throw new ParseError("failed", "Groq: empty response");
+        return text.trim();
+      },
+    ]);
+  }
+  if (env.GEMINI_API_KEY) {
+    providers.push([
+      "gemini",
+      async () => {
+        const data = await post(
+          `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+          { "x-goog-api-key": env.GEMINI_API_KEY! },
+          { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] },
+        );
+        const parts: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
+        const text = parts.map((p) => p.text ?? "").join("").trim();
+        if (!text) throw new ParseError("failed", "Gemini: empty response");
+        return text;
+      },
+    ]);
+  }
+  if (env.ANTHROPIC_API_KEY) {
+    providers.push([
+      "claude",
+      async () => {
+        const client = new Anthropic();
+        try {
+          const response = await client.messages.create({
+            model: ANTHROPIC_MODEL,
+            max_tokens: 2000,
+            system,
+            output_config: { effort: "low" },
+            messages: [{ role: "user", content: prompt }],
+          });
+          const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+          if (response.stop_reason === "refusal" || !text) throw new ParseError("failed", "Claude: no answer");
+          return text;
+        } catch (error) {
+          if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
+          throw error;
+        }
+      },
+    ]);
+  }
+  return firstThatAnswers(providers, "Set GROQ_API_KEY or GEMINI_API_KEY");
+}
+
 async function firstThatAnswers<R>(providers: [string, () => Promise<R>][], notConfigured: string): Promise<R> {
   if (providers.length === 0) throw new ParseError("not_configured", notConfigured);
   let rateLimited = false;
