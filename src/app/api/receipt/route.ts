@@ -1,0 +1,59 @@
+import { NextResponse } from "next/server";
+import { getCatalog } from "@/lib/custom-categories";
+import { todayDhaka } from "@/lib/format";
+import { actionLang } from "@/lib/i18n-action";
+import { tFor } from "@/lib/i18n";
+import { ParseError, parseReceipt, type ImageType } from "@/lib/parse";
+import { createClient } from "@/lib/supabase/server";
+
+// Reading a photo takes longer than text, and a fallback may follow.
+export const maxDuration = 60;
+
+const TYPES: ImageType[] = ["image/jpeg", "image/png", "image/webp"];
+/** Base64 length cap (~3 MB of image); the page shrinks photos well below this. */
+const MAX_BASE64 = 4_000_000;
+
+/** A photo of a receipt, bill or payment screenshot, turned into entries to confirm, like /api/parse. */
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  const image = typeof body?.image === "string" ? body.image : "";
+  const type = TYPES.find((x) => x === body?.type);
+  if (!type || !image || image.length > MAX_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(image)) {
+    return NextResponse.json({ error: "invalid_image" }, { status: 400 });
+  }
+
+  const lang = await actionLang();
+  const t = tFor(lang);
+  try {
+    const result = await parseReceipt(image, type, todayDhaka(), await getCatalog(), lang);
+    const label = t("📷 রসিদের ছবি", "📷 Receipt photo");
+
+    let messageId: string | null = null;
+    const { data: saved, error: saveError } = await supabase
+      .from("chat_messages")
+      .insert([
+        { kind: "user", text: label },
+        { kind: "bot", text: result.reply },
+        ...(result.entries.length > 0 ? [{ kind: "entries", entries: result.entries, raw_text: label, status: "pending" }] : []),
+      ])
+      .select("id, kind");
+    if (saveError) console.error("chat history save failed", saveError.message);
+    else messageId = saved?.find((r) => r.kind === "entries")?.id ?? null;
+
+    return NextResponse.json({ ...result, messageId });
+  } catch (error) {
+    if (error instanceof ParseError && error.code === "rate_limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+    if (error instanceof ParseError && error.code === "not_configured") {
+      console.error("No vision-capable AI key: add GEMINI_API_KEY or ANTHROPIC_API_KEY");
+      return NextResponse.json({ error: "server_config" }, { status: 500 });
+    }
+    console.error("receipt failed", error);
+    return NextResponse.json({ error: "parse_failed" }, { status: 500 });
+  }
+}

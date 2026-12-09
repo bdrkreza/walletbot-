@@ -11,6 +11,7 @@ import { money } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
+import { shrinkPhoto } from "@/lib/image";
 import { takePendingMessage } from "@/lib/speech";
 import { useSpeech } from "@/lib/useSpeech";
 import { nameIn } from "@/lib/categories";
@@ -153,6 +154,7 @@ export default function ChatClient({
   const [busy, setBusy] = useState(false);
   const nextId = useRef(history.length + 1);
   const endRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   const speech = useSpeech((text) => void send(text, "voice"));
   // "Type" while listening moves what was heard into a fresh text box.
   const [typed, setTyped] = useState({ key: 0, text: "" });
@@ -187,27 +189,7 @@ export default function ChatClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: clean, source }),
       });
-      if (!res.ok) throw new Error(String(res.status));
-      const data: { entries: ParsedEntry[]; reply: string; messageId: string | null } = await res.json();
-      const at = Date.now();
-      setMsgs((all) => [
-        ...all,
-        { id: id(), kind: "bot", text: data.reply, at },
-        ...(data.entries.length > 0
-          ? [
-              {
-                id: id(),
-                kind: "entries" as const,
-                entries: data.entries,
-                rawText: clean,
-                source,
-                dbId: data.messageId,
-                status: "pending" as const,
-                at,
-              },
-            ]
-          : []),
-      ]);
+      await showReply(res, clean, source);
     } catch {
       setMsgs((all) => [
         ...all,
@@ -216,6 +198,55 @@ export default function ChatClient({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** A receipt photo: shrunk here, read by the AI, answered like a typed message. */
+  async function sendPhoto(file: File) {
+    if (busy) return;
+    setBusy(true);
+    const label = t("📷 রসিদের ছবি", "📷 Receipt photo");
+    setMsgs((all) => [...all, { id: id(), kind: "user", text: label, at: Date.now() }]);
+    try {
+      const photo = await shrinkPhoto(file);
+      const res = await fetch("/api/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: photo.data, type: photo.type }),
+      });
+      await showReply(res, label, "text");
+    } catch {
+      setMsgs((all) => [
+        ...all,
+        { id: id(), kind: "bot", text: t("ছবিটি পড়া গেল না। আরও পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন।", "Couldn't read that photo. Try again with a clearer one."), at: Date.now() },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The bot's reply and the entries card for an answer from /api/parse or /api/receipt. */
+  async function showReply(res: Response, rawText: string, source: "text" | "voice") {
+    if (!res.ok) throw new Error(String(res.status));
+    const data: { entries: ParsedEntry[]; reply: string; messageId: string | null } = await res.json();
+    const at = Date.now();
+    setMsgs((all) => [
+      ...all,
+      { id: id(), kind: "bot", text: data.reply, at },
+      ...(data.entries.length > 0
+        ? [
+            {
+              id: id(),
+              kind: "entries" as const,
+              entries: data.entries,
+              rawText,
+              source,
+              dbId: data.messageId,
+              status: "pending" as const,
+              at,
+            },
+          ]
+        : []),
+    ]);
   }
 
   async function save(m: Extract<Msg, { kind: "entries" }>) {
@@ -305,10 +336,23 @@ export default function ChatClient({
             side={{ label: t("ফর্মে যোগ", "Add with form"), icon: Plus, onClick: () => openEntry() }}
             startWriting
             placeholder={t("হিসাব লিখুন…", "Type an entry…")}
+            onPhoto={() => photoRef.current?.click()}
           />
         )
       }
     >
+      <input
+        ref={photoRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void sendPhoto(file);
+        }}
+      />
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="no-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3" aria-live="polite">
           {msgs.map((m) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUp, BotMessageSquare, Keyboard, Mic, MoreVertical, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUp, BotMessageSquare, Camera, Keyboard, Mic, MoreVertical, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/components/LangProvider";
@@ -127,6 +127,7 @@ export function AiControls({
   placeholder: placeholderProp,
   initialDraft = "",
   micStartsListening = false,
+  onPhoto,
 }: {
   listening: boolean;
   supported: boolean;
@@ -144,6 +145,8 @@ export function AiControls({
   initialDraft?: string;
   /** In the text box, the mic button starts listening instead of switching to the big mic. */
   micStartsListening?: boolean;
+  /** When set, a camera button beside the text box: read entries from a receipt photo. */
+  onPhoto?: () => void;
 }) {
   const t = useT();
   const placeholder = placeholderProp ?? t("লিখুন: দুপুরে ভাত ১২০ টাকা", "Type: Lunch 120");
@@ -180,6 +183,17 @@ export function AiControls({
             className="round-btn h-11! w-11! shrink-0 disabled:opacity-60"
           >
             <Mic className="h-5 w-5" />
+          </button>
+        )}
+        {onPhoto && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onPhoto}
+            aria-label={t("রসিদের ছবি থেকে হিসাব", "Add from a receipt photo")}
+            className="round-btn h-11! w-11! shrink-0 disabled:opacity-60"
+          >
+            <Camera className="h-5 w-5" />
           </button>
         )}
         <label htmlFor="aiInput" className="sr-only">

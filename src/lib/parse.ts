@@ -263,3 +263,88 @@ export async function parseEntries(
   }
   throw new ParseError(rateLimited ? "rate_limited" : "failed", "All providers failed");
 }
+
+/* ---------- Receipt photos ---------- */
+
+export type ImageType = "image/jpeg" | "image/png" | "image/webp";
+
+const RECEIPT_NOTE = `
+
+The message is a photo: a shop receipt, a bill, or a bKash / Nagad / bank message or app screenshot.
+Read it and make entries. Usually that is one expense for the total paid (not one per line item), unless it clearly shows several separate payments.
+Use the date printed on it when there is one, else today. For a bKash/Nagad/bank screenshot, set wallet to that account; money received is income.
+If no amount can be read, return no entries and say so in reply.`;
+
+async function receiptViaGemini(key: string, image: string, type: ImageType, ctx: Ctx): Promise<ParseResult> {
+  const data = await post(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+    { "x-goog-api-key": key },
+    {
+      systemInstruction: { parts: [{ text: SYSTEM + RECEIPT_NOTE }] },
+      contents: [{ role: "user", parts: [{ inlineData: { mimeType: type, data: image } }, { text: userText("(see the photo)", ctx) }] }],
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA },
+    },
+  );
+  const parts: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
+  const content = parts.map((p) => p.text ?? "").join("");
+  if (!content) throw new ParseError("failed", "Gemini: empty response");
+  return clean(content, ctx.catalog);
+}
+
+async function receiptViaClaude(image: string, type: ImageType, ctx: Ctx): Promise<ParseResult> {
+  const client = new Anthropic();
+  try {
+    const response = await client.messages.create({
+      model: ANTHROPIC_MODEL,
+      max_tokens: 2000,
+      system: SYSTEM + RECEIPT_NOTE,
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: type, data: image } },
+            { type: "text", text: userText("(see the photo)", ctx) },
+          ],
+        },
+      ],
+    });
+    if (response.stop_reason === "refusal") return { entries: [], reply: tFor(ctx.lang)("ছবিটি পড়া গেল না।", "Couldn't read that photo.") };
+    const block = response.content.find((b) => b.type === "text");
+    if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
+    return clean(block.text, ctx.catalog);
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
+    throw error;
+  }
+}
+
+/** Entries read from a photo of a receipt, bill or payment screenshot (base64, no data: prefix). */
+export async function parseReceipt(
+  image: string,
+  type: ImageType,
+  today: string,
+  catalog: Catalog = BASE_CATALOG,
+  lang: Lang = "bn",
+): Promise<ParseResult> {
+  const ctx: Ctx = { today, catalog, lang };
+  const env = process.env;
+  const providers: [string, () => Promise<ParseResult>][] = [];
+  if (env.GEMINI_API_KEY) providers.push(["gemini", () => receiptViaGemini(env.GEMINI_API_KEY!, image, type, ctx)]);
+  if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => receiptViaClaude(image, type, ctx)]);
+  return firstThatAnswers(providers, "Set GEMINI_API_KEY or ANTHROPIC_API_KEY to read photos");
+}
+
+async function firstThatAnswers<R>(providers: [string, () => Promise<R>][], notConfigured: string): Promise<R> {
+  if (providers.length === 0) throw new ParseError("not_configured", notConfigured);
+  let rateLimited = false;
+  for (const [name, run] of providers) {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof ParseError && error.code === "rate_limited") rateLimited = true;
+      console.error(`${name} failed, trying next`, error instanceof Error ? error.message : error);
+    }
+  }
+  throw new ParseError(rateLimited ? "rate_limited" : "failed", "All providers failed");
+}
