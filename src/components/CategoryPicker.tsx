@@ -34,7 +34,7 @@ export function GroupHeader({
   return (
     <div className="mb-2 flex items-center gap-2">
       <span
-        className={`h-2.5 w-2.5 shrink-0 rounded-[4px] ${group.dot}`}
+        className={`h-2.5 w-2.5 shrink-0 rounded-sm ${group.dot}`}
         aria-hidden="true"
       />
       <h4 className="shrink-0 text-xs font-bold text-slate-800">

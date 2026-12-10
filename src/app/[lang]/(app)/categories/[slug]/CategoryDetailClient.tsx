@@ -89,7 +89,7 @@ export default function CategoryDetailClient({
     <div className="space-y-4 px-4 pb-6 pt-3.5">
       {/* Hero: the month against the limit */}
       <section
-        className="-mx-4 -mt-3.5 rounded-b-[32px] px-4 pb-14 pt-4 text-white"
+        className="-mx-4 -mt-3.5 rounded-b-4xl px-4 pb-14 pt-4 text-white"
         style={{ background: `color-mix(in oklab, ${color} 45%, #052e22)` }}
       >
         <div className="flex items-center justify-between">

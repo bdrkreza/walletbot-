@@ -112,7 +112,7 @@ function Jar({
         style={{ height: `${h}%`, background: l.fill }}
       >
         {h > 0 && h < 100 && (
-          <svg viewBox="0 0 120 10" preserveAspectRatio="none" className="absolute inset-x-0 -top-[7px] h-2 w-full">
+          <svg viewBox="0 0 120 10" preserveAspectRatio="none" className="absolute inset-x-0 -top-1.75 h-2 w-full">
             <path d={`${wave} V10 H0Z`} fill={l.fill} className="transition-[fill] duration-700" />
             <path d={wave} fill="none" stroke={l.line} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
           </svg>
