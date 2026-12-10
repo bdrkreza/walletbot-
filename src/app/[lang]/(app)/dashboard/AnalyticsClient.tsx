@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronRight, Sparkles } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -110,6 +110,10 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
         <Link href="/calendar" className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300">
           <CalendarDays className="h-4 w-4 text-sky-600" />
           {t("খরচের ক্যালেন্ডার", "Spending calendar")}
+        </Link>
+        <Link href="/year" className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300">
+          <BarChart3 className="h-4 w-4 text-orange-600" />
+          {t("বছরের হিসাব", "Year in review")}
         </Link>
       </div>
 
