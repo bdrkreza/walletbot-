@@ -313,6 +313,11 @@ export default function HomeClient({
                 {t("সব দেখুন", "Show all")}
               </button>
             )}
+            {!month && tracked && (
+              <Link href="/balance" className="text-[11px] font-semibold text-emerald-600 hover:underline">
+                {t("গ্রাফ", "Graph")}
+              </Link>
+            )}
             {!month && (
               <button type="button" onClick={() => setBalanceOpen(true)} className="text-[11px] font-semibold text-emerald-600 hover:underline">
                 {tracked ? t("ব্যালেন্স ঠিক করুন", "Fix balances") : t("আসল ব্যালেন্স দিন", "Set real balances")}

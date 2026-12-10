@@ -1,6 +1,15 @@
 @import "tailwindcss";
 
 :root {
+  /* Charts (validated for colour-blind readers, light and dark): series 1 blue, series 2 orange,
+   * and a one-hue blue ramp for magnitude, light (little) to dark (a lot). */
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --heat-1: #cce3fd;
+  --heat-2: #84b9f3;
+  --heat-3: #338ced;
+  --heat-4: #1b64be;
+  --heat-5: #0e3d7e;
   --background: #e9eef0;
   --shell: #f4f7f6;
   --foreground: #0f172a;
@@ -555,4 +564,17 @@
 .dark .hover\:text-red-800:hover { color: #fecaca; }
 .dark .text-red-900, .dark .text-red-900\/80 { color: #fee2e2; }
 .dark .hover\:text-red-900:hover { color: #fee2e2; }
+}
+
+/* Charts in dark mode: the same hues stepped for the dark surface; the ramp runs dark (little) to light (a lot). */
+@media screen {
+  .dark {
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --heat-1: #0f4a96;
+    --heat-2: #1b64be;
+    --heat-3: #338ced;
+    --heat-4: #6aabf1;
+    --heat-5: #b6d5f8;
+  }
 }
