@@ -3,6 +3,7 @@
 import {
   AlarmClock,
   AlertTriangle,
+  Flame,
   ArrowDownCircle,
   ArrowDownLeft,
   ArrowLeftRight,
@@ -48,6 +49,7 @@ import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { notifyOnce } from "@/lib/notify";
 import { matchesQuery } from "@/lib/tx-match";
+import type { Unusual } from "@/lib/unusual";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
 import { deleteTransfer } from "./transfer-actions";
@@ -106,6 +108,7 @@ export default function HomeClient({
   lows,
   dues,
   reminders,
+  unusual,
   month,
 }: {
   rows: TxRow[];
@@ -118,6 +121,8 @@ export default function HomeClient({
   dues: DuesSummary;
   /** Open dues past or near their pay-back date. */
   reminders: DueReminder[];
+  /** Categories spent far more than usual in the last 7 days. */
+  unusual: Unusual[];
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
@@ -360,6 +365,28 @@ export default function HomeClient({
           </span>
           <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-rose-400" />
         </button>
+      )}
+
+      {/* Categories spent far more than usual this week */}
+      {unusual.length > 0 && (
+        <Link
+          href="/dashboard"
+          className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-3.5 transition hover:border-orange-300"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-600" aria-hidden="true">
+            <Flame className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold text-orange-900">{t("এই সপ্তাহে স্বাভাবিকের চেয়ে বেশি খরচ", "Spending more than usual this week")}</span>
+            {unusual.map((u) => (
+              <span key={u.category} className="block truncate text-[11px] text-orange-800">
+                {nameIn(u.category, lang)}: <span className="font-num font-bold">{shown(u.week)}</span>{" "}
+                {t(`(সাধারণত ${money(u.usual)}, ${bn(Math.round((u.week / u.usual) * 10) / 10)} গুণ)`, `(usually ${money(u.usual)}, ${Math.round((u.week / u.usual) * 10) / 10}×)`)}
+              </span>
+            ))}
+          </span>
+          <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-orange-400" />
+        </Link>
       )}
 
       {/* Pay-back reminders */}
