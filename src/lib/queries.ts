@@ -144,24 +144,33 @@ export async function getTransactions(
   return getTransactionsBetween(supabase, ...monthRange(month));
 }
 
-/** Transactions with from <= occurred_on < to, newest first. */
+/** Rows the API returns at most per request. */
+const PAGE_SIZE = 1000;
+
+/** Transactions with from <= occurred_on < to, newest first: all of them, page by page. */
 export async function getTransactionsBetween(
   supabase: SupabaseClient,
   from: string,
   to: string,
 ): Promise<TxRow[]> {
-  const run = (cols: string) =>
-    supabase
-      .from("transactions")
-      .select(cols)
-      .gte("occurred_on", from)
-      .lt("occurred_on", to)
-      .order("occurred_on", { ascending: false })
-      .order("created_at", { ascending: false });
+  const out: TxRow[] = [];
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const run = (cols: string) =>
+      supabase
+        .from("transactions")
+        .select(cols)
+        .gte("occurred_on", from)
+        .lt("occurred_on", to)
+        .order("occurred_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(start, start + PAGE_SIZE - 1);
 
-  const { data, error } = await selectTx(run);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map(toTx);
+    const { data, error } = await selectTx(run);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []).map(toTx));
+    if (!data || data.length < PAGE_SIZE) return out;
+  }
 }
 
 export async function getTransaction(
