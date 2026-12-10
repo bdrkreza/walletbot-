@@ -661,6 +661,8 @@ export default function ChatClient({
                   value={draft}
                   maxLength={500}
                   onChange={(e) => setDraft(e.target.value)}
+                  // Once the keyboard is up and the screen has shrunk, show the latest message again.
+                  onFocus={() => setTimeout(() => endRef.current?.scrollIntoView({ block: "end" }), 350)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
