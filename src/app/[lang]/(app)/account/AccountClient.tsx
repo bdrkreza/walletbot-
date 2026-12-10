@@ -5,6 +5,7 @@ import {
   CalendarClock,
   FileSpreadsheet,
   FileText,
+  DatabaseBackup,
   Fingerprint,
   KeyRound,
   Trash2,
@@ -12,6 +13,7 @@ import {
   Check,
   ChevronRight,
   Download,
+  Upload,
   Languages,
   Lock,
   LogOut,
@@ -32,7 +34,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
@@ -41,7 +44,7 @@ import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, r
 import { askNotifyPermission, notifySupported } from "@/lib/notify";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { createClient } from "@/lib/supabase/client";
-import { dayLabel } from "@/lib/format";
+import { bn, dayLabel } from "@/lib/format";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -190,6 +193,8 @@ export default function AccountClient({
           <Row icon={Search} tile="bg-sky-50 text-sky-600" title={t("খুঁজে ডাউনলোড করুন", "Search and download")} sub={t("সময়, খাত, ওয়ালেট বেছে নিন", "Pick a period, category or wallet")} href="/search" />
         </div>
       </div>
+
+      <BackupRestore />
 
       <InstallApp />
 
@@ -582,6 +587,87 @@ function PasskeySheet({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </Sheet>
+  );
+}
+
+/** A full backup file of the account, and restoring one (adds only what the account lacks). */
+function BackupRestore() {
+  const t = useT();
+  const router = useRouter();
+  const { confirm, toast } = useAppUI();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  function pick(file: File) {
+    confirm({
+      title: t("ব্যাকআপ থেকে ফেরত আনবেন?", "Restore from this backup?"),
+      message: t(
+        "ফাইলের যে হিসাবগুলো এই অ্যাকাউন্টে নেই, শুধু সেগুলো যোগ হবে। আগের কিছু মুছবে না, একই হিসাব দুবার হবে না।",
+        "Only entries this account doesn't have yet are added. Nothing is deleted and nothing is added twice.",
+      ),
+      confirmLabel: t("হ্যাঁ, ফেরত আনুন", "Yes, restore"),
+      onConfirm: async () => {
+        setBusy(true);
+        try {
+          const res = await fetch("/api/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: await file.text() });
+          const data: { added?: Record<string, number>; error?: string } = await res.json().catch(() => ({}));
+          if (!res.ok || !data.added) {
+            toast(
+              data.error === "not_backup"
+                ? t("এটা My Wallet-এর ব্যাকআপ ফাইল নয়", "That isn't a My Wallet backup file")
+                : data.error === "too_large"
+                  ? t("ফাইলটা অনেক বড়", "That file is too big")
+                  : t("ফেরত আনা গেল না, আবার চেষ্টা করুন", "Couldn't restore, please try again"),
+            );
+            return;
+          }
+          const a = data.added;
+          const entries = (a.transactions ?? 0) + (a.debts ?? 0) + (a.transfers ?? 0);
+          toast(
+            entries + (a.goals ?? 0) + (a.recurring ?? 0) + (a.categories ?? 0) === 0
+              ? t("নতুন কিছু নেই, সব আগে থেকেই আছে", "Nothing new: it's all here already")
+              : t(`${bn(entries)}টি হিসাব ফেরত আনা হয়েছে`, `${entries} ${entries === 1 ? "entry" : "entries"} restored`),
+          );
+          router.refresh();
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  }
+
+  return (
+    <div>
+      <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">{t("ব্যাকআপ", "Backup")}</h3>
+      <div className={`${CARD} divide-y divide-slate-100`}>
+        <Row
+          icon={DatabaseBackup}
+          tile="bg-teal-50 text-teal-700"
+          title={t("পুরো ব্যাকআপ ডাউনলোড", "Download a full backup")}
+          sub={t("সব হিসাব, বাকি, লক্ষ্য আর সেটিং এক ফাইলে", "All entries, dues, goals and settings in one file")}
+          href="/api/backup"
+          file
+        />
+        <Row
+          icon={Upload}
+          tile="bg-slate-100 text-slate-700"
+          title={busy ? t("ফেরত আনা হচ্ছে…", "Restoring…") : t("ব্যাকআপ থেকে ফেরত আনুন", "Restore from a backup")}
+          sub={t("আগের ব্যাকআপ ফাইল বেছে নিন", "Choose a backup file")}
+          onClick={busy ? undefined : () => fileRef.current?.click()}
+        />
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) pick(file);
+        }}
+      />
+    </div>
   );
 }
 
