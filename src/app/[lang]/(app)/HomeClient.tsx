@@ -131,6 +131,15 @@ export default function HomeClient({
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
+  // The app icon's "খরচ যোগ" / "আয় যোগ" shortcuts open here with ?add=…: open the entry form once.
+  useEffect(() => {
+    const add = new URLSearchParams(window.location.search).get("add");
+    if (add !== "expense" && add !== "income") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    openEntry(add);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // A system notification once a day for dues that are late or due today.
   const urgent = reminders.filter((r) => r.state !== "soon");
   useEffect(() => {
