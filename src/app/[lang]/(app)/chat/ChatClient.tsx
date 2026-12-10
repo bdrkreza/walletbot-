@@ -25,7 +25,7 @@ import { Sheet } from "@/components/Sheet";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
-import { money } from "@/lib/format";
+import { taka } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
@@ -153,7 +153,10 @@ function greeting(name: string, t: T) {
   return name ? t(`${bn}, ${name}`, `${en}, ${name}`) : t(bn, en);
 }
 
-/** Round dark button of the chat's top bar. */
+/** Taka in the page's own digits, with a real minus sign when below zero. */
+const signedTaka = (n: number, lang: Lang) => `${n < 0 ? "−" : ""}${taka(Math.abs(n), lang)}`;
+
+/** Round button of the chat's top bar. */
 const TOP_BTN = "round-btn h-11! w-11! shrink-0";
 
 function BotAvatar() {
@@ -386,7 +389,10 @@ export default function ChatClient({
             <>
               <p className="truncate text-[15px] font-bold leading-tight">{t("AI চ্যাট", "AI chat")}</p>
               <p className="truncate text-[12px] text-muted">
-                {t("ব্যালেন্স", "Balance")} <span className="font-num">{money(context.income - context.expense)}</span>
+                {t("ব্যালেন্স", "Balance")}{" "}
+                <span className={`font-num ${context.income - context.expense < 0 ? "font-semibold text-rose-600" : ""}`}>
+                  {signedTaka(context.income - context.expense, lang)}
+                </span>
               </p>
             </>
           )}
@@ -407,7 +413,7 @@ export default function ChatClient({
                 {greeting(name, t)}
               </h1>
               <p className="text-sm text-muted">
-                {dateLine} · {t("এই মাসে খরচ", "Spent this month")} <span className="font-num">{money(context.expense)}</span>
+                {dateLine} · {t("এই মাসে খরচ", "Spent this month")} <span className="font-num">{taka(context.expense, lang)}</span>
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 pb-3">
@@ -501,7 +507,7 @@ export default function ChatClient({
                                 }`}
                               >
                                 {plus ? "+" : "-"}
-                                {money(e.amount)}
+                                {taka(e.amount, lang)}
                               </span>
                             </li>
                           );
@@ -584,7 +590,8 @@ export default function ChatClient({
           </p>
         )}
 
-        <div className="shrink-0 px-4 pb-3 pt-1">
+        {/* pb-9: the nav's raised AI chat button rises about 26px into this space. */}
+        <div className="shrink-0 px-4 pb-9 pt-1">
           {speech.listening ? (
             <div
               role="region"
