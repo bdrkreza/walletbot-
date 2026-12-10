@@ -3,7 +3,7 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { dueReminders } from "@/lib/dues";
 import { currentMonth, isMonth, monthRange, todayDhaka } from "@/lib/format";
-import { getOpenDebts, getTransactions, getTransfersBetween, getWalletTotals } from "@/lib/queries";
+import { getOpenDebts, getTransactions, getTransfersBetween, getWalletTotals, NO_WALLET_STATE } from "@/lib/queries";
 import HomeClient from "./HomeClient";
 
 type Params = Promise<{ m?: string }>;
@@ -22,12 +22,12 @@ async function Home({ searchParams }: { searchParams: Params }) {
   const supabase = await createClient();
   const month = isMonth(m) ? m : currentMonth();
   const thisMonth = month === currentMonth();
-  const [rows, debts, transfers, totals] = await Promise.all([
+  const [rows, debts, transfers, wallets] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),
     getTransfersBetween(supabase, ...monthRange(month)),
     // Real balances are "now": shown with the current month only.
-    thisMonth ? getWalletTotals(supabase) : {},
+    thisMonth ? getWalletTotals(supabase) : NO_WALLET_STATE,
   ]);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
   for (const d of debts) dues[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
@@ -43,7 +43,8 @@ async function Home({ searchParams }: { searchParams: Params }) {
       key={month}
       rows={rows}
       transfers={transfers}
-      totals={totals}
+      totals={wallets.totals}
+      lows={wallets.lows}
       dues={dues}
       reminders={reminders}
       month={thisMonth ? null : month}

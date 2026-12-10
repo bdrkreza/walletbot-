@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { budgetWarnings } from "@/lib/budget-alert";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
+import { lowBalanceWarnings } from "@/lib/low-balance";
 import type { ParsedEntry } from "@/lib/parse";
 import { writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
@@ -95,7 +96,13 @@ export async function POST(request: Request) {
   }
 
   const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: e.category.trim() || "অন্যান্য", date: e.date }));
-  const warnings = expenses.length ? await budgetWarnings(supabase, expenses, await actionLang()).catch(() => []) : [];
+  const lang = await actionLang();
+  const spentFrom = [...new Set(entries.filter((e) => e.type === "expense").map((e) => (isWallet(e.wallet) ? e.wallet : "cash")))];
+  const [budget, low] = await Promise.all([
+    expenses.length ? budgetWarnings(supabase, expenses, lang).catch(() => []) : [],
+    lowBalanceWarnings(supabase, spentFrom, lang).catch(() => []),
+  ]);
+  const warnings = [...budget, ...low];
 
   return NextResponse.json({ saved: entries.length, ids: saved, warnings });
 }

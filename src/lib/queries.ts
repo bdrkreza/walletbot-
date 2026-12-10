@@ -271,16 +271,36 @@ export async function getTransfersBetween(
 /** Real balances of the wallets the user tracks (set on the home page); untracked ones are left out. */
 export type WalletTotals = Partial<Record<WalletId, number>>;
 
-export async function getWalletTotals(supabase: SupabaseClient): Promise<WalletTotals> {
+export interface WalletState {
+  totals: WalletTotals;
+  /** Per tracked wallet: warn when its balance drops below this. */
+  lows: WalletTotals;
+}
+
+export const NO_WALLET_STATE: WalletState = { totals: {}, lows: {} };
+
+export async function getWalletTotals(supabase: SupabaseClient): Promise<WalletState> {
   const { data, error } = await supabase.rpc("wallet_totals");
   if (error) {
     // The wallet_balances migration has not run yet: nothing is tracked.
-    if (missingTable(error) || error.code === "PGRST202" || error.code === "42883") return {};
+    if (missingTable(error) || error.code === "PGRST202" || error.code === "42883") return NO_WALLET_STATE;
     throw new Error(error.message);
   }
-  const out: WalletTotals = {};
-  for (const r of (data ?? []) as { wallet: string; balance: number | string }[]) {
-    if (isWallet(r.wallet)) out[r.wallet] = Number(r.balance);
+  const out: WalletState = { totals: {}, lows: {} };
+  for (const r of (data ?? []) as { wallet: string; balance: number | string; low_at?: number | string | null }[]) {
+    if (!isWallet(r.wallet)) continue;
+    out.totals[r.wallet] = Number(r.balance);
+    if (r.low_at !== null && r.low_at !== undefined) out.lows[r.wallet] = Number(r.low_at);
+  }
+  return out;
+}
+
+/** Tracked wallets now under their warning amount, with what they hold. */
+export function lowWallets({ totals, lows }: WalletState): { wallet: WalletId; balance: number; low: number }[] {
+  const out: { wallet: WalletId; balance: number; low: number }[] = [];
+  for (const [w, low] of Object.entries(lows) as [WalletId, number][]) {
+    const balance = totals[w];
+    if (balance !== undefined && balance < low) out.push({ wallet: w, balance, low });
   }
   return out;
 }

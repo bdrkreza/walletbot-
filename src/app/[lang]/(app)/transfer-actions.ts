@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getCatalog } from "@/lib/custom-categories";
 import { isDate } from "@/lib/format";
-import { actionT } from "@/lib/i18n-action";
+import { actionLang, actionT } from "@/lib/i18n-action";
+import { lowBalanceWarnings } from "@/lib/low-balance";
 import { missingTable, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
@@ -90,7 +91,8 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
     return failed;
   }
   refreshAll();
-  return { ok: true, message: t("ট্রান্সফার সংরক্ষিত হয়েছে", "Transfer saved") };
+  const low = await lowBalanceWarnings(supabase, [input.from], await actionLang()).catch(() => []);
+  return { ok: true, message: t("ট্রান্সফার সংরক্ষিত হয়েছে", "Transfer saved"), warning: low[0] };
 }
 
 /** Deletes a transfer and the charge saved with it. */

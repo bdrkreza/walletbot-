@@ -231,7 +231,7 @@ function EntrySheet({
         const res = await saveTransfer(transfer);
         if (!res.ok) return setError(res.message);
         onClose();
-        toast(res.message);
+        toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
       });
       return;
     }

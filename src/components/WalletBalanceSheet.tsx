@@ -10,14 +10,28 @@ import { useLang, useT } from "./LangProvider";
 import { Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
 
-/** "How much is in each wallet right now?" From then on, every entry and transfer moves it. */
-export default function WalletBalanceSheet({ totals, onClose }: { totals: WalletTotals; onClose: () => void }) {
+const field =
+  "font-num w-24 rounded-lg bg-slate-50 px-2.5 py-1.5 text-right text-sm font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
+
+/** A typed amount: null when empty, NaN when not a number; a leading minus is kept (overdrawn bank). */
+function readAmount(raw: string, allowNegative: boolean): number | null {
+  const v = raw.trim();
+  const negative = allowNegative && v.startsWith("-");
+  const n = parseAmountInput(negative ? v.slice(1) : v);
+  return n === null ? null : negative ? -n : n;
+}
+
+/**
+ * "How much is in each wallet right now?" From then on, every entry and transfer moves it.
+ * Also the amount under which a wallet shows a low-balance warning.
+ */
+export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: WalletTotals; lows: WalletTotals; onClose: () => void }) {
   const t = useT();
   const lang = useLang();
   const { toast } = useAppUI();
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(WALLETS.map((w) => [w.id, totals[w.id] === undefined ? "" : String(totals[w.id])])),
-  );
+  const shown = (n: number | undefined) => (n === undefined ? "" : String(n));
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(WALLETS.map((w) => [w.id, shown(totals[w.id])])));
+  const [limits, setLimits] = useState<Record<string, string>>(() => Object.fromEntries(WALLETS.map((w) => [w.id, shown(lows[w.id])])));
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
@@ -26,14 +40,13 @@ export default function WalletBalanceSheet({ totals, onClose }: { totals: Wallet
     setError("");
     const input: WalletBalanceInput[] = [];
     for (const w of WALLETS) {
-      const raw = values[w.id].trim();
-      // A minus sign is allowed: a bank account can be overdrawn.
-      const negative = raw.startsWith("-");
-      const n = parseAmountInput(negative ? raw.slice(1) : raw);
-      if (n !== null && !Number.isFinite(n)) {
-        return setError(t(`${walletLabel(w, lang)}: অঙ্কটি ঠিক নয়`, `${walletLabel(w, lang)}: enter a valid amount`));
-      }
-      input.push({ wallet: w.id, amount: n === null ? null : negative ? -n : n });
+      const name = walletLabel(w, lang);
+      const amount = readAmount(values[w.id], true);
+      const low = readAmount(limits[w.id], false);
+      if (amount !== null && !Number.isFinite(amount)) return setError(t(`${name}: অঙ্কটি ঠিক নয়`, `${name}: enter a valid amount`));
+      if (low !== null && !Number.isFinite(low)) return setError(t(`${name}: সতর্কতার অঙ্কটি ঠিক নয়`, `${name}: enter a valid warning amount`));
+      if (amount === null && low !== null) return setError(t(`${name}: আগে ব্যালেন্স দিন`, `${name}: enter its balance first`));
+      input.push({ wallet: w.id, amount, low, changed: values[w.id].trim() !== shown(totals[w.id]) });
     }
     start(async () => {
       const res = await setWalletBalances(input);
@@ -48,26 +61,42 @@ export default function WalletBalanceSheet({ totals, onClose }: { totals: Wallet
       <form onSubmit={save} className="space-y-3 p-5">
         <p className="text-xs leading-relaxed text-slate-500">
           {t(
-            "এখন যা আছে লিখুন। এরপর যত হিসাব আর ট্রান্সফার যোগ করবেন, ব্যালেন্স নিজে থেকে বদলাবে। যে ওয়ালেট ব্যবহার করেন না সেটা খালি রাখুন।",
-            "Enter what each wallet holds now. Every entry and transfer you add from now on updates it. Leave a wallet empty if you don't use it.",
+            "এখন যা আছে লিখুন। এরপর যত হিসাব আর ট্রান্সফার যোগ করবেন, ব্যালেন্স নিজে থেকে বদলাবে। যে ওয়ালেট ব্যবহার করেন না সেটা খালি রাখুন। \"সতর্কতা\"-র অঙ্কের নিচে নামলে জানাবে।",
+            "Enter what each wallet holds now. Every entry and transfer you add from now on updates it. Leave a wallet empty if you don't use it. You'll be warned when it drops below the \"Warn under\" amount.",
           )}
         </p>
-        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl ring-1 ring-slate-100">
-          {WALLETS.map((w) => (
-            <label key={w.id} htmlFor={`bal-${w.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
-              <WalletIcon id={w.id} />
-              <span className="flex-1 text-sm font-bold text-slate-800">{walletLabel(w, lang)}</span>
-              <span className="text-sm text-slate-400">৳</span>
-              <input
-                id={`bal-${w.id}`}
-                inputMode="decimal"
-                value={values[w.id]}
-                onChange={(e) => setValues((v) => ({ ...v, [w.id]: e.target.value }))}
-                placeholder={t("খালি", "Empty")}
-                className="font-num w-28 rounded-lg bg-slate-50 px-2.5 py-1.5 text-right text-sm font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
-              />
-            </label>
-          ))}
+        <div className="overflow-hidden rounded-2xl ring-1 ring-slate-100">
+          <div className="flex items-center gap-2 bg-slate-50 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span className="flex-1">{t("ওয়ালেট", "Wallet")}</span>
+            <span className="w-24 text-right">{t("এখন আছে", "Has now")}</span>
+            <span className="w-24 text-right">{t("সতর্কতা", "Warn under")}</span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {WALLETS.map((w) => (
+              <div key={w.id} className="flex items-center gap-2 px-3.5 py-2.5">
+                <WalletIcon id={w.id} size="sm" />
+                <label htmlFor={`bal-${w.id}`} className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">
+                  {walletLabel(w, lang)}
+                </label>
+                <input
+                  id={`bal-${w.id}`}
+                  inputMode="decimal"
+                  value={values[w.id]}
+                  onChange={(e) => setValues((v) => ({ ...v, [w.id]: e.target.value }))}
+                  placeholder={t("খালি", "Empty")}
+                  className={field}
+                />
+                <input
+                  inputMode="decimal"
+                  aria-label={t(`${walletLabel(w, lang)}: কত টাকার নিচে নামলে সতর্ক করবে`, `${walletLabel(w, lang)}: warn when it drops below`)}
+                  value={limits[w.id]}
+                  onChange={(e) => setLimits((v) => ({ ...v, [w.id]: e.target.value }))}
+                  placeholder={t("নেই", "None")}
+                  className={field}
+                />
+              </div>
+            ))}
+          </div>
         </div>
         {error && (
           <p role="alert" className="text-center text-xs font-semibold text-rose-600">

@@ -2,6 +2,7 @@
 
 import {
   AlarmClock,
+  AlertTriangle,
   ArrowDownCircle,
   ArrowDownLeft,
   ArrowLeftRight,
@@ -43,7 +44,7 @@ import { categoryStats } from "@/lib/category-stats";
 import type { DueState } from "@/lib/dues";
 import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
-import type { TransferRow, TxRow, WalletTotals } from "@/lib/queries";
+import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { notifyOnce } from "@/lib/notify";
 import { matchesQuery } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
@@ -100,6 +101,7 @@ export default function HomeClient({
   rows,
   transfers,
   totals,
+  lows,
   dues,
   reminders,
   month,
@@ -109,6 +111,8 @@ export default function HomeClient({
   transfers: TransferRow[];
   /** What tracked wallets really hold now (current month only); empty when none is tracked. */
   totals: WalletTotals;
+  /** Per tracked wallet: the amount it should not drop below. */
+  lows: WalletTotals;
   dues: DuesSummary;
   /** Open dues past or near their pay-back date. */
   reminders: DueReminder[];
@@ -187,6 +191,7 @@ export default function HomeClient({
     if (real !== undefined) return shown(real);
     return tracked ? "—" : shown(balances.get(w) ?? 0);
   };
+  const low = lowWallets({ totals, lows });
 
   // Every expense category, busiest first.
   const cats = categoryStats(catalog, scoped, "expense");
@@ -326,6 +331,29 @@ export default function HomeClient({
           ))}
         </div>
       </section>
+
+      {/* Wallets under the amount the user wants to keep */}
+      {low.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setBalanceOpen(true)}
+          className="flex w-full items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-left transition hover:border-rose-300"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600" aria-hidden="true">
+            <AlertTriangle className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold text-rose-900">{t("ব্যালেন্স কমে গেছে", "Low balance")}</span>
+            {low.map((l) => (
+              <span key={l.wallet} className="block truncate text-[11px] text-rose-800">
+                {walletLabel(walletMeta(l.wallet), lang)}: <span className="font-num font-bold">{shown(l.balance)}</span>{" "}
+                {t(`(সীমা ${money(l.low)})`, `(limit ${money(l.low)})`)}
+              </span>
+            ))}
+          </span>
+          <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-rose-400" />
+        </button>
+      )}
 
       {/* Pay-back reminders */}
       {reminders.length > 0 && (
@@ -643,7 +671,7 @@ export default function HomeClient({
         </button>
       </div>
 
-      {balanceOpen && <WalletBalanceSheet totals={totals} onClose={() => setBalanceOpen(false)} />}
+      {balanceOpen && <WalletBalanceSheet totals={totals} lows={lows} onClose={() => setBalanceOpen(false)} />}
     </div>
   );
 }
