@@ -590,8 +590,9 @@ export default function ChatClient({
           </p>
         )}
 
-        {/* pb-9: the nav's raised AI chat button rises about 26px into this space. */}
-        <div className="shrink-0 px-4 pb-9 pt-1">
+        {/* pb-9: the nav's raised AI chat button rises about 26px into this space. While typing on a
+            phone the nav is hidden (globals.css), so the box sits right above the keyboard. */}
+        <div className="shrink-0 px-4 pb-9 pt-1 pointer-coarse:has-[textarea:focus]:pb-3">
           {speech.listening ? (
             <div
               role="region"
@@ -654,6 +655,7 @@ export default function ChatClient({
                 </label>
                 <textarea
                   id="aiInput"
+                  data-hide-nav
                   ref={boxRef}
                   rows={1}
                   value={draft}
@@ -668,13 +670,33 @@ export default function ChatClient({
                   placeholder={t("জিজ্ঞেস করুন বা খরচ লিখুন", "Ask, or type an entry")}
                   className="max-h-28 resize-none bg-transparent px-1.5 text-[17px] leading-relaxed text-foreground placeholder:text-muted focus:outline-hidden"
                 />
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setAddOpen(true)} disabled={busy} aria-label={t("যোগ করুন", "Add")} className={CIRCLE}>
+                {/* Taps here keep the keyboard open: losing focus would bring the nav back and move the
+                    buttons under the finger before the tap lands. Buttons that leave the box close it. */}
+                <div className="flex items-center gap-2" onMouseDown={(e) => e.preventDefault()}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      boxRef.current?.blur();
+                      setAddOpen(true);
+                    }}
+                    disabled={busy}
+                    aria-label={t("যোগ করুন", "Add")}
+                    className={CIRCLE}
+                  >
                     <Plus className="h-5 w-5" />
                   </button>
                   <div className="flex-1" />
                   {speech.supported && (
-                    <button type="button" onClick={() => speech.start()} disabled={busy} aria-label={t("বলে লিখুন", "Dictate")} className={CIRCLE}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        boxRef.current?.blur();
+                        speech.start();
+                      }}
+                      disabled={busy}
+                      aria-label={t("বলে লিখুন", "Dictate")}
+                      className={CIRCLE}
+                    >
                       <Mic className="h-5 w-5" />
                     </button>
                   )}

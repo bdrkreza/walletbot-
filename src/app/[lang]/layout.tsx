@@ -37,6 +37,9 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: "#f4f7f6",
+  // The on-screen keyboard shrinks the page instead of covering it, so a text box at the bottom
+  // (the AI chat's) sits right above the keyboard. Chrome on Android; Safari ignores it.
+  interactiveWidget: "resizes-content",
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
