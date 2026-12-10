@@ -10,7 +10,7 @@ import { useT } from "./LangProvider";
 const TABS = (t: T): { href: string; label: string; icon: LucideIcon; also?: string[] }[] => [
   { href: "/", label: t("হোম", "Home"), icon: Home, also: ["/dues", "/categories", "/recurring", "/search", "/goals", "/zakat", "/balance", "/emi"] },
   { href: "/dashboard", label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, also: ["/calendar", "/year"] },
-  { href: "/budget", label: t("বাজেট", "Budget"), icon: Target },
+  { href: "/budget", label: t("বাজেট", "Budget"), icon: Target, also: ["/events"] },
   { href: "/account", label: t("অ্যাকাউন্ট", "Account"), icon: UserRound },
 ];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
+import { CalendarHeart, ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -217,6 +217,20 @@ export default function BudgetClient({
           {t("বাজেট ঠিক করুন", "Set budgets")}
         </button>
       </div>
+
+      <Link
+        href="/events"
+        className="card-shadow flex items-center gap-3 rounded-2xl border border-slate-900/6 bg-white px-4 py-3 transition hover:border-emerald-300"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pink-50 text-pink-600">
+          <CalendarHeart className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold text-slate-900">{t("উৎসব ও ইভেন্ট বাজেট", "Event budgets")}</span>
+          <span className="block text-[11px] text-slate-500">{t("ঈদ, বিয়ে, ভ্রমণের জন্য আলাদা বাজেট", "A separate budget for Eid, a wedding or a trip")}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+      </Link>
 
       {settingsMissing && (
         <p className="rounded-2xl bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
