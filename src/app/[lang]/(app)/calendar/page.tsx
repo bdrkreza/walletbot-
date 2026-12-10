@@ -1,0 +1,22 @@
+import { Suspense } from "react";
+import PageSkeleton from "@/components/PageSkeleton";
+import { currentMonth, isMonth, todayDhaka } from "@/lib/format";
+import { getTransactions } from "@/lib/queries";
+import { createClient } from "@/lib/supabase/server";
+import CalendarClient from "./CalendarClient";
+
+export default function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Calendar searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Calendar({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+  const { m } = await searchParams;
+  const supabase = await createClient();
+  const month = isMonth(m) ? m : currentMonth();
+  const rows = (await getTransactions(supabase, month)).filter((r) => r.kind === "expense");
+  return <CalendarClient key={month} month={month} rows={rows} today={todayDhaka()} />;
+}

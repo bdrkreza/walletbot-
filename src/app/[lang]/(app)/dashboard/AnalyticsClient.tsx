@@ -106,6 +106,13 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
         <p className="text-sm text-slate-500">{t("কোন খাতে কত, তারিখ বেছে দেখুন", "What went where, for the dates you pick")}</p>
       </div>
 
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/calendar" className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300">
+          <CalendarDays className="h-4 w-4 text-sky-600" />
+          {t("খরচের ক্যালেন্ডার", "Spending calendar")}
+        </Link>
+      </div>
+
       <nav aria-label={t("সময় বাছাই", "Pick a period")} className="flex flex-wrap gap-2">
         {data.presets.map((p) => (
           <Link key={p.id} href={p.href} aria-current={active === p.id ? "true" : undefined} className={chip(active === p.id)}>
