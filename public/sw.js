@@ -1,5 +1,6 @@
 // My Wallet service worker: lets the app open without a connection, and opens the right page
-// when a reminder notification is tapped. Registered by components/OfflineSync (production only).
+// when a reminder notification is tapped. Shows the nightly reminder pushed by /api/cron/reminder.
+// Registered by components/OfflineSync (production only).
 //
 //   /_next/static/*, icons   cache first: their names change whenever their content does
 //   pages                    network first, the last copy from this phone when offline
@@ -63,6 +64,24 @@ async function networkFirst(req) {
     throw error;
   }
 }
+
+self.addEventListener("push", (event) => {
+  let msg = {};
+  try {
+    msg = event.data ? event.data.json() : {};
+  } catch {
+    msg = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title || "My Wallet", {
+      body: msg.body || "",
+      tag: msg.tag || "push",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: msg.url || "/" },
+    }),
+  );
+});
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

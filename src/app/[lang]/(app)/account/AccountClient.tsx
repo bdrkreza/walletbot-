@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  BellRing,
   CalendarClock,
   FileSpreadsheet,
   FileText,
@@ -44,6 +45,7 @@ import { promptInstall, useInstall } from "@/lib/install";
 import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
 import { askNotifyPermission, notifySupported } from "@/lib/notify";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
+import { disablePush, enablePush, pushEnabled, pushSupported } from "@/lib/push";
 import { createClient } from "@/lib/supabase/client";
 import { bn, dayLabel } from "@/lib/format";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
@@ -307,6 +309,45 @@ function SecuritySettings() {
   );
   const [notifyNow, setNotifyNow] = useState<string | null>(null);
   const permission = notifyNow ?? notify;
+  const lang = useLang();
+  const canPush = useSyncExternalStore(
+    () => () => {},
+    pushSupported,
+    () => false,
+  );
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    if (!canPush) return;
+    let live = true;
+    void pushEnabled().then((on) => live && setPushOn(on));
+    return () => {
+      live = false;
+    };
+  }, [canPush]);
+
+  async function togglePush() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    if (pushOn) {
+      await disablePush();
+      setPushOn(false);
+      toast(t("রাতের রিমাইন্ডার বন্ধ হয়েছে", "Nightly reminder is off"));
+    } else {
+      const res = await enablePush(lang);
+      setPushOn(res === "on");
+      if (res === "on") setNotifyNow("granted");
+      toast(
+        res === "on"
+          ? t("প্রতি রাত ১০টায় মনে করিয়ে দেবে, যদি সেদিন কিছু না লেখেন", "You'll get a nudge at 10 pm on days you haven't added anything")
+          : res === "denied"
+            ? t("ব্রাউজারের সেটিং থেকে নোটিফিকেশন চালু করুন", "Allow notifications in your browser settings")
+            : t("চালু করা গেল না, পরে আবার চেষ্টা করুন", "Couldn't turn it on, try again later"),
+      );
+    }
+    setPushBusy(false);
+  }
 
   async function turnOnNotify() {
     const res = await askNotifyPermission();
@@ -355,6 +396,21 @@ function SecuritySettings() {
           }
           onClick={permission === "default" ? turnOnNotify : undefined}
         />
+        {canPush && (
+          <Row
+            icon={BellRing}
+            tile="bg-blue-50 text-blue-700"
+            title={t("রাতের রিমাইন্ডার", "Nightly reminder")}
+            sub={
+              pushBusy
+                ? t("একটু অপেক্ষা…", "One moment…")
+                : pushOn
+                  ? t("চালু: রাত ১০টায়, যদি সেদিন কিছু না লেখেন। বন্ধ করতে চাপুন", "On: at 10 pm on days with nothing added. Tap to turn off")
+                  : t("বন্ধ: চালু করতে চাপুন", "Off: tap to turn on")
+            }
+            onClick={pushOn === null ? undefined : togglePush}
+          />
+        )}
       </div>
       {passkeysOpen && <PasskeySheet onClose={() => setPasskeysOpen(false)} />}
       {lockOpen && <LockSheet state={lock} onClose={() => setLockOpen(false)} onDone={(m) => { setLockOpen(false); toast(m); }} />}

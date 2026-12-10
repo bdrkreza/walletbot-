@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { DEFAULT_LANG, isLang, LANG_COOKIE, type Lang } from "@/lib/i18n";
 import { normalizePhone, phoneFromEmail } from "@/lib/phone";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// /api/cron checks its own secret (CRON_SECRET), since Vercel Cron has no session.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/cron/"];
 
 /** Route handlers live outside app/[lang]; everything else is a page in one of the languages. */
 const NOT_PAGES = ["/api/", "/auth/"];
