@@ -268,6 +268,23 @@ export async function getTransfersBetween(
   }));
 }
 
+/** Real balances of the wallets the user tracks (set on the home page); untracked ones are left out. */
+export type WalletTotals = Partial<Record<WalletId, number>>;
+
+export async function getWalletTotals(supabase: SupabaseClient): Promise<WalletTotals> {
+  const { data, error } = await supabase.rpc("wallet_totals");
+  if (error) {
+    // The wallet_balances migration has not run yet: nothing is tracked.
+    if (missingTable(error) || error.code === "PGRST202" || error.code === "42883") return {};
+    throw new Error(error.message);
+  }
+  const out: WalletTotals = {};
+  for (const r of (data ?? []) as { wallet: string; balance: number | string }[]) {
+    if (isWallet(r.wallet)) out[r.wallet] = Number(r.balance);
+  }
+  return out;
+}
+
 export interface UserSettings {
   monthlyBudget: number | null;
   salaryAmount: number | null;

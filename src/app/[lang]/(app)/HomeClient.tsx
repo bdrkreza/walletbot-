@@ -34,6 +34,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
+import WalletBalanceSheet from "@/components/WalletBalanceSheet";
 import WalletIcon from "@/components/WalletIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -42,7 +43,7 @@ import { categoryStats } from "@/lib/category-stats";
 import type { DueState } from "@/lib/dues";
 import { bn, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
-import type { TransferRow, TxRow } from "@/lib/queries";
+import type { TransferRow, TxRow, WalletTotals } from "@/lib/queries";
 import { notifyOnce } from "@/lib/notify";
 import { matchesQuery } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
@@ -98,6 +99,7 @@ export interface DuesSummary {
 export default function HomeClient({
   rows,
   transfers,
+  totals,
   dues,
   reminders,
   month,
@@ -105,6 +107,8 @@ export default function HomeClient({
   rows: TxRow[];
   /** This month's moves between wallets: they change wallet balances, not income or expense. */
   transfers: TransferRow[];
+  /** What tracked wallets really hold now (current month only); empty when none is tracked. */
+  totals: WalletTotals;
   dues: DuesSummary;
   /** Open dues past or near their pay-back date. */
   reminders: DueReminder[];
@@ -117,6 +121,7 @@ export default function HomeClient({
   const actions = ACTIONS(t);
   const [hidden, setHidden] = useState(false);
   const [wallet, setWallet] = useState<WalletId | "all">("all");
+  const [balanceOpen, setBalanceOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [moreActions, setMoreActions] = useState(false);
@@ -164,6 +169,15 @@ export default function HomeClient({
     }
     return out;
   }, [rows, transfers]);
+
+  // Once the user has set real balances, a wallet shows what it holds now; until then, this
+  // month's flow through it. A wallet left untracked then shows a dash.
+  const tracked = Object.keys(totals).length > 0;
+  const walletValue = (w: WalletId) => {
+    const real = totals[w];
+    if (real !== undefined) return shown(real);
+    return tracked ? "—" : shown(balances.get(w) ?? 0);
+  };
 
   // Every expense category, busiest first.
   const cats = categoryStats(catalog, scoped, "expense");
@@ -242,7 +256,7 @@ export default function HomeClient({
             </button>
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <h2 className="font-num text-3xl font-extrabold tracking-tight">{shown(wallet === "all" ? income - expense : (balances.get(wallet) ?? 0))}</h2>
+            <h2 className="font-num text-3xl font-extrabold tracking-tight">{wallet === "all" ? shown(tracked ? Object.values(totals).reduce((a, n) => a + (n ?? 0), 0) : income - expense) : walletValue(wallet)}</h2>
             {wallet !== "all" && (
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{walletLabel(walletMeta(wallet), lang)}</span>
             )}
@@ -275,13 +289,20 @@ export default function HomeClient({
 
       {/* Wallets */}
       <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white px-2 pb-3 pt-3.5">
-        <div className="mb-3 flex items-center justify-between px-2">
+        <div className="mb-3 flex items-center justify-between gap-2 px-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">{t("ওয়ালেট ও অ্যাকাউন্ট", "Wallets & accounts")}</h3>
-          {wallet !== "all" && (
-            <button type="button" onClick={() => setWallet("all")} className="text-[11px] font-semibold text-emerald-600 hover:underline">
-              {t("সব দেখুন", "Show all")}
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {wallet !== "all" && (
+              <button type="button" onClick={() => setWallet("all")} className="text-[11px] font-semibold text-emerald-600 hover:underline">
+                {t("সব দেখুন", "Show all")}
+              </button>
+            )}
+            {!month && (
+              <button type="button" onClick={() => setBalanceOpen(true)} className="text-[11px] font-semibold text-emerald-600 hover:underline">
+                {tracked ? t("ব্যালেন্স ঠিক করুন", "Fix balances") : t("আসল ব্যালেন্স দিন", "Set real balances")}
+              </button>
+            )}
+          </div>
         </div>
         <div className="grid grid-cols-4 gap-y-3">
           {WALLETS.map((w) => (
@@ -289,7 +310,7 @@ export default function HomeClient({
               key={w.id}
               icon={<WalletIcon id={w.id} size="round" />}
               label={walletLabel(w, lang)}
-              value={shown(balances.get(w.id) ?? 0)}
+              value={walletValue(w.id)}
               active={wallet === w.id}
               onClick={() => setWallet(wallet === w.id ? "all" : w.id)}
             />
@@ -612,6 +633,8 @@ export default function HomeClient({
           {t("নতুন হিসাব", "New entry")}
         </button>
       </div>
+
+      {balanceOpen && <WalletBalanceSheet totals={totals} onClose={() => setBalanceOpen(false)} />}
     </div>
   );
 }
