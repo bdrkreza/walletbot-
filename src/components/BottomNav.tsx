@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Mic, PieChart, Target, UserRound, type LucideIcon } from "lucide-react";
+import { Home, MessageCircle, PieChart, Target, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { T } from "@/lib/i18n";
@@ -51,8 +51,8 @@ export default function BottomNav() {
         {tab(tabs[0])}
         {tab(tabs[1])}
         <Link
-          href="/voice"
-          aria-label={t("AI সহকারী: বলে হিসাব রাখুন", "AI assistant: track by voice")}
+          href="/chat"
+          aria-label={t("AI চ্যাট: লিখে বা বলে হিসাব রাখুন", "AI chat: track by typing or voice")}
           aria-current={aiActive ? "page" : undefined}
           className="-mt-8 flex flex-col items-center justify-center gap-1"
         >
@@ -63,9 +63,11 @@ export default function BottomNav() {
                 : "bg-linear-to-br from-emerald-500 to-teal-700 shadow-emerald-600/35 hover:from-emerald-600 hover:to-teal-800"
             }`}
           >
-            <Mic className="h-7 w-7" strokeWidth={2.2} />
+            <MessageCircle className="h-7 w-7" strokeWidth={2.2} />
           </span>
-          <span className={`text-[11px] font-bold ${aiActive ? "text-emerald-800" : "text-emerald-700"}`}>{t("AI সহকারী", "AI assistant")}</span>
+          <span className={`text-[11px] font-bold ${aiActive ? "text-emerald-800" : "text-emerald-700"}`}>
+            {t("AI চ্যাট", "AI chat")}
+          </span>
         </Link>
         {tab(tabs[2])}
         {tab(tabs[3])}

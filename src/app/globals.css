@@ -202,6 +202,23 @@
   40% { opacity: 1; transform: translateY(-3px); }
 }
 
+/* AI chat: the breathing orb on the empty screen, and the ring that points at the voice button. */
+.orb {
+  background: radial-gradient(circle at 35% 30%, #6ee7b7 0%, #12805a 55%, #064e3b 100%);
+  animation: orb-breathe 3.2s ease-in-out infinite;
+}
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.orb-ripple {
+  animation: orb-ripple 2.8s ease-out infinite;
+}
+@keyframes orb-ripple {
+  0% { transform: scale(0.95); opacity: 0.6; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
 .donut-segment {
   transition: stroke-width 0.2s ease;
   cursor: pointer;
@@ -213,7 +230,9 @@
 @media (prefers-reduced-motion: reduce) {
   .listening .wave i,
   .listening .mic-ring,
-  .typing i {
+  .typing i,
+  .orb,
+  .orb-ripple {
     animation: none;
   }
 }

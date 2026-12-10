@@ -1,9 +1,27 @@
 "use client";
 
-import { Check, Mic, Plus, Sparkles, Users } from "lucide-react";
+import {
+  ArrowUp,
+  AudioLines,
+  Camera,
+  Check,
+  FileUp,
+  HandCoins,
+  Keyboard,
+  Mic,
+  PenLine,
+  Plus,
+  Search,
+  Split,
+  SquarePen,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AiControls, AiScreen, VoicePanel } from "@/components/AiScreen";
+import { Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
+import { Sheet } from "@/components/Sheet";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -127,12 +145,19 @@ const TYPE_LABEL = (t: T): Record<ParsedEntry["type"], string> => ({
 
 const isDebt = (e: ParsedEntry) => e.type === "debt_lent" || e.type === "debt_borrowed";
 
+/** Greeting for the empty chat, by the hour in Dhaka. */
+function greeting(name: string, t: T) {
+  const hour = parts(Date.now()).hour;
+  const bn = hour >= 4 && hour < 12 ? "শুভ সকাল" : hour < 16 ? "শুভ দুপুর" : hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত্রি";
+  const en = hour >= 4 && hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  return name ? t(`${bn}, ${name}`, `${en}, ${name}`) : t(bn, en);
+}
+
+/** Round dark button of the chat's top bar. */
+const TOP_BTN = "round-btn h-11! w-11! shrink-0";
+
 function BotAvatar() {
-  return (
-    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white" aria-hidden="true">
-      <Sparkles className="h-3.5 w-3.5" />
-    </div>
-  );
+  return <div className="orb mb-1 h-5 w-5 shrink-0 rounded-full" aria-hidden="true" />;
 }
 
 export default function ChatClient({
@@ -156,12 +181,21 @@ export default function ChatClient({
   const endRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const speech = useSpeech((text) => void send(text, "voice"));
-  // "Type" while listening moves what was heard into a fresh text box.
-  const [typed, setTyped] = useState({ key: 0, text: "" });
+  const [draft, setDraft] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs, busy]);
+
+  // The text box grows with what is typed, up to about four lines.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${Math.min(box.scrollHeight, 112)}px`;
+  }, [draft]);
 
   // A message handed over from another page arrives here once; so does text shared into the
   // installed app from another app (a bKash/Nagad SMS), sent to /chat?text=… by the manifest.
@@ -305,50 +339,30 @@ export default function ChatClient({
 
   const now = Date.now();
   let lastDay = "";
+  const empty = !hasUserMsgs;
+  const typing = draft.trim().length > 0;
+  const CIRCLE =
+    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-ai-ink transition hover:bg-slate-200 disabled:opacity-50";
+
+  function submit() {
+    const text = draft.trim();
+    if (!text || busy) return;
+    setDraft("");
+    void send(text);
+  }
+
+  // What the + button offers.
+  const addItems: { label: string; icon: LucideIcon; onClick?: () => void; href?: string }[] = [
+    { label: t("রসিদের ছবি", "Receipt photo"), icon: Camera, onClick: () => photoRef.current?.click() },
+    { label: t("ফর্মে যোগ", "Add with form"), icon: PenLine, onClick: () => openEntry() },
+    { label: t("বাকি/পাওনা", "Dues"), icon: HandCoins, onClick: () => openEntry("due") },
+    { label: t("বিল ভাগ", "Split bill"), icon: Split, href: "/split" },
+    { label: t("CSV ইমপোর্ট", "Import CSV"), icon: FileUp, href: "/import" },
+    { label: t("বলে হিসাব", "Voice entry"), icon: AudioLines, href: "/voice" },
+  ];
 
   return (
-    <AiScreen
-      dateLine={dateLine}
-      title={t("AI চ্যাট", "AI chat")}
-      back={{ href: "/voice", label: t("আজকের হিসাব", "Today's entries") }}
-      listening={speech.listening}
-      aside={
-        <span className="shrink-0 rounded-full border border-[#DDE3DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#5B6B63]">
-          {t("ব্যালেন্স", "Balance")} <b className="font-num text-slate-900">{money(context.income - context.expense)}</b>
-        </span>
-      }
-      menu={hasUserMsgs ? [{ label: t("চ্যাট মুছে নতুন শুরু", "Clear chat and start over"), onSelect: askClear, danger: true }] : []}
-      controls={
-        speech.listening ? (
-          <VoicePanel
-            heard={speech.interim}
-            onStop={speech.stop}
-            onCancel={speech.cancel}
-            onType={() => {
-              const heard = speech.interim;
-              speech.cancel();
-              setTyped((p) => ({ key: p.key + 1, text: heard }));
-            }}
-          />
-        ) : (
-          <AiControls
-            key={typed.key}
-            initialDraft={typed.text}
-            micStartsListening
-            listening={speech.listening}
-            supported={speech.supported}
-            disabled={busy}
-            onMicStart={() => speech.start()}
-            onMicStop={speech.stop}
-            onSend={(text) => void send(text)}
-            side={{ label: t("ফর্মে যোগ", "Add with form"), icon: Plus, onClick: () => openEntry() }}
-            startWriting
-            placeholder={t("হিসাব লিখুন…", "Type an entry…")}
-            onPhoto={() => photoRef.current?.click()}
-          />
-        )
-      }
-    >
+    <section aria-label={t("AI চ্যাট", "AI chat")} className="flex h-full flex-col bg-shell text-ai-ink">
       <input
         ref={photoRef}
         type="file"
@@ -361,156 +375,208 @@ export default function ChatClient({
           if (file) void sendPhoto(file);
         }}
       />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="no-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3" aria-live="polite">
-          {msgs.map((m) => {
-            let separator = null;
-            if (m.at !== null) {
-              const day = parts(m.at).day;
-              if (day !== lastDay) {
-                lastDay = day;
-                separator = (
-                  <div className="text-center">
-                    <span className="rounded-full border border-slate-200/70 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-400">
-                      {dayLabel(day, now, lang)}
-                    </span>
+
+      {/* Top bar */}
+      <div className="flex shrink-0 items-center gap-1.5 px-4 pb-3 pt-4">
+        <Link href="/search" aria-label={t("হিসাব খুঁজুন", "Search entries")} className={TOP_BTN}>
+          <Search className="h-5 w-5" />
+        </Link>
+        <div className="min-w-0 flex-1 text-center">
+          {!empty && (
+            <>
+              <p className="truncate text-[15px] font-bold leading-tight">{t("AI চ্যাট", "AI chat")}</p>
+              <p className="truncate text-[12px] text-muted">
+                {t("ব্যালেন্স", "Balance")} <span className="font-num">{money(context.income - context.expense)}</span>
+              </p>
+            </>
+          )}
+        </div>
+        {!empty && (
+          <button type="button" onClick={askClear} aria-label={t("চ্যাট মুছে নতুন শুরু", "Clear chat and start over")} className={TOP_BTN}>
+            <SquarePen className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col rounded-t-[32px] border-t border-line bg-ai">
+        {empty ? (
+          <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4">
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
+              <div className="orb mb-1 h-11 w-11 rounded-full" aria-hidden="true" />
+              <h1 suppressHydrationWarning className="text-[30px] font-medium leading-tight">
+                {greeting(name, t)}
+              </h1>
+              <p className="text-sm text-muted">
+                {dateLine} · {t("এই মাসে খরচ", "Spent this month")} <span className="font-num">{money(context.expense)}</span>
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pb-3">
+              {QUICK(t).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => send(q)}
+                  disabled={busy}
+                  className="min-h-11 rounded-2xl border border-line bg-card px-3.5 py-2.5 text-left text-sm font-medium leading-snug transition hover:border-brand hover:text-brand disabled:opacity-60"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4" aria-live="polite">
+            {msgs.map((m) => {
+              // The welcome text is replaced by the greeting screen.
+              if (m.kind === "bot" && m.id === 0) return null;
+              let separator = null;
+              if (m.at !== null) {
+                const day = parts(m.at).day;
+                if (day !== lastDay) {
+                  lastDay = day;
+                  separator = (
+                    <div className="text-center">
+                      <span className="rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-semibold text-muted">
+                        {dayLabel(day, now, lang)}
+                      </span>
+                    </div>
+                  );
+                }
+              }
+
+              let bubble;
+              if (m.kind === "user") {
+                bubble = (
+                  <div className="flex animate-msg justify-end">
+                    <div className="max-w-[80%] whitespace-pre-wrap wrap-break-word rounded-[18px] rounded-br-md bg-brand px-4 py-2.5 text-[15px] leading-relaxed text-white">
+                      {m.voice && <Mic className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-white/80" aria-label={t("বলে পাঠানো", "Sent by voice")} />}
+                      {m.text}
+                      {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-white/70">{timeLabel(m.at, lang)}</span>}
+                    </div>
+                  </div>
+                );
+              } else if (m.kind === "bot") {
+                bubble = (
+                  <div className="flex animate-msg items-end gap-2.5">
+                    <BotAvatar />
+                    <div className="max-w-[88%] whitespace-pre-wrap wrap-break-word text-[15px] leading-relaxed">
+                      {m.text}
+                      {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-muted">{timeLabel(m.at, lang)}</span>}
+                    </div>
+                  </div>
+                );
+              } else {
+                const done = m.status === "saved" || m.status === "cancelled";
+                bubble = (
+                  <div className="animate-msg pl-7.5">
+                    <div className="rounded-[20px] border border-line bg-card p-3.5 card-shadow">
+                      <ul className="space-y-2.5">
+                        {m.entries.map((e, i) => {
+                          const debt = isDebt(e);
+                          const plus = e.type === "income" || e.type === "debt_lent";
+                          return (
+                            <li key={i} className="flex items-center gap-3">
+                              {debt ? (
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+                                  <Users className="h-4 w-4" />
+                                </span>
+                              ) : (
+                                <CatIcon name={e.category} size="lg" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[13px] font-bold text-foreground">
+                                  {debt
+                                    ? `${e.person || t("অজানা", "Unknown")} — ${e.type === "debt_lent" ? t("পাবো", "To get") : t("দেবো", "To pay")}`
+                                    : e.note || nameIn(e.category, lang)}
+                                </p>
+                                <p className="truncate text-[11px] text-muted">
+                                  {debt
+                                    ? t("বাকি/পাওনা তালিকায়", "Goes to the dues list")
+                                    : `${catalog.categoryLabel(e.category, e.subcategory, lang)} · ${walletLabel(walletMeta(e.wallet), lang)} · ${TYPE_LABEL(t)[e.type]}`}
+                                </p>
+                              </div>
+                              <span
+                                className={`font-num text-sm font-extrabold ${plus ? "text-emerald-600" : "text-rose-600"} ${
+                                  m.status === "cancelled" ? "line-through opacity-50" : ""
+                                }`}
+                              >
+                                {plus ? "+" : "-"}
+                                {money(e.amount)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
+                        {done || m.status === "saving" ? (
+                          <span
+                            className={`inline-flex items-center gap-1 text-xs font-bold ${
+                              m.status === "saved" ? "text-emerald-700" : "text-muted"
+                            }`}
+                          >
+                            {m.status === "saved" && <Check className="h-3.5 w-3.5" />}
+                            {m.status === "saving"
+                              ? t("সেভ হচ্ছে…", "Saving…")
+                              : m.status === "saved"
+                                ? t("সংরক্ষিত হয়েছে", "Saved")
+                                : t("বাতিল করা হয়েছে", "Cancelled")}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-xs font-semibold text-muted">
+                              {m.status === "error" ? (
+                                <span className="text-rose-600">{t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.")}</span>
+                              ) : (
+                                t("ঠিক আছে তো?", "Look right?")
+                              )}
+                            </span>
+                            <span className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => cancel(m)}
+                                className="min-h-9 rounded-full px-3 text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                {t("বাতিল", "Cancel")}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => save(m)}
+                                className="min-h-9 rounded-full bg-brand px-4 text-xs font-bold text-white hover:bg-[#0E6B4B]"
+                              >
+                                {t("সেভ করুন", "Save")}
+                              </button>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 );
               }
-            }
 
-            let bubble;
-            if (m.kind === "user") {
-              bubble = (
-                <div className="flex animate-msg justify-end">
-                  <div className="max-w-[80%] whitespace-pre-wrap wrap-break-word rounded-3xl rounded-br-lg bg-emerald-600 px-4 py-2.5 text-sm leading-relaxed text-white">
-                    {m.voice && <Mic className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-label={t("বলে পাঠানো", "Sent by voice")} />}
-                    {m.text}
-                    {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-white/70">{timeLabel(m.at, lang)}</span>}
-                  </div>
+              return (
+                <div key={m.id} className="contents">
+                  {separator}
+                  {bubble}
                 </div>
               );
-            } else if (m.kind === "bot") {
-              bubble = (
-                <div className="flex animate-msg items-end gap-2">
-                  <BotAvatar />
-                  <div className="max-w-[82%] wrap-break-word rounded-3xl rounded-bl-lg border border-slate-200/70 bg-white px-4 py-2.5 text-sm leading-relaxed text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
-                    {m.text}
-                    {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-slate-400">{timeLabel(m.at, lang)}</span>}
-                  </div>
-                </div>
-              );
-            } else {
-              const done = m.status === "saved" || m.status === "cancelled";
-              bubble = (
-                <div className="animate-msg pl-9">
-                  <div className="max-w-[86%] rounded-3xl border border-slate-200/70 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
-                    <ul className="space-y-2.5">
-                      {m.entries.map((e, i) => {
-                        const debt = isDebt(e);
-                        const plus = e.type === "income" || e.type === "debt_lent";
-                        return (
-                          <li key={i} className="flex items-center gap-3">
-                            {debt ? (
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
-                                <Users className="h-4 w-4" />
-                              </span>
-                            ) : (
-                              <CatIcon name={e.category} size="lg" />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-bold text-slate-900">
-                                {debt
-                                  ? `${e.person || t("অজানা", "Unknown")} — ${e.type === "debt_lent" ? t("পাবো", "To get") : t("দেবো", "To pay")}`
-                                  : e.note || nameIn(e.category, lang)}
-                              </p>
-                              <p className="truncate text-[11px] text-slate-500">
-                                {debt
-                                  ? t("বাকি/পাওনা তালিকায়", "Goes to the dues list")
-                                  : `${catalog.categoryLabel(e.category, e.subcategory, lang)} · ${walletLabel(walletMeta(e.wallet), lang)} · ${TYPE_LABEL(t)[e.type]}`}
-                              </p>
-                            </div>
-                            <span
-                              className={`font-num text-sm font-extrabold ${plus ? "text-emerald-600" : "text-rose-600"} ${
-                                m.status === "cancelled" ? "line-through opacity-50" : ""
-                              }`}
-                            >
-                              {plus ? "+" : "-"}
-                              {money(e.amount)}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                      {done || m.status === "saving" ? (
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                            m.status === "saved" ? "text-emerald-700" : "text-slate-400"
-                          }`}
-                        >
-                          {m.status === "saved" && <Check className="h-3.5 w-3.5" />}
-                          {m.status === "saving"
-                            ? t("সেভ হচ্ছে…", "Saving…")
-                            : m.status === "saved"
-                              ? t("সংরক্ষিত হয়েছে", "Saved")
-                              : t("বাতিল করা হয়েছে", "Cancelled")}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-[11px] font-semibold text-slate-500">
-                            {m.status === "error" ? (
-                              <span className="text-rose-600">{t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.")}</span>
-                            ) : (
-                              t("ঠিক আছে তো?", "Look right?")
-                            )}
-                          </span>
-                          <span className="flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => cancel(m)}
-                              className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              {t("বাতিল", "Cancel")}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => save(m)}
-                              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
-                            >
-                              {t("সেভ করুন", "Save")}
-                            </button>
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            }
+            })}
 
-            return (
-              <div key={m.id} className="contents">
-                {separator}
-                {bubble}
+            {busy && (
+              <div className="flex animate-msg items-end gap-2.5">
+                <BotAvatar />
+                <div className="rounded-[18px] border border-line bg-card px-4 py-2.5">
+                  <span className="typing inline-flex gap-1 py-1.5" aria-label={t("লিখছে", "Typing")}>
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </div>
               </div>
-            );
-          })}
-
-          {busy && (
-            <div className="flex animate-msg items-end gap-2">
-              <BotAvatar />
-              <div className="rounded-3xl rounded-bl-lg border border-slate-200/70 bg-white px-4 py-2.5">
-                <span className="typing inline-flex gap-1 py-1.5" aria-label={t("লিখছে", "Typing")}>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              </div>
-            </div>
-          )}
-          <div ref={endRef} />
-        </div>
+            )}
+            <div ref={endRef} />
+          </div>
+        )}
 
         {speech.error && !speech.listening && (
           <p role="alert" className="px-4 pb-1 text-center text-xs font-semibold text-rose-600">
@@ -518,22 +584,165 @@ export default function ChatClient({
           </p>
         )}
 
-        {!hasUserMsgs && (
-          <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-3.5 pb-2">
-            {QUICK(t).map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => send(q)}
-                disabled={busy}
-                className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-60"
+        <div className="shrink-0 px-4 pb-3 pt-1">
+          {speech.listening ? (
+            <div
+              role="region"
+              aria-label={t("শুনছি", "Listening")}
+              className="listening flex animate-pop flex-col items-center gap-3 rounded-[26px] border border-line bg-card px-4 pb-4 pt-3.5 card-shadow"
+            >
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" aria-hidden="true" />
+                {t("শুনছি", "Listening")}
+              </p>
+              <p aria-live="polite" className="min-h-7 w-full wrap-break-word text-center text-lg font-medium leading-7">
+                {speech.interim || <span className="text-muted">{t("বলুন, কী খরচ করলেন…", "Say what you spent…")}</span>}
+              </p>
+              <Wave />
+              <div className="grid w-full grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={speech.cancel}
+                  className="min-h-11 rounded-full border border-line text-[13px] font-semibold text-rose-700 hover:bg-rose-50"
+                >
+                  {t("বাতিল", "Cancel")}
+                </button>
+                <button type="button" onClick={speech.stop} className="min-h-11 rounded-full bg-brand text-[13px] font-bold text-white hover:bg-[#0E6B4B]">
+                  {t("পাঠান", "Send")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const heard = speech.interim;
+                    speech.cancel();
+                    setDraft(heard);
+                  }}
+                  className="flex min-h-11 items-center justify-center gap-1 rounded-full border border-line text-[13px] font-semibold text-foreground hover:bg-slate-50"
+                >
+                  <Keyboard className="h-4 w-4" />
+                  {t("লিখুন", "Type")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {empty && (
+                <Link
+                  href="/voice"
+                  className="mb-2.5 ml-auto flex w-fit items-center gap-2 rounded-2xl bg-[#1F2A26] px-3.5 py-2 text-[13px] font-semibold text-white"
+                >
+                  <AudioLines className="h-4 w-4" />
+                  {t("নতুন: মুখে বলে হিসাব রাখুন", "New: track your money by voice")}
+                </Link>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit();
+                }}
+                className="flex flex-col gap-2.5 rounded-[26px] border border-line bg-card px-3 pb-3 pt-3.5 card-shadow focus-within:border-brand"
               >
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
+                <label htmlFor="aiInput" className="sr-only">
+                  {t("বার্তা লিখুন", "Type a message")}
+                </label>
+                <textarea
+                  id="aiInput"
+                  ref={boxRef}
+                  rows={1}
+                  value={draft}
+                  maxLength={500}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }}
+                  placeholder={t("জিজ্ঞেস করুন বা খরচ লিখুন", "Ask, or type an entry")}
+                  className="max-h-28 resize-none bg-transparent px-1.5 text-[17px] leading-relaxed text-foreground placeholder:text-muted focus:outline-hidden"
+                />
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setAddOpen(true)} disabled={busy} aria-label={t("যোগ করুন", "Add")} className={CIRCLE}>
+                    <Plus className="h-5 w-5" />
+                  </button>
+                  <div className="flex-1" />
+                  {speech.supported && (
+                    <button type="button" onClick={() => speech.start()} disabled={busy} aria-label={t("বলে লিখুন", "Dictate")} className={CIRCLE}>
+                      <Mic className="h-5 w-5" />
+                    </button>
+                  )}
+                  {typing ? (
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      aria-label={t("পাঠান", "Send")}
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white hover:bg-[#0E6B4B] disabled:opacity-50"
+                    >
+                      <ArrowUp className="h-5 w-5" />
+                    </button>
+                  ) : (
+                    <span className="relative h-12 w-12 shrink-0">
+                      {empty && (
+                        <span className="orb-ripple pointer-events-none absolute -inset-0.5 rounded-full border-2 border-brand" aria-hidden="true" />
+                      )}
+                      <Link
+                        href="/voice"
+                        aria-label={t("ভয়েসে হিসাব রাখুন", "Track by voice")}
+                        className="relative flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-lg shadow-emerald-900/20 hover:bg-[#0E6B4B]"
+                      >
+                        <AudioLines className="h-5 w-5" />
+                      </Link>
+                    </span>
+                  )}
+                </div>
+              </form>
+            </>
+          )}
+        </div>
       </div>
-    </AiScreen>
+
+      {addOpen && (
+        <Sheet title={t("কী যোগ করবেন?", "What to add?")} tall={false} onClose={() => setAddOpen(false)}>
+          <div className="grid grid-cols-3 gap-2.5 px-5 pb-6 pt-4">
+            {addItems.map((a) => {
+              const Icon = a.icon;
+              const inner = (
+                <>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  {a.label}
+                </>
+              );
+              const cls =
+                "flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl bg-slate-50 px-2 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-100";
+              return a.href ? (
+                <Link key={a.label} href={a.href} onClick={() => setAddOpen(false)} className={cls}>
+                  {inner}
+                </Link>
+              ) : (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={() => {
+                    setAddOpen(false);
+                    a.onClick?.();
+                  }}
+                  className={cls}
+                >
+                  {inner}
+                </button>
+              );
+            })}
+          </div>
+          <p className="px-5 pb-6 text-xs leading-relaxed text-slate-500">
+            {t(
+              "রসিদের ছবি দিলে টাকার অঙ্ক নিজে থেকে বসিয়ে দেবে। সেভের আগে আপনি দেখে নেবেন।",
+              "A receipt photo fills in the amounts for you. You check them before saving.",
+            )}
+          </p>
+        </Sheet>
+      )}
+    </section>
   );
 }
