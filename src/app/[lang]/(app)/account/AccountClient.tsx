@@ -10,6 +10,7 @@ import {
   Fingerprint,
   HandCoins,
   KeyRound,
+  Landmark,
   Trash2,
   Search,
   Check,
@@ -177,6 +178,7 @@ export default function AccountClient({
           <Row icon={Users} tile="bg-amber-50 text-amber-700" title={t("বাকি ও পাওনা", "Dues")} sub={t("ধার দেওয়া-নেওয়ার তালিকা", "Money you lent and borrowed")} href="/dues" />
           <Row icon={PiggyBank} tile="bg-pink-50 text-pink-600" title={t("সঞ্চয়ের লক্ষ্য", "Savings goals")} sub={t("লক্ষ্য ঠিক করে টাকা জমান", "Set a goal and save towards it")} href="/goals" />
           <Row icon={CalendarClock} tile="bg-indigo-50 text-indigo-600" title={t("নিয়মিত হিসাব", "Repeating entries")} sub={t("ভাড়া, বিল: প্রতি মাসে নিজে থেকে যোগ", "Rent and bills, added every month")} href="/recurring" />
+          <Row icon={Landmark} tile="bg-sky-50 text-sky-700" title={t("কিস্তি (EMI)", "Installments (EMI)")} sub={t("লোন বা কিস্তির কেনাকাটা: কত বাকি", "Loans and EMIs: what's left to pay")} href="/emi" />
           <Row icon={HandCoins} tile="bg-emerald-50 text-emerald-700" title={t("যাকাত হিসাব", "Zakat calculator")} sub={t("সম্পদ থেকে যাকাত কত হবে", "How much zakat you owe")} href="/zakat" />
         </div>
       </div>
