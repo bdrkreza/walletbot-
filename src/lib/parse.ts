@@ -62,6 +62,11 @@ ${CATEGORY_LIST}
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
 - wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts use "cash".
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.
+- A forwarded bKash, Nagad or bank SMS: make an entry for the transaction it reports, with wallet set to that account ("bkash", "nagad" or "bank").
+  Money that came in ("received", "Cash In", "credited", "জমা", "পেয়েছেন") is income; money that went out to someone else ("Send Money", "Payment", "Merchant Pay", "bill", "Recharge", "debited", "পাঠিয়েছেন") is an expense, with the category that fits the receiver or the bill.
+  A non-zero "Fee" or "Charge" is a separate expense: category "অন্যান্য", subcategory "fee", note "চার্জ".
+  "Cash Out", "Add Money" and moves between the user's own accounts are not income or expense: return only the fee (if any), and in reply say to record the move with "ট্রান্সফার".
+  Never use the "Balance" figure as an amount, and ignore TrxID, reference numbers and phone numbers. Use the SMS's date when it shows one.
 - If the message is not about money (greeting, question, unclear amount), return no entries and ask a short clarifying question in Bangla.
 - reply: one short friendly sentence in Bangla confirming what you understood. Never invent amounts the user did not say.`;
 

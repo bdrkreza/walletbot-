@@ -163,8 +163,16 @@ export default function ChatClient({
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs, busy]);
 
-  // A message handed over from another page arrives here once.
+  // A message handed over from another page arrives here once; so does text shared into the
+  // installed app from another app (a bKash/Nagad SMS), sent to /chat?text=… by the manifest.
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shared = [params.get("title"), params.get("text")].filter((s) => s?.trim()).join("\n").trim().slice(0, 1000);
+    if (shared) {
+      window.history.replaceState(null, "", window.location.pathname);
+      void send(shared, "text");
+      return;
+    }
     const pending = takePendingMessage();
     if (pending) void send(pending.text, pending.source);
     // eslint-disable-next-line react-hooks/exhaustive-deps
