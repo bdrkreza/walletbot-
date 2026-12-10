@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Split, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -64,14 +64,23 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
           <h2 className="text-lg font-bold text-slate-900">{t("বাকি ও পাওনার হিসাব", "Dues")}</h2>
           <p className="text-xs text-slate-500">{t("ধার দেওয়া (পাবো) ও নেওয়ার (দেবো) তালিকা", "Money you lent and borrowed")}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => openEntry("due")}
-          className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {t("নতুন বাকি", "New due")}
-        </button>
+        <div className="flex shrink-0 gap-1.5">
+          <Link
+            href="/split"
+            className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
+          >
+            <Split className="h-3.5 w-3.5" />
+            {t("বিল ভাগ", "Split bill")}
+          </Link>
+          <button
+            type="button"
+            onClick={() => openEntry("due")}
+            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("নতুন বাকি", "New due")}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">

@@ -1,0 +1,102 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getCatalog } from "@/lib/custom-categories";
+import { isDate } from "@/lib/format";
+import { actionT } from "@/lib/i18n-action";
+import { writeTx } from "@/lib/queries";
+import { createClient } from "@/lib/supabase/server";
+import { isWallet } from "@/lib/wallets";
+import type { ActionResult } from "../entry-actions";
+
+export interface SplitInput {
+  title: string;
+  total: number;
+  date: string;
+  category: string;
+  sub: string | null;
+  wallet: string;
+  /** The user's own part; 0 when they paid for others only. */
+  mine: number;
+  /** Everyone else's part, each owed back to the user. */
+  people: { name: string; amount: number }[];
+}
+
+const cents = (n: number) => Math.round(n * 100);
+
+/**
+ * A bill the user paid for a group: their own part is an expense, and each other person's
+ * part is money they owe back (a "lent" due), so it shows on the dues page until settled.
+ */
+export async function splitBill(input: SplitInput): Promise<ActionResult> {
+  const t = await actionT();
+  const total = Number(input.total);
+  if (!Number.isFinite(total) || total <= 0 || total >= 1e9) return { ok: false, message: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total.") };
+  if (!isDate(input.date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
+  const people = (input.people ?? [])
+    .map((p) => ({ name: String(p.name ?? "").trim().slice(0, 60), amount: Number(p.amount) }))
+    .filter((p) => p.name);
+  if (people.length === 0) return { ok: false, message: t("অন্তত একজনের নাম দিন।", "Add at least one person.") };
+  if (people.length > 30) return { ok: false, message: t("৩০ জনের বেশি নয়।", "At most 30 people.") };
+  if (people.some((p) => !Number.isFinite(p.amount) || p.amount <= 0 || p.amount >= 1e9)) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
+  const mine = Number(input.mine) || 0;
+  if (mine < 0) return { ok: false, message: t("আপনার ভাগ ঠিক নয়।", "Your part isn't right.") };
+  if (cents(mine) + people.reduce((s, p) => s + cents(p.amount), 0) !== cents(total)) {
+    return { ok: false, message: t("ভাগগুলোর যোগফল মোট বিলের সমান হতে হবে।", "The parts must add up to the total.") };
+  }
+  const title = String(input.title ?? "").trim().slice(0, 60);
+  const label = title || t("বিল", "Bill");
+  const supabase = await createClient();
+
+  // Debts first: if they fail nothing is saved; if the expense then fails, they are taken back.
+  const { data: debts, error: debtError } = await supabase
+    .from("debts")
+    .insert(
+      people.map((p) => ({
+        person: p.name,
+        direction: "lent",
+        amount: p.amount,
+        note: t(`${label}: ভাগ`, `${label}: share`).slice(0, 100),
+        occurred_on: input.date,
+      })),
+    )
+    .select("id");
+  if (debtError) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+
+  if (mine > 0) {
+    const catalog = await getCatalog();
+    const category = catalog.names("expense").includes(input.category) ? input.category : "অন্যান্য";
+    const undo = () => supabase.from("debts").delete().in("id", (debts ?? []).map((d) => d.id));
+    const { data: cat, error: catError } = await supabase
+      .from("categories")
+      .upsert({ name: category, kind: "expense", color: catalog.colorFor(category) }, { onConflict: "user_id,name" })
+      .select("id")
+      .single();
+    if (catError) {
+      await undo();
+      return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+    }
+    const { error } = await writeTx(
+      {
+        category_id: cat.id,
+        kind: "expense",
+        amount: mine,
+        note: t(`${label} (আমার ভাগ)`, `${label} (my share)`).slice(0, 100),
+        source: "text",
+        occurred_on: input.date,
+        wallet: isWallet(input.wallet) ? input.wallet : "cash",
+        subcategory: catalog.validSub(category, input.sub),
+      },
+      (v) => supabase.from("transactions").insert(v),
+    );
+    if (error) {
+      await undo();
+      return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+    }
+  }
+  revalidatePath("/[lang]", "layout");
+  return {
+    ok: true,
+    message: t(`বিল ভাগ হয়েছে: ${people.length} জনের কাছে পাওনা যোগ হয়েছে`, `Bill split: ${people.length} ${people.length === 1 ? "person owes" : "people owe"} you`),
+  };
+}
