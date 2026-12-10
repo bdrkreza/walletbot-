@@ -715,6 +715,13 @@ function BackupRestore() {
           sub={t("আগের ব্যাকআপ ফাইল বেছে নিন", "Choose a backup file")}
           onClick={busy ? undefined : () => fileRef.current?.click()}
         />
+        <Row
+          icon={FileSpreadsheet}
+          tile="bg-emerald-50 text-emerald-700"
+          title={t("CSV থেকে হিসাব আনুন", "Import from CSV")}
+          sub={t("অন্য অ্যাপ বা ব্যাংক স্টেটমেন্ট থেকে", "From another app or a bank statement")}
+          href="/import"
+        />
       </div>
       <input
         ref={fileRef}
