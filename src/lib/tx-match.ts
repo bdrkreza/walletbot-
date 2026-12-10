@@ -3,12 +3,16 @@ import { nameIn, type Catalog } from "./categories";
 import { catOf } from "./category-stats";
 import type { Lang } from "./i18n";
 import type { TransferRow, TxRow } from "./queries";
+import { tagQuery, tagsIn } from "./tags";
 import { isWallet, walletLabel, walletMeta, type WalletId } from "./wallets";
 
 /** Whether a transaction matches search text: its note, category, type or wallet, in Bangla or English. */
 export function matchesQuery(r: TxRow, query: string, catalog: Catalog, lang: Lang): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
+  // "#ঈদ" finds that tag only, not #ঈদবাজার.
+  const tag = tagQuery(q);
+  if (tag) return tagsIn(r.note).includes(tag);
   const cat = catOf(r);
   const w = walletMeta(r.wallet);
   const texts = [r.note ?? "", cat, catalog.subName(cat, r.sub) ?? "", w.label];
@@ -64,10 +68,11 @@ export function filterTx(rows: TxRow[], f: TxFilters, catalog: Catalog, lang: La
 export function filterTransfers(list: TransferRow[], f: TxFilters): TransferRow[] {
   if ((f.kind !== "all" && f.kind !== "transfer") || f.cat) return [];
   const q = f.q.trim().toLowerCase();
+  const tag = tagQuery(q);
   return list.filter(
     (x) =>
       (f.wallet === "all" || x.from === f.wallet || x.to === f.wallet) &&
       inAmount(x.amount, f) &&
-      (!q || (x.note ?? "").toLowerCase().includes(q)),
+      (!q || (tag ? tagsIn(x.note).includes(tag) : (x.note ?? "").toLowerCase().includes(q))),
   );
 }

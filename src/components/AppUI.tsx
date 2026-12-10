@@ -473,7 +473,7 @@ function EntrySheet({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={100}
-              placeholder={t("নোট লিখুন (না দিলেও চলবে)", "Add a note (optional)")}
+              placeholder={t("নোট (ঐচ্ছিক), #ট্যাগ দিয়ে দল করুন", "Note (optional), #tag to group")}
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
             />
           </label>

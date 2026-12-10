@@ -59,6 +59,7 @@ Rules:
 - category and subcategory: pick the category from the list below for the entry's type, and the subcategory id in [brackets] that fits best, or "" when none clearly fits. For debts use category "ধার" and subcategory "".
 ${CATEGORY_LIST}
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
+  Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
 - wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts use "cash".
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.

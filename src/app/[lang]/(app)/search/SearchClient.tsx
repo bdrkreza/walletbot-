@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Download, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Download, Hash, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,6 +12,7 @@ import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
 import { bn, dayLabel, money, shortDate } from "@/lib/format";
 import type { TransferRow, TxRow } from "@/lib/queries";
+import { tagQuery, tagTotals } from "@/lib/tags";
 import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
 
@@ -72,6 +73,9 @@ export default function SearchClient({
   }, [query]);
 
   const txs = filterTx(rows, f, catalog, lang);
+  // Tags in this period, for one-tap filtering ("#ঈদ": everything spent on Eid).
+  const tags = tagTotals(rows).slice(0, 12);
+  const activeTag = tagQuery(query);
   const moves = filterTransfers(transfers, f);
 
   let income = 0;
@@ -173,6 +177,31 @@ export default function SearchClient({
           </button>
         ))}
       </div>
+
+      {tags.length > 0 && (
+        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="group" aria-label={t("ট্যাগ", "Tags")}>
+          {tags.map((x) => {
+            const on = activeTag === x.tag;
+            return (
+              <button
+                key={x.tag}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  const next = on ? "" : `#${x.tag}`;
+                  setQuery(next);
+                  setParams({ q: next || null });
+                }}
+                className={`${chip(on)} inline-flex items-center gap-1`}
+              >
+                <Hash className="h-3 w-3" aria-hidden="true" />
+                {x.tag}
+                {x.spent > 0 && <span className={on ? "text-white/80" : "text-slate-400"}>{money(x.spent)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {filtersOpen && (
         <div className="card-shadow space-y-3 rounded-2xl border border-slate-900/6 bg-white p-3.5">
