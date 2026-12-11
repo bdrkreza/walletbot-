@@ -7,6 +7,16 @@ import { useT } from "./LangProvider";
 
 /** Asked at most this often, and again whenever the app comes back to the screen. */
 const CHECK_EVERY = 30 * 60_000;
+/** The build the user said "Later" to: not offered again, until a newer one is out. */
+const LATER_KEY = "walletbot:update-later";
+
+function saidLater(build: string) {
+  try {
+    return localStorage.getItem(LATER_KEY) === build;
+  } catch {
+    return false;
+  }
+}
 
 /** The server's build when it differs from this copy's, else null (or when it can't be told). */
 async function newerBuild(): Promise<string | null> {
@@ -22,11 +32,12 @@ async function newerBuild(): Promise<string | null> {
 
 /**
  * When a new version is deployed while the app is open (an installed app can stay open for days),
- * says so and offers to load it. Production only: in development every reload is a "new build".
+ * says so and offers to load it; after "Later", not again for that version. Production only: in development every reload is a "new build".
  */
-export default function UpdateNotice() {
+/** `className`: placing it, where the bar sits inside padding (the login page). */
+export default function UpdateNotice({ className = "" }: { className?: string }) {
   const t = useT();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -35,7 +46,8 @@ export default function UpdateNotice() {
     const check = async () => {
       if (document.visibilityState !== "visible" || !navigator.onLine || Date.now() - last < CHECK_EVERY) return;
       last = Date.now();
-      if (await newerBuild()) setReady(true);
+      const build = await newerBuild();
+      if (build && !saidLater(build)) setReady(build);
     };
     // A moment after opening, not over the first paint; then on coming back and every so often.
     const first = setTimeout(check, 5000);
@@ -53,6 +65,15 @@ export default function UpdateNotice() {
 
   if (!ready) return null;
 
+  const later = () => {
+    try {
+      localStorage.setItem(LATER_KEY, ready);
+    } catch {
+      // Storage blocked: it is offered again at the next check.
+    }
+    setReady(null);
+  };
+
   const update = async () => {
     setUpdating(true);
     // The service worker too, so the copy kept for offline use is the new one.
@@ -66,10 +87,10 @@ export default function UpdateNotice() {
   };
 
   return (
-    <div role="status" className="flex shrink-0 items-center gap-2 bg-brand px-3 py-1.5 text-[12px] font-semibold text-white">
+    <div role="status" className={`flex shrink-0 items-center gap-2 bg-brand px-3 py-1.5 text-[12px] font-semibold text-white ${className}`}>
       <Sparkles className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 flex-1">{t("অ্যাপের নতুন ভার্সন এসেছে", "A new version of the app is available")}</span>
-      <button type="button" onClick={() => setReady(false)} className="shrink-0 px-1.5 py-1 font-normal text-white/80">
+      <button type="button" onClick={later} className="shrink-0 px-1.5 py-1 font-normal text-white/80">
         {t("পরে", "Later")}
       </button>
       <button

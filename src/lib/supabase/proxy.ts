@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { DEFAULT_LANG, isLang, LANG_COOKIE, type Lang } from "@/lib/i18n";
 import { isAllowedAccount } from "@/lib/allowlist";
 
-// /api/cron checks its own secret (CRON_SECRET), since Vercel Cron has no session.
-const PUBLIC_PATHS = ["/login", "/auth", "/api/cron/"];
+// /api/cron checks its own secret (CRON_SECRET), since Vercel Cron has no session. /api/version
+// says only which build is deployed, so the login page can offer an update too.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/cron/", "/api/version"];
 
 /** Route handlers live outside app/[lang]; everything else is a page in one of the languages. */
 const NOT_PAGES = ["/api/", "/auth/"];
