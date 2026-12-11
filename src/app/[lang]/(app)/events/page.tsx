@@ -14,7 +14,7 @@ const addDays = (date: string, n: number) => {
 
 export default function EventsPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="events" />}>
       <Events />
     </Suspense>
   );

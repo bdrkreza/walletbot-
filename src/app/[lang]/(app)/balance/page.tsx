@@ -16,7 +16,7 @@ const addDays = (date: string, n: number) => {
 
 export default function BalancePage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="balance" />}>
       <Balance searchParams={searchParams} />
     </Suspense>
   );

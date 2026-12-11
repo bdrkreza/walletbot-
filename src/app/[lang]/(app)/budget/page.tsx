@@ -11,7 +11,7 @@ type Params = Promise<{ m?: string }>;
 
 export default function BudgetPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="budget" />}>
       <Budget searchParams={searchParams} />
     </Suspense>
   );

@@ -8,7 +8,7 @@ import type { Usage } from "./DeleteDialog";
 
 export default function CategoriesPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="categories" />}>
       <Categories />
     </Suspense>
   );

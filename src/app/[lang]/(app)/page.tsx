@@ -17,7 +17,7 @@ const addDays = (date: string, n: number) => {
 
 export default function HomePage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="home" />}>
       <Home searchParams={searchParams} />
     </Suspense>
   );

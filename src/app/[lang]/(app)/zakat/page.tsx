@@ -6,7 +6,7 @@ import ZakatClient from "./ZakatClient";
 
 export default function ZakatPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="zakat" />}>
       <Zakat />
     </Suspense>
   );

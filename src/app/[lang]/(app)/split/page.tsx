@@ -6,7 +6,7 @@ import SplitClient from "./SplitClient";
 
 export default function SplitPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="split" />}>
       <Split />
     </Suspense>
   );

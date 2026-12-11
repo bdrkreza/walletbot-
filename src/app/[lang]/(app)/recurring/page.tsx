@@ -7,7 +7,7 @@ import RecurringClient from "./RecurringClient";
 
 export default function RecurringPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="recurring" />}>
       <RecurringList />
     </Suspense>
   );

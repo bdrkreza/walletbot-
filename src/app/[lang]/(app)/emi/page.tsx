@@ -7,7 +7,7 @@ import EmiClient from "./EmiClient";
 
 export default function EmiPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="emi" />}>
       <Emi />
     </Suspense>
   );

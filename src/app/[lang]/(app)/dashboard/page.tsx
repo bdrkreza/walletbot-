@@ -12,7 +12,7 @@ type Params = Promise<{ m?: string; from?: string; to?: string }>;
 
 export default function DashboardPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="dashboard" />}>
       <Dashboard searchParams={searchParams} />
     </Suspense>
   );

@@ -22,7 +22,7 @@ export function generateStaticParams() {
 
 export default function CategoryPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="category" />}>
       <Category {...props} />
     </Suspense>
   );
