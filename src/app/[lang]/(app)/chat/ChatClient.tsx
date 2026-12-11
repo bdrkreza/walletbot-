@@ -3,22 +3,29 @@
 import {
   ArrowUp,
   AudioLines,
+  CalendarClock,
+  CalendarDays,
   Camera,
   Check,
   FileUp,
+  EllipsisVertical,
   HandCoins,
   Keyboard,
+  Languages,
+  LayoutGrid,
   Mic,
   PenLine,
+  PieChart,
   Plus,
   Search,
   Split,
   SquarePen,
+  Target,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
 import { Sheet } from "@/components/Sheet";
@@ -35,6 +42,7 @@ import { useSpeech } from "@/lib/useSpeech";
 import { nameIn } from "@/lib/categories";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 import { cancelChatMessage, clearChatHistory } from "../chat-actions";
+import { setLanguage } from "../account/actions";
 
 export interface ChatContext {
   income: number;
@@ -197,6 +205,8 @@ export default function ChatClient({
   const speech = useSpeech((text) => void send(text, "voice"));
   const [draft, setDraft] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [langPending, startLang] = useTransition();
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -375,6 +385,32 @@ export default function ChatClient({
     void send(text);
   }
 
+  /** বাংলা ↔ English. The page reloads, since every screen is built per language. */
+  function switchLang() {
+    if (langPending) return;
+    startLang(async () => {
+      await setLanguage(lang === "bn" ? "en" : "bn");
+      window.location.reload();
+    });
+  }
+
+  // What the ⋮ menu offers.
+  const menuItems: { label: string; icon: LucideIcon; onClick?: () => void; href?: string }[] = [
+    {
+      label: t("নতুন চ্যাট", "New chat"),
+      icon: SquarePen,
+      // On an empty chat there is nothing to clear: it just opens the text box.
+      onClick: empty ? () => boxRef.current?.focus() : askClear,
+    },
+    { label: t("দিনের হিসাব", "Daily entries"), icon: CalendarDays, href: "/calendar" },
+    { label: t("এই মাসের রিপোর্ট", "This month's report"), icon: PieChart, href: "/dashboard" },
+    { label: t("বাজেট", "Budget"), icon: Target, href: "/budget" },
+    { label: t("বাকি/পাওনা তালিকা", "Dues list"), icon: HandCoins, href: "/dues" },
+    { label: t("খাতসমূহ", "Categories"), icon: LayoutGrid, href: "/categories" },
+    { label: t("নিয়মিত হিসাব", "Repeating"), icon: CalendarClock, href: "/recurring" },
+    { label: lang === "bn" ? "Switch to English" : "বাংলায় দেখুন", icon: Languages, onClick: switchLang },
+  ];
+
   // What the + button offers.
   const addItems: { label: string; icon: LucideIcon; onClick?: () => void; href?: string }[] = [
     { label: t("রসিদের ছবি", "Receipt photo"), icon: Camera, onClick: () => photoRef.current?.click() },
@@ -414,14 +450,14 @@ export default function ChatClient({
             </span>
           </p>
         </div>
-        {/* On an empty chat there is nothing to clear: the button just opens the text box. */}
         <button
           type="button"
-          onClick={empty ? () => boxRef.current?.focus() : askClear}
-          aria-label={empty ? t("নতুন মেসেজ লিখুন", "Write a new message") : t("চ্যাট মুছে নতুন শুরু", "Clear chat and start over")}
+          onClick={() => setMenuOpen(true)}
+          aria-label={t("আরও", "More")}
+          aria-haspopup="dialog"
           className={TOP_BTN}
         >
-          <SquarePen className="h-5 w-5" />
+          <EllipsisVertical className="h-5 w-5" />
         </button>
       </div>
 
@@ -752,6 +788,47 @@ export default function ChatClient({
           )}
         </div>
       </div>
+
+      {menuOpen && (
+        <Sheet title={t("আরও", "More")} tall={false} onClose={() => setMenuOpen(false)}>
+          <ul className="px-3 pb-6 pt-2">
+            {menuItems.map((a) => {
+              const Icon = a.icon;
+              const inner = (
+                <>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  {a.label}
+                </>
+              );
+              const cls =
+                "flex min-h-14 w-full items-center gap-3 rounded-2xl px-2 text-left text-[15px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60";
+              return (
+                <li key={a.label}>
+                  {a.href ? (
+                    <Link href={a.href} onClick={() => setMenuOpen(false)} className={cls}>
+                      {inner}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={a.icon === Languages && langPending}
+                      onClick={() => {
+                        if (a.icon !== Languages) setMenuOpen(false);
+                        a.onClick?.();
+                      }}
+                      className={cls}
+                    >
+                      {inner}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Sheet>
+      )}
 
       {addOpen && (
         <Sheet title={t("কী যোগ করবেন?", "What to add?")} tall={false} onClose={() => setAddOpen(false)}>
