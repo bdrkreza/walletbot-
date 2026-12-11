@@ -125,7 +125,8 @@ export async function verifyRecoveryCode(rawCode: string): Promise<RecoveryResul
     .eq("code_hash", row.code_hash)
     .select("user_id");
   if (error || !data?.length) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
-  revalidatePath("/[lang]/account", "page");
+  // The whole app: a path without the (app) route group in it would not match the page.
+  revalidatePath("/[lang]", "layout");
   return { ok: true, message: t("রিকভারি ইমেইল যোগ হয়েছে", "Recovery email added") };
 }
 
@@ -139,6 +140,7 @@ export async function removeRecoveryEmail(): Promise<RecoveryResult> {
     .update({ email: null, verified_at: null, pending_email: null, code_hash: null, code_expires_at: null, updated_at: new Date().toISOString() })
     .eq("user_id", user.id);
   if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't remove it. Please try again.") };
-  revalidatePath("/[lang]/account", "page");
+  // The whole app: a path without the (app) route group in it would not match the page.
+  revalidatePath("/[lang]", "layout");
   return { ok: true, message: t("রিকভারি ইমেইল মুছে ফেলা হয়েছে", "Recovery email removed") };
 }

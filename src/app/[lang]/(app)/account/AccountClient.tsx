@@ -315,6 +315,7 @@ function SecuritySettings({ recovery }: { recovery: { email: string | null } | n
   const [lockOpen, setLockOpen] = useState(false);
   const [passkeysOpen, setPasskeysOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const router = useRouter();
   const canPasskey = useSyncExternalStore(
     () => () => {},
     passkeySupported,
@@ -460,6 +461,8 @@ function SecuritySettings({ recovery }: { recovery: { email: string | null } | n
           onDone={(m) => {
             setRecoveryOpen(false);
             toast(m);
+            // Show the saved (or removed) email in the row now.
+            router.refresh();
           }}
         />
       )}
