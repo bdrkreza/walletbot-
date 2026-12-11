@@ -11,13 +11,22 @@ import { useEffect } from "react";
  * top. Here the visible area (window.visualViewport) is written to --vv-top and --vv-height,
  * which the app shell in (app)/layout uses for its top and height. Where the page already
  * resizes, the visible area is the whole page and nothing changes.
+ *
+ * It also marks <html data-keyboard> while an on-screen keyboard is up, so the AI chat can hide
+ * the nav for it (globals.css) and bring the nav back when the keyboard goes. Focus alone can't
+ * tell: on Android, closing the keyboard with Back leaves the cursor in the text box. A keyboard
+ * is taken to be up when the visible area is well short of the tallest it has been at this
+ * width; the browser's address bar sliding away moves it far less than that.
  */
+const KEYBOARD_MIN = 150;
 export default function ViewportFit() {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
     const root = document.documentElement.style;
     let frame = 0;
+    let width = 0;
+    let tallest = 0;
 
     const apply = () => {
       frame = 0;
@@ -29,6 +38,14 @@ export default function ViewportFit() {
       }
       root.setProperty("--vv-top", `${Math.max(0, vv.offsetTop)}px`);
       root.setProperty("--vv-height", `${vv.height}px`);
+      // Turning the phone starts the measure again.
+      if (Math.round(vv.width) !== width) {
+        width = Math.round(vv.width);
+        tallest = vv.height;
+      } else {
+        tallest = Math.max(tallest, vv.height);
+      }
+      document.documentElement.toggleAttribute("data-keyboard", tallest - vv.height > KEYBOARD_MIN);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply);
@@ -43,6 +60,7 @@ export default function ViewportFit() {
       vv.removeEventListener("scroll", schedule);
       root.removeProperty("--vv-top");
       root.removeProperty("--vv-height");
+      document.documentElement.removeAttribute("data-keyboard");
     };
   }, []);
 

@@ -602,7 +602,7 @@ export default function ChatClient({
 
         {/* pb-9: the nav's raised AI chat button rises about 26px into this space. While typing on a
             phone the nav is hidden (globals.css), so the box sits right above the keyboard. */}
-        <div className="shrink-0 px-4 pb-9 pt-1 pointer-coarse:has-[textarea:focus]:pb-3">
+        <div data-composer className="shrink-0 px-4 pb-9 pt-1">
           {speech.listening ? (
             <div
               role="region"

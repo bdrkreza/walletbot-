@@ -243,10 +243,12 @@
  * become dark ones, so every screen follows without a dark: variant on each class.
  * Unlayered, so these win over the utilities. The <html> class is set before paint (root layout).
  */
-/* Typing in the AI chat on a phone: the keyboard takes the bottom of the screen, so the nav
- * steps aside and the text box sits right above the keyboard. */
+/* Typing in the AI chat on a phone: while the keyboard is up (data-keyboard, set by
+ * components/ViewportFit), the nav steps aside and the text box sits right above the keyboard.
+ * Once the keyboard goes, the nav comes back, even with the cursor still in the box. */
 @media (pointer: coarse) {
-  body:has([data-hide-nav]:focus) [data-main-nav] { display: none; }
+  html[data-keyboard] body:has([data-hide-nav]:focus) [data-main-nav] { display: none; }
+  html[data-keyboard] [data-composer]:has([data-hide-nav]:focus) { padding-bottom: 0.75rem; }
 }
 
 /* App lock: the screens stay hidden until the PIN is given (components/AppLock covers them). */
