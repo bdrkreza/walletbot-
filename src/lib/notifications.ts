@@ -1,0 +1,143 @@
+import type { DueState } from "./dues";
+import { bn, shortDate, taka } from "./format";
+import { tFor, type Lang } from "./i18n";
+import { nameIn } from "./categories";
+import { walletLabel, walletMeta } from "./wallets";
+
+/**
+ * The notifications behind the header's bell (table `notifications`). Each one is an event,
+ * made once under its key, with the figures as they were then; the sentence is written here in
+ * the reader's language, so switching language changes old notifications too.
+ */
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder";
+
+export interface NoticeEvent {
+  /** Names the event: a second insert with the same key is ignored. */
+  key: string;
+  kind: NoticeKind;
+  data: Record<string, string | number | null>;
+}
+
+export interface Notice {
+  id: string;
+  kind: NoticeKind;
+  data: Record<string, unknown>;
+  /** ISO time it was made. */
+  at: string;
+  read: boolean;
+}
+
+/** A budget at 80% or more this month; `cat` is null for the monthly total. */
+export const budgetEvent = (month: string, cat: string | null, level: "warn" | "over", pct: number, spent: number, budget: number): NoticeEvent => ({
+  key: `budget:${month}:${cat ?? "*"}:${level}`,
+  kind: "budget",
+  data: { cat, level, pct: Math.round(pct), spent, budget },
+});
+
+/** A due whose pay-back date is near, today or past: once per date and state. */
+export const dueEvent = (d: { id: string; person: string; amount: number; direction: "lent" | "borrowed"; due_on: string | null; state: DueState }): NoticeEvent => ({
+  key: `due:${d.id}:${d.due_on}:${d.state}`,
+  kind: "due",
+  data: { person: d.person, amount: d.amount, direction: d.direction, state: d.state, due_on: d.due_on },
+});
+
+/** A wallet under its low-balance amount: once a month per wallet. */
+export const lowBalanceEvent = (month: string, wallet: string, balance: number, low: number): NoticeEvent => ({
+  key: `low:${wallet}:${month}`,
+  kind: "low_balance",
+  data: { wallet, balance, low },
+});
+
+/** The nightly "nothing written down today" reminder (made by /api/cron/reminder). */
+export const reminderEvent = (date: string): NoticeEvent => ({ key: `reminder:${date}`, kind: "reminder", data: { date } });
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** "৯ ডিসে" (or "9 Dec"): shortDate with the day in the page's digits. */
+const dateIn = (date: string, lang: Lang) => shortDate(date, lang).replace(/\d+/, (d) => bn(Number(d), lang));
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+export interface NoticeView {
+  title: string;
+  body: string;
+  href: string;
+  tone: "rose" | "amber" | "emerald";
+}
+
+/** What a notification says and where tapping it goes. */
+export function noticeView(n: Notice, lang: Lang): NoticeView {
+  const t = tFor(lang);
+  const d = n.data;
+  switch (n.kind) {
+    case "budget": {
+      const name = d.cat ? nameIn(str(d.cat), lang) : t("মাসের মোট বাজেট", "Monthly total budget");
+      const pct = bn(num(d.pct), lang);
+      return {
+        title: d.level === "over" ? t(`${name}: বাজেট ছাড়িয়ে গেছে`, `${name}: over budget`) : t(`${name}: বাজেটের ${pct}% খরচ হয়েছে`, `${name}: ${pct}% of budget spent`),
+        body: t(`ব্যয় ${taka(num(d.spent), lang)} / সীমা ${taka(num(d.budget), lang)}`, `Spent ${taka(num(d.spent), lang)} of ${taka(num(d.budget), lang)}`),
+        href: "/budget",
+        tone: d.level === "over" ? "rose" : "amber",
+      };
+    }
+    case "due": {
+      const lent = d.direction === "lent";
+      const date = str(d.due_on) ? dateIn(str(d.due_on), lang) : "";
+      const body =
+        d.state === "overdue"
+          ? lent
+            ? t(`ফেরত পাওয়ার তারিখ (${date}) পেরিয়ে গেছে`, `Was due back to you on ${date}`)
+            : t(`ফেরত দেওয়ার তারিখ (${date}) পেরিয়ে গেছে`, `Was due to be paid back on ${date}`)
+          : d.state === "today"
+            ? lent
+              ? t("আজ ফেরত পাওয়ার দিন", "Due back to you today")
+              : t("আজ ফেরত দেওয়ার দিন", "Due to be paid back today")
+            : lent
+              ? t(`${date} ফেরত পাওয়ার দিন`, `Due back to you on ${date}`)
+              : t(`${date} ফেরত দেওয়ার দিন`, `Due to be paid back on ${date}`);
+      return {
+        title: `${str(d.person)}: ${taka(num(d.amount), lang)}`,
+        body,
+        href: "/dues",
+        tone: d.state === "overdue" ? "rose" : "amber",
+      };
+    }
+    case "low_balance": {
+      const name = walletLabel(walletMeta(str(d.wallet)), lang);
+      return {
+        title: t(`${name}-এ টাকা কমে গেছে`, `${name} is running low`),
+        body: t(`মাত্র ${taka(num(d.balance), lang)} আছে (সতর্কতা ${taka(num(d.low), lang)}-এর নিচে)`, `Only ${taka(num(d.balance), lang)} left (alert under ${taka(num(d.low), lang)})`),
+        href: "/balance",
+        tone: "amber",
+      };
+    }
+    default:
+      return {
+        title: t("সেদিন কোনো খরচ হয়েছিল?", "Anything spent that day?"),
+        body: t("রাতের রিমাইন্ডার: সারাদিনে কিছু লেখা হয়নি", "Nightly reminder: nothing was written down that day"),
+        href: "/?add=expense",
+        tone: "emerald",
+      };
+  }
+}
+
+const TZ = "Asia/Dhaka";
+const dhakaDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(ms));
+
+/** "সকাল ১০:৩০" (or "10:30 am") today, "গতকাল" yesterday, else a short date. */
+export function noticeTime(at: string, lang: Lang, now = Date.now()): string {
+  const ms = Date.parse(at);
+  if (Number.isNaN(ms)) return "";
+  const day = dhakaDay(ms);
+  if (day === dhakaDay(now)) {
+    const [hour, minute] = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TZ })
+      .format(new Date(ms))
+      .split(":")
+      .map(Number);
+    const h12 = hour % 12 === 0 ? 12 : hour % 12;
+    const mm = String(minute).padStart(2, "0");
+    if (lang === "en") return `${h12}:${mm} ${hour < 12 ? "am" : "pm"}`;
+    const period = hour < 4 ? "রাত" : hour < 6 ? "ভোর" : hour < 12 ? "সকাল" : hour < 15 ? "দুপুর" : hour < 18 ? "বিকাল" : hour < 20 ? "সন্ধ্যা" : "রাত";
+    return `${period} ${bn(h12)}:${mm.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])}`;
+  }
+  if (day === dhakaDay(now - 86_400_000)) return lang === "en" ? "Yesterday" : "গতকাল";
+  return dateIn(day, lang);
+}

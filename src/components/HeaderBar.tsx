@@ -1,19 +1,27 @@
 "use client";
 
-import { Bell, BellRing, ChevronDown, UserRound } from "lucide-react";
+import { Bell, BellOff, BellRing, ChartPie, ChevronDown, Clock, HandCoins, UserRound, WalletMinimal, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { currentMonth, isMonth, money, shiftMonth, shortMonth } from "@/lib/format";
+import { markNotificationsSeen } from "@/app/[lang]/(app)/notification-actions";
+import { bn, currentMonth, isMonth, shiftMonth, shortMonth } from "@/lib/format";
+import { noticeTime, noticeView, type Notice, type NoticeKind, type NoticeView } from "@/lib/notifications";
 import { Modal } from "./Sheet";
 import { useLang, useT } from "./LangProvider";
 
-export interface BudgetAlert {
-  name: string;
-  pct: number;
-  spent: number;
-  budget: number;
-}
+const KIND_ICON: Record<NoticeKind, LucideIcon> = {
+  budget: ChartPie,
+  due: HandCoins,
+  low_balance: WalletMinimal,
+  reminder: Clock,
+};
+
+const TONE: Record<NoticeView["tone"], string> = {
+  rose: "bg-rose-50 text-rose-600",
+  amber: "bg-amber-50 text-amber-700",
+  emerald: "bg-emerald-50 text-emerald-700",
+};
 
 /** Pages where the AI screen takes the whole space, header included. */
 export const AI_PATHS = ["/voice", "/chat"];
@@ -21,23 +29,54 @@ export const AI_PATHS = ["/voice", "/chat"];
 export default function HeaderBar({
   name,
   hasName,
-  alerts,
+  notices,
+  unread,
+  stored,
 }: {
   /** The user's name, or their phone/email when they have not given one. */
   name: string;
   hasName: boolean;
-  alerts: BudgetAlert[];
+  /** The newest notifications, newest first. */
+  notices: Notice[];
+  /** How many are unseen, counting any beyond the list. */
+  unread: number;
+  /** False until the notifications table exists: then nothing can be marked seen. */
+  stored: boolean;
 }) {
   const t = useT();
+  const lang = useLang();
   const pathname = usePathname();
-  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Seen on this visit, before the server's next render says so.
+  const [seenNow, setSeenNow] = useState(false);
+  // The ones that were new when the bell was opened: still marked as new while it stays open.
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [shownAt, setShownAt] = useState(0);
+  // A new list from the server (after a save, say) holds the true count again.
+  const [lastNotices, setLastNotices] = useState(notices);
+  if (lastNotices !== notices) {
+    setLastNotices(notices);
+    setSeenNow(false);
+  }
 
   if (AI_PATHS.includes(pathname)) return null;
 
   const initials = hasName ? [...name].slice(0, 2).join("") : null;
+  const count = seenNow ? 0 : unread;
+
+  function openBell() {
+    // Already seen on this visit: nothing is new any more, though the list still says unread.
+    setFresh(seenNow ? new Set() : new Set(notices.filter((n) => !n.read).map((n) => n.id)));
+    setShownAt(Date.now());
+    setOpen(true);
+    if (stored && count > 0) {
+      setSeenNow(true);
+      void markNotificationsSeen();
+    }
+  }
 
   // The header's backdrop blur makes it the containing block of positioned children,
-  // so the alerts dialog is rendered next to it, not inside it.
+  // so the notifications dialog is rendered next to it, not inside it.
   return (
     <>
       <header className="relative z-20 shrink-0 touch-none border-b border-slate-100 bg-white/82 px-4 pb-3 pt-3 backdrop-blur-[14px] backdrop-saturate-[1.4]">
@@ -59,56 +98,75 @@ export default function HeaderBar({
 
             <button
               type="button"
-              onClick={() => setAlertsOpen(true)}
+              onClick={openBell}
               aria-label={
-                alerts.length
-                  ? t(`নোটিফিকেশন, ${alerts.length}টি সতর্কতা`, `Notifications, ${alerts.length} ${alerts.length === 1 ? "alert" : "alerts"}`)
+                count
+                  ? t(`নোটিফিকেশন, ${bn(count)}টি নতুন`, `Notifications, ${count} new`)
                   : t("নোটিফিকেশন", "Notifications")
               }
               className="relative rounded-xl bg-slate-100 p-2 text-slate-700 transition hover:bg-slate-200/80"
             >
               <Bell className="h-4 w-4" />
-              {alerts.length > 0 && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+              {count > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-num text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                  {count > 9 ? `${bn(9, lang)}+` : bn(count, lang)}
+                </span>
               )}
             </button>
           </div>
         </div>
       </header>
-      {alertsOpen && (
-        <Modal label={t("বাজেট ও হিসাব বার্তা", "Budget alerts")} onClose={() => setAlertsOpen(false)}>
+      {open && (
+        <Modal label={t("নোটিফিকেশন", "Notifications")} onClose={() => setOpen(false)}>
           <div className="mb-3 flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
               <BellRing className="h-4 w-4" />
             </div>
-            <h3 className="text-base font-bold text-slate-900">{t("বাজেট ও হিসাব বার্তা", "Budget alerts")}</h3>
-          </div>
-          <div className="no-scrollbar max-h-60 space-y-2 overflow-y-auto text-xs">
-            {alerts.length === 0 ? (
-              <div className="rounded-xl bg-emerald-50 p-3 font-medium text-emerald-800">
-                {t("সব খাতের খরচ নির্ধারিত বাজেটের মধ্যেই আছে!", "Every category is within its budget!")}
-              </div>
-            ) : (
-              alerts.map((a) => (
-                <div
-                  key={a.name}
-                  className={`rounded-xl border p-3 ${a.pct >= 100 ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
-                >
-                  <span className="block font-bold">
-                    {t(`${a.name}: বাজেটের ${Math.round(a.pct)}% খরচ হয়েছে`, `${a.name}: ${Math.round(a.pct)}% of budget spent`)}
-                  </span>
-                  <span className="font-num text-[11px]">
-                    {t("ব্যয়", "Spent")} {money(a.spent)} / {t("সীমা", "Limit")} {money(a.budget)}
-                  </span>
-                </div>
-              ))
+            <h3 className="flex-1 text-base font-bold text-slate-900">{t("নোটিফিকেশন", "Notifications")}</h3>
+            {fresh.size > 0 && (
+              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600">
+                {t(`${bn(fresh.size)}টি নতুন`, `${fresh.size} new`)}
+              </span>
             )}
           </div>
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-            <Link href="/budget" onClick={() => setAlertsOpen(false)} className="text-xs font-semibold text-emerald-700 hover:underline">
-              {t("বাজেট দেখুন", "View budget")}
-            </Link>
-            <button type="button" onClick={() => setAlertsOpen(false)} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+          {notices.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-50 px-4 py-8 text-center">
+              <BellOff className="h-6 w-6 text-slate-400" />
+              <p className="text-sm font-semibold text-slate-700">{t("কোনো নোটিফিকেশন নেই", "No notifications")}</p>
+              <p className="text-xs text-slate-500">
+                {t("বাজেট শেষের দিকে গেলে, বাকি ফেরতের দিন এলে বা ওয়ালেটে টাকা কমলে এখানে জানাব।", "You'll hear here when a budget runs low, a due is to be paid back or a wallet runs low.")}
+              </p>
+            </div>
+          ) : (
+            <ul className="no-scrollbar -mx-1 max-h-[60vh] space-y-1 overflow-y-auto px-1">
+              {notices.map((n) => {
+                const v = noticeView(n, lang);
+                const Icon = KIND_ICON[n.kind] ?? Bell;
+                const isNew = fresh.has(n.id);
+                return (
+                  <li key={n.id}>
+                    <Link
+                      href={v.href}
+                      onClick={() => setOpen(false)}
+                      className={`flex items-start gap-3 rounded-2xl p-2.5 transition hover:bg-slate-50 ${isNew ? "bg-emerald-50/70" : ""}`}
+                    >
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${TONE[v.tone]}`}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-[13px] leading-snug text-slate-900 ${isNew ? "font-bold" : "font-semibold"}`}>{v.title}</span>
+                        <span className="mt-0.5 block text-xs leading-snug text-slate-500">{v.body}</span>
+                        <span className="mt-1 block text-[11px] text-slate-400">{noticeTime(n.at, lang, shownAt)}</span>
+                      </span>
+                      {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-label={t("নতুন", "New")} />}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+            <button type="button" onClick={() => setOpen(false)} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
               {t("ঠিক আছে", "OK")}
             </button>
           </div>
