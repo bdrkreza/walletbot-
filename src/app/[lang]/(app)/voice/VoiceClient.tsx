@@ -184,7 +184,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
             void understand(typed, "text");
           }}
           side={{ label: t("ফর্মে যোগ", "Add with form"), icon: Plus, onClick: () => openEntry() }}
-          onWrite={() => router.push("/chat")}
+          onWrite={() => router.push("/chat?write=1")}
         />
       }
     >

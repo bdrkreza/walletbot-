@@ -202,8 +202,18 @@ export default function ChatClient({
 
   // A message handed over from another page arrives here once; so does text shared into the
   // installed app from another app (a bKash/Nagad SMS), sent to /chat?text=… by the manifest.
+  // Places where the person chose to type (the voice screen's "Type" button, the app icon's
+  // chat shortcut) open /chat?write=1: the text box takes focus, so the keyboard comes up.
+  // Safari on iPhone only opens the keyboard for a tap on the box itself, so there the cursor
+  // just waits in it. Opening the chat from the nav leaves the keyboard down, keeping the
+  // greeting and the quick questions in view.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.has("write")) {
+      window.history.replaceState(null, "", window.location.pathname);
+      boxRef.current?.focus();
+      return;
+    }
     const shared = [params.get("title"), params.get("text")].filter((s) => s?.trim()).join("\n").trim().slice(0, 1000);
     if (shared) {
       window.history.replaceState(null, "", window.location.pathname);
