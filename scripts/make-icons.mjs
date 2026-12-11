@@ -22,6 +22,13 @@ const square = svg(`<rect width="100" height="100" fill="url(#g)"/>${VOICE}`);
 /** For Android to crop (a circle on the splash screen): the square tile, as the wallet already sits inside the safe circle. */
 const maskable = square;
 
+/**
+ * The notification badge (the small icon in the status bar): Android keeps only its shape and paints
+ * it white, so the full-colour icon became a white square. The wallet alone, its sound wave cut out,
+ * enlarged to fill the badge.
+ */
+const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g transform="translate(50 52.5) scale(1.4) translate(-50 -52.5)">${VOICE.replace('stroke="#12805a"', 'stroke="#000"')}</g></mask></defs><rect width="100" height="100" fill="#fff" mask="url(#m)"/></svg>`;
+
 const png = (source, size, path) =>
   sharp(Buffer.from(source), { density: (72 * size) / 100 })
     .resize(size, size)
@@ -57,6 +64,7 @@ await Promise.all([
   png(rounded, 192, "public/icons/icon-192.png"),
   png(rounded, 512, "public/icons/icon-512.png"),
   png(maskable, 512, "public/icons/icon-maskable-512.png"),
+  png(badge, 96, "public/icons/icon-badge-96.png"),
   png(square, 180, "src/app/apple-icon.png"),
   ico(rounded, [16, 32, 48], "src/app/favicon.ico"),
 ]);
