@@ -1,5 +1,20 @@
 "use client";
 
+import { Wave } from "@/components/AiScreen";
+import { useAppUI } from "@/components/AppUI";
+import CatIcon from "@/components/CatIcon";
+import { useCatalog } from "@/components/CatalogProvider";
+import { useLang, useT } from "@/components/LangProvider";
+import { Sheet } from "@/components/Sheet";
+import { nameIn } from "@/lib/categories";
+import { taka } from "@/lib/format";
+import type { Lang, T } from "@/lib/i18n";
+import { shrinkPhoto } from "@/lib/image";
+import type { ParsedEntry } from "@/lib/parse";
+import type { HistoryMsg } from "@/lib/queries";
+import { takePendingMessage } from "@/lib/speech";
+import { useSpeech } from "@/lib/useSpeech";
+import { walletLabel, walletMeta } from "@/lib/wallets";
 import {
   ArrowUp,
   AudioLines,
@@ -7,8 +22,8 @@ import {
   CalendarDays,
   Camera,
   Check,
-  FileUp,
   EllipsisVertical,
+  FileUp,
   HandCoins,
   Keyboard,
   Languages,
@@ -26,23 +41,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Wave } from "@/components/AiScreen";
-import { useAppUI } from "@/components/AppUI";
-import { Sheet } from "@/components/Sheet";
-import CatIcon from "@/components/CatIcon";
-import { useCatalog } from "@/components/CatalogProvider";
-import { useLang, useT } from "@/components/LangProvider";
-import { taka } from "@/lib/format";
-import type { Lang, T } from "@/lib/i18n";
-import type { ParsedEntry } from "@/lib/parse";
-import type { HistoryMsg } from "@/lib/queries";
-import { shrinkPhoto } from "@/lib/image";
-import { takePendingMessage } from "@/lib/speech";
-import { useSpeech } from "@/lib/useSpeech";
-import { nameIn } from "@/lib/categories";
-import { walletLabel, walletMeta } from "@/lib/wallets";
-import { cancelChatMessage, clearChatHistory } from "../chat-actions";
 import { setLanguage } from "../account/actions";
+import { cancelChatMessage, clearChatHistory } from "../chat-actions";
 
 export interface ChatContext {
   income: number;
@@ -54,7 +54,13 @@ export interface ChatContext {
 }
 
 type Msg =
-  | { id: number; kind: "user"; text: string; at: number | null; voice?: boolean }
+  | {
+      id: number;
+      kind: "user";
+      text: string;
+      at: number | null;
+      voice?: boolean;
+    }
   | { id: number; kind: "bot"; text: string; at: number | null }
   | {
       id: number;
@@ -107,7 +113,8 @@ const QUICK = (t: T) => [
   t("বেতন পেলাম ৪২০০০ টাকা", "Got my salary, 42000"),
 ];
 
-const bnDigits = (s: string) => s.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+const bnDigits = (s: string) =>
+  s.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
 // Times are formatted by hand in Dhaka time so the server render and the browser agree.
 const dhakaParts = new Intl.DateTimeFormat("en-CA", {
@@ -121,8 +128,14 @@ const dhakaParts = new Intl.DateTimeFormat("en-CA", {
 });
 
 function parts(ms: number) {
-  const p = Object.fromEntries(dhakaParts.formatToParts(ms).map((x) => [x.type, x.value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minute: p.minute };
+  const p = Object.fromEntries(
+    dhakaParts.formatToParts(ms).map((x) => [x.type, x.value]),
+  );
+  return {
+    day: `${p.year}-${p.month}-${p.day}`,
+    hour: Number(p.hour),
+    minute: p.minute,
+  };
 }
 
 function timeLabel(ms: number, lang: Lang) {
@@ -130,19 +143,58 @@ function timeLabel(ms: number, lang: Lang) {
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   if (lang === "en") return `${h12}:${minute} ${hour < 12 ? "am" : "pm"}`;
   const period =
-    hour < 4 ? "রাত" : hour < 6 ? "ভোর" : hour < 12 ? "সকাল" : hour < 15 ? "দুপুর" : hour < 18 ? "বিকাল" : hour < 20 ? "সন্ধ্যা" : "রাত";
+    hour < 4
+      ? "রাত"
+      : hour < 6
+        ? "ভোর"
+        : hour < 12
+          ? "সকাল"
+          : hour < 15
+            ? "দুপুর"
+            : hour < 18
+              ? "বিকাল"
+              : hour < 20
+                ? "সন্ধ্যা"
+                : "রাত";
   return `${period} ${bnDigits(`${h12}:${minute}`)}`;
 }
 
-const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+const MONTHS_EN = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const MONTHS = [
+  "জানুয়ারি",
+  "ফেব্রুয়ারি",
+  "মার্চ",
+  "এপ্রিল",
+  "মে",
+  "জুন",
+  "জুলাই",
+  "আগস্ট",
+  "সেপ্টেম্বর",
+  "অক্টোবর",
+  "নভেম্বর",
+  "ডিসেম্বর",
+];
 
 function dayLabel(day: string, now: number, lang: Lang) {
   const en = lang === "en";
   if (day === parts(now).day) return en ? "Today" : "আজ";
   if (day === parts(now - 86_400_000).day) return en ? "Yesterday" : "গতকাল";
   const [y, m, d] = day.split("-").map(Number);
-  if (en) return `${d} ${MONTHS_EN[m - 1]}${y === Number(parts(now).day.slice(0, 4)) ? "" : ` ${y}`}`;
+  if (en)
+    return `${d} ${MONTHS_EN[m - 1]}${y === Number(parts(now).day.slice(0, 4)) ? "" : ` ${y}`}`;
   return `${bnDigits(String(d))} ${MONTHS[m - 1]}${y === Number(parts(now).day.slice(0, 4)) ? "" : ` ${bnDigits(String(y))}`}`;
 }
 
@@ -153,15 +205,41 @@ const TYPE_LABEL = (t: T): Record<ParsedEntry["type"], string> => ({
   debt_borrowed: t("ধার নিয়েছি", "Borrowed"),
 });
 
-const isDebt = (e: ParsedEntry) => e.type === "debt_lent" || e.type === "debt_borrowed";
+const isDebt = (e: ParsedEntry) =>
+  e.type === "debt_lent" || e.type === "debt_borrowed";
 
 /** Words that come before the name people actually go by ("Md rezaul karim" → "Rezaul"). */
-const NAME_PREFIXES = new Set(["md", "mohammad", "mohammed", "muhammad", "mohd", "sk", "sheikh", "mst", "mrs", "mr", "ms", "dr", "মোঃ", "মো", "মোহাম্মদ", "মুহাম্মদ", "শেখ", "মোছাঃ", "মোসাম্মৎ"]);
+const NAME_PREFIXES = new Set([
+  "md",
+  "mohammad",
+  "mohammed",
+  "muhammad",
+  "mohd",
+  "sk",
+  "sheikh",
+  "mst",
+  "mrs",
+  "mr",
+  "ms",
+  "dr",
+  "মোঃ",
+  "মো",
+  "মোহাম্মদ",
+  "মুহাম্মদ",
+  "শেখ",
+  "মোছাঃ",
+  "মোসাম্মৎ",
+]);
 
 /** The first word of the name after any prefix, with a capital first letter. */
 function shortName(name: string) {
   const words = name.split(/\s+/).filter(Boolean);
-  const word = words.find((w) => !NAME_PREFIXES.has(w.toLowerCase().replace(/[.:]+$/, ""))) ?? words[0] ?? "";
+  const word =
+    words.find(
+      (w) => !NAME_PREFIXES.has(w.toLowerCase().replace(/[.:]+$/, "")),
+    ) ??
+    words[0] ??
+    "";
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
@@ -169,19 +247,37 @@ function shortName(name: string) {
 function greeting(fullName: string, t: T) {
   const name = shortName(fullName);
   const hour = parts(Date.now()).hour;
-  const bn = hour >= 4 && hour < 12 ? "শুভ সকাল" : hour < 16 ? "শুভ দুপুর" : hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত্রি";
-  const en = hour >= 4 && hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const bn =
+    hour >= 4 && hour < 12
+      ? "শুভ সকাল"
+      : hour < 16
+        ? "শুভ দুপুর"
+        : hour < 20
+          ? "শুভ সন্ধ্যা"
+          : "শুভ রাত্রি";
+  const en =
+    hour >= 4 && hour < 12
+      ? "Good morning"
+      : hour < 17
+        ? "Good afternoon"
+        : "Good evening";
   return name ? t(`${bn}, ${name}`, `${en}, ${name}`) : t(bn, en);
 }
 
 /** Taka in the page's own digits, with a real minus sign when below zero. */
-const signedTaka = (n: number, lang: Lang) => `${n < 0 ? "−" : ""}${taka(Math.abs(n), lang)}`;
+const signedTaka = (n: number, lang: Lang) =>
+  `${n < 0 ? "−" : ""}${taka(Math.abs(n), lang)}`;
 
 /** Round button of the chat's top bar. */
 const TOP_BTN = "round-btn h-11! w-11! shrink-0";
 
 function BotAvatar() {
-  return <div className="orb mb-1 h-5 w-5 shrink-0 rounded-full" aria-hidden="true" />;
+  return (
+    <div
+      className="orb mb-1 h-5 w-5 shrink-0 rounded-full"
+      aria-hidden="true"
+    />
+  );
 }
 
 export default function ChatClient({
@@ -197,7 +293,10 @@ export default function ChatClient({
   const t = useT();
   const lang = useLang();
   const { openEntry, confirm, toast } = useAppUI();
-  const [msgs, setMsgs] = useState<Msg[]>(() => [welcome(name, t), ...history.map((h, i) => fromHistory(h, i + 1))]);
+  const [msgs, setMsgs] = useState<Msg[]>(() => [
+    welcome(name, t),
+    ...history.map((h, i) => fromHistory(h, i + 1)),
+  ]);
   const [busy, setBusy] = useState(false);
   const nextId = useRef(history.length + 1);
   const endRef = useRef<HTMLDivElement>(null);
@@ -235,7 +334,11 @@ export default function ChatClient({
       boxRef.current?.focus();
       return;
     }
-    const shared = [params.get("title"), params.get("text")].filter((s) => s?.trim()).join("\n").trim().slice(0, 1000);
+    const shared = [params.get("title"), params.get("text")]
+      .filter((s) => s?.trim())
+      .join("\n")
+      .trim()
+      .slice(0, 1000);
     if (shared) {
       window.history.replaceState(null, "", window.location.pathname);
       void send(shared, "text");
@@ -249,15 +352,31 @@ export default function ChatClient({
   const id = () => nextId.current++;
   const hasUserMsgs = msgs.some((m) => m.kind !== "bot" || m.id !== 0);
 
-  function patch(msgId: number, change: Partial<Extract<Msg, { kind: "entries" }>>) {
-    setMsgs((all) => all.map((m) => (m.id === msgId && m.kind === "entries" ? { ...m, ...change } : m)));
+  function patch(
+    msgId: number,
+    change: Partial<Extract<Msg, { kind: "entries" }>>,
+  ) {
+    setMsgs((all) =>
+      all.map((m) =>
+        m.id === msgId && m.kind === "entries" ? { ...m, ...change } : m,
+      ),
+    );
   }
 
   async function send(text: string, source: "text" | "voice" = "text") {
     const clean = text.trim();
     if (!clean || busy) return;
     setBusy(true);
-    setMsgs((all) => [...all, { id: id(), kind: "user", text: clean, at: Date.now(), voice: source === "voice" }]);
+    setMsgs((all) => [
+      ...all,
+      {
+        id: id(),
+        kind: "user",
+        text: clean,
+        at: Date.now(),
+        voice: source === "voice",
+      },
+    ]);
 
     try {
       const res = await fetch("/api/parse", {
@@ -269,7 +388,15 @@ export default function ChatClient({
     } catch {
       setMsgs((all) => [
         ...all,
-        { id: id(), kind: "bot", text: t("দুঃখিত, এখন বুঝতে পারছি না। একটু পরে আবার চেষ্টা করুন।", "Sorry, I can't understand right now. Please try again in a bit."), at: Date.now() },
+        {
+          id: id(),
+          kind: "bot",
+          text: t(
+            "দুঃখিত, এখন বুঝতে পারছি না। একটু পরে আবার চেষ্টা করুন।",
+            "Sorry, I can't understand right now. Please try again in a bit.",
+          ),
+          at: Date.now(),
+        },
       ]);
     } finally {
       setBusy(false);
@@ -281,7 +408,10 @@ export default function ChatClient({
     if (busy) return;
     setBusy(true);
     const label = t("📷 রসিদের ছবি", "📷 Receipt photo");
-    setMsgs((all) => [...all, { id: id(), kind: "user", text: label, at: Date.now() }]);
+    setMsgs((all) => [
+      ...all,
+      { id: id(), kind: "user", text: label, at: Date.now() },
+    ]);
     try {
       const photo = await shrinkPhoto(file);
       const res = await fetch("/api/receipt", {
@@ -293,7 +423,15 @@ export default function ChatClient({
     } catch {
       setMsgs((all) => [
         ...all,
-        { id: id(), kind: "bot", text: t("ছবিটি পড়া গেল না। আরও পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন।", "Couldn't read that photo. Try again with a clearer one."), at: Date.now() },
+        {
+          id: id(),
+          kind: "bot",
+          text: t(
+            "ছবিটি পড়া গেল না। আরও পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন।",
+            "Couldn't read that photo. Try again with a clearer one.",
+          ),
+          at: Date.now(),
+        },
       ]);
     } finally {
       setBusy(false);
@@ -301,9 +439,17 @@ export default function ChatClient({
   }
 
   /** The bot's reply and the entries card for an answer from /api/parse or /api/receipt. */
-  async function showReply(res: Response, rawText: string, source: "text" | "voice") {
+  async function showReply(
+    res: Response,
+    rawText: string,
+    source: "text" | "voice",
+  ) {
     if (!res.ok) throw new Error(String(res.status));
-    const data: { entries: ParsedEntry[]; reply: string; messageId: string | null } = await res.json();
+    const data: {
+      entries: ParsedEntry[];
+      reply: string;
+      messageId: string | null;
+    } = await res.json();
     const at = Date.now();
     setMsgs((all) => [
       ...all,
@@ -331,13 +477,26 @@ export default function ChatClient({
       const res = await fetch("/api/entries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entries: m.entries, rawText: m.rawText, source: m.source, messageId: m.dbId }),
+        body: JSON.stringify({
+          entries: m.entries,
+          rawText: m.rawText,
+          source: m.source,
+          messageId: m.dbId,
+        }),
       });
       if (!res.ok) throw new Error(String(res.status));
       patch(m.id, { status: "saved" });
       const data: { warnings?: string[] } = await res.json().catch(() => ({}));
       if (data.warnings?.length) {
-        setMsgs((all) => [...all, { id: id(), kind: "bot", text: `⚠ ${data.warnings!.join("\n⚠ ")}`, at: Date.now() }]);
+        setMsgs((all) => [
+          ...all,
+          {
+            id: id(),
+            kind: "bot",
+            text: `⚠ ${data.warnings!.join("\n⚠ ")}`,
+            at: Date.now(),
+          },
+        ]);
       }
     } catch {
       patch(m.id, { status: "error" });
@@ -366,7 +525,14 @@ export default function ChatClient({
       onConfirm: async () => {
         const { ok } = await clearChatHistory().catch(() => ({ ok: false }));
         if (ok) setMsgs([welcome(name, t)]);
-        toast(ok ? t("চ্যাট মুছে নতুন শুরু হয়েছে", "Chat cleared") : t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't clear. Please try again."));
+        toast(
+          ok
+            ? t("চ্যাট মুছে নতুন শুরু হয়েছে", "Chat cleared")
+            : t(
+                "মোছা যায়নি। আবার চেষ্টা করুন।",
+                "Couldn't clear. Please try again.",
+              ),
+        );
       },
     });
   }
@@ -395,34 +561,83 @@ export default function ChatClient({
   }
 
   // What the ⋮ menu offers.
-  const menuItems: { label: string; icon: LucideIcon; onClick?: () => void; href?: string }[] = [
+  const menuItems: {
+    label: string;
+    icon: LucideIcon;
+    onClick?: () => void;
+    href?: string;
+  }[] = [
     {
       label: t("নতুন চ্যাট", "New chat"),
       icon: SquarePen,
       // On an empty chat there is nothing to clear: it just opens the text box.
       onClick: empty ? () => boxRef.current?.focus() : askClear,
     },
-    { label: t("দিনের হিসাব", "Daily entries"), icon: CalendarDays, href: "/calendar" },
-    { label: t("এই মাসের রিপোর্ট", "This month's report"), icon: PieChart, href: "/dashboard" },
+    {
+      label: t("দিনের হিসাব", "Daily entries"),
+      icon: CalendarDays,
+      href: "/calendar",
+    },
+    {
+      label: t("এই মাসের রিপোর্ট", "This month's report"),
+      icon: PieChart,
+      href: "/dashboard",
+    },
     { label: t("বাজেট", "Budget"), icon: Target, href: "/budget" },
-    { label: t("বাকি/পাওনা তালিকা", "Dues list"), icon: HandCoins, href: "/dues" },
-    { label: t("খাতসমূহ", "Categories"), icon: LayoutGrid, href: "/categories" },
-    { label: t("নিয়মিত হিসাব", "Repeating"), icon: CalendarClock, href: "/recurring" },
-    { label: lang === "bn" ? "Switch to English" : "বাংলায় দেখুন", icon: Languages, onClick: switchLang },
+    {
+      label: t("বাকি/পাওনা তালিকা", "Dues list"),
+      icon: HandCoins,
+      href: "/dues",
+    },
+    {
+      label: t("খাতসমূহ", "Categories"),
+      icon: LayoutGrid,
+      href: "/categories",
+    },
+    {
+      label: t("নিয়মিত হিসাব", "Repeating"),
+      icon: CalendarClock,
+      href: "/recurring",
+    },
+    {
+      label: lang === "bn" ? "Switch to English" : "বাংলায় দেখুন",
+      icon: Languages,
+      onClick: switchLang,
+    },
   ];
 
   // What the + button offers.
-  const addItems: { label: string; icon: LucideIcon; onClick?: () => void; href?: string }[] = [
-    { label: t("রসিদের ছবি", "Receipt photo"), icon: Camera, onClick: () => photoRef.current?.click() },
-    { label: t("ফর্মে যোগ", "Add with form"), icon: PenLine, onClick: () => openEntry() },
-    { label: t("বাকি/পাওনা", "Dues"), icon: HandCoins, onClick: () => openEntry("due") },
+  const addItems: {
+    label: string;
+    icon: LucideIcon;
+    onClick?: () => void;
+    href?: string;
+  }[] = [
+    {
+      label: t("রসিদের ছবি", "Receipt photo"),
+      icon: Camera,
+      onClick: () => photoRef.current?.click(),
+    },
+    {
+      label: t("ফর্মে যোগ", "Add with form"),
+      icon: PenLine,
+      onClick: () => openEntry(),
+    },
+    {
+      label: t("বাকি/পাওনা", "Dues"),
+      icon: HandCoins,
+      onClick: () => openEntry("due"),
+    },
     { label: t("বিল ভাগ", "Split bill"), icon: Split, href: "/split" },
     { label: t("CSV ইমপোর্ট", "Import CSV"), icon: FileUp, href: "/import" },
     { label: t("বলে হিসাব", "Voice entry"), icon: AudioLines, href: "/voice" },
   ];
 
   return (
-    <section aria-label={t("AI চ্যাট", "AI chat")} className="flex h-full flex-col bg-shell text-ai-ink">
+    <section
+      aria-label={t("AI চ্যাট", "AI chat")}
+      className="flex h-full flex-col bg-shell text-ai-ink"
+    >
       <input
         ref={photoRef}
         type="file"
@@ -438,14 +653,22 @@ export default function ChatClient({
 
       {/* Top bar */}
       <div className="flex shrink-0 items-center gap-1.5 px-4 pb-3 pt-4">
-        <Link href="/search" aria-label={t("হিসাব খুঁজুন", "Search entries")} className={TOP_BTN}>
+        <Link
+          href="/search"
+          aria-label={t("হিসাব খুঁজুন", "Search entries")}
+          className={TOP_BTN}
+        >
           <Search className="h-5 w-5" />
         </Link>
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-[17px] font-bold leading-tight">{t("AI চ্যাট", "AI chat")}</p>
+          <p className="truncate text-[17px] font-bold leading-tight">
+            {t("AI চ্যাট", "AI chat")}
+          </p>
           <p className="mt-0.5 truncate text-[13px] text-muted">
             {t("ব্যালেন্স", "Balance")}{" "}
-            <span className={`font-num ${context.income - context.expense < 0 ? "font-semibold text-rose-600" : ""}`}>
+            <span
+              className={`font-num ${context.income - context.expense < 0 ? "font-semibold text-rose-600" : ""}`}
+            >
               {signedTaka(context.income - context.expense, lang)}
             </span>
           </p>
@@ -465,12 +688,19 @@ export default function ChatClient({
         {empty ? (
           <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4">
             <div className="flex flex-1 flex-col items-center gap-1.5 pb-6 pt-4 text-center">
-              <h1 suppressHydrationWarning className="text-balance text-base font-bold leading-tight">
+              <h1
+                suppressHydrationWarning
+                className="text-balance text-base font-bold leading-tight"
+              >
                 {greeting(name, t)}
               </h1>
               <p className="text-sm text-muted">
-                {t("আজ খরচ", "Spent today")} <span className="font-num">{taka(context.todayExpense, lang)}</span> ·{" "}
-                {t("এই মাসে", "This month")} <span className="font-num">{taka(context.expense, lang)}</span>
+                {t("আজ খরচ", "Spent today")}{" "}
+                <span className="font-num">
+                  {taka(context.todayExpense, lang)}
+                </span>{" "}
+                · {t("এই মাসে", "This month")}{" "}
+                <span className="font-num">{taka(context.expense, lang)}</span>
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 pb-3">
@@ -488,7 +718,10 @@ export default function ChatClient({
             </div>
           </div>
         ) : (
-          <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4" aria-live="polite">
+          <div
+            className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4"
+            aria-live="polite"
+          >
             {msgs.map((m) => {
               // The welcome text is replaced by the greeting screen.
               if (m.kind === "bot" && m.id === 0) return null;
@@ -512,9 +745,18 @@ export default function ChatClient({
                 bubble = (
                   <div className="flex animate-msg justify-end">
                     <div className="max-w-[80%] whitespace-pre-wrap wrap-break-word rounded-[18px] rounded-br-md bg-brand px-4 py-2.5 text-[15px] leading-relaxed text-white">
-                      {m.voice && <Mic className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-white/80" aria-label={t("বলে পাঠানো", "Sent by voice")} />}
+                      {m.voice && (
+                        <Mic
+                          className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-white/80"
+                          aria-label={t("বলে পাঠানো", "Sent by voice")}
+                        />
+                      )}
                       {m.text}
-                      {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-white/70">{timeLabel(m.at, lang)}</span>}
+                      {m.at !== null && (
+                        <span className="ml-2 align-bottom text-[10px] text-white/70">
+                          {timeLabel(m.at, lang)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -524,7 +766,11 @@ export default function ChatClient({
                     <BotAvatar />
                     <div className="max-w-[88%] whitespace-pre-wrap wrap-break-word text-[15px] leading-relaxed">
                       {m.text}
-                      {m.at !== null && <span className="ml-2 align-bottom text-[10px] text-muted">{timeLabel(m.at, lang)}</span>}
+                      {m.at !== null && (
+                        <span className="ml-2 align-bottom text-[10px] text-muted">
+                          {timeLabel(m.at, lang)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -536,7 +782,8 @@ export default function ChatClient({
                       <ul className="space-y-2.5">
                         {m.entries.map((e, i) => {
                           const debt = isDebt(e);
-                          const plus = e.type === "income" || e.type === "debt_lent";
+                          const plus =
+                            e.type === "income" || e.type === "debt_lent";
                           return (
                             <li key={i} className="flex items-center gap-3">
                               {debt ? (
@@ -554,13 +801,18 @@ export default function ChatClient({
                                 </p>
                                 <p className="truncate text-[11px] text-muted">
                                   {debt
-                                    ? t("বাকি/পাওনা তালিকায়", "Goes to the dues list")
+                                    ? t(
+                                        "বাকি/পাওনা তালিকায়",
+                                        "Goes to the dues list",
+                                      )
                                     : `${catalog.categoryLabel(e.category, e.subcategory, lang)} · ${walletLabel(walletMeta(e.wallet), lang)} · ${TYPE_LABEL(t)[e.type]}`}
                                 </p>
                               </div>
                               <span
                                 className={`font-num text-sm font-extrabold ${plus ? "text-emerald-600" : "text-rose-600"} ${
-                                  m.status === "cancelled" ? "line-through opacity-50" : ""
+                                  m.status === "cancelled"
+                                    ? "line-through opacity-50"
+                                    : ""
                                 }`}
                               >
                                 {plus ? "+" : "-"}
@@ -574,10 +826,14 @@ export default function ChatClient({
                         {done || m.status === "saving" ? (
                           <span
                             className={`inline-flex items-center gap-1 text-xs font-bold ${
-                              m.status === "saved" ? "text-emerald-700" : "text-muted"
+                              m.status === "saved"
+                                ? "text-emerald-700"
+                                : "text-muted"
                             }`}
                           >
-                            {m.status === "saved" && <Check className="h-3.5 w-3.5" />}
+                            {m.status === "saved" && (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
                             {m.status === "saving"
                               ? t("সেভ হচ্ছে…", "Saving…")
                               : m.status === "saved"
@@ -588,7 +844,12 @@ export default function ChatClient({
                           <>
                             <span className="text-xs font-semibold text-muted">
                               {m.status === "error" ? (
-                                <span className="text-rose-600">{t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.")}</span>
+                                <span className="text-rose-600">
+                                  {t(
+                                    "সেভ হয়নি। আবার চেষ্টা করুন।",
+                                    "Couldn't save. Please try again.",
+                                  )}
+                                </span>
                               ) : (
                                 t("ঠিক আছে তো?", "Look right?")
                               )}
@@ -629,7 +890,10 @@ export default function ChatClient({
               <div className="flex animate-msg items-end gap-2.5">
                 <BotAvatar />
                 <div className="rounded-[18px] border border-line bg-card px-4 py-2.5">
-                  <span className="typing inline-flex gap-1 py-1.5" aria-label={t("লিখছে", "Typing")}>
+                  <span
+                    className="typing inline-flex gap-1 py-1.5"
+                    aria-label={t("লিখছে", "Typing")}
+                  >
                     <i />
                     <i />
                     <i />
@@ -642,7 +906,10 @@ export default function ChatClient({
         )}
 
         {speech.error && !speech.listening && (
-          <p role="alert" className="px-4 pb-1 text-center text-xs font-semibold text-rose-600">
+          <p
+            role="alert"
+            className="px-4 pb-1 text-center text-xs font-semibold text-rose-600"
+          >
             {speech.error}
           </p>
         )}
@@ -657,11 +924,21 @@ export default function ChatClient({
               className="listening flex animate-pop flex-col items-center gap-3 rounded-[26px] border border-line bg-card px-4 pb-4 pt-3.5 card-shadow"
             >
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" aria-hidden="true" />
+                <span
+                  className="h-2 w-2 animate-pulse rounded-full bg-rose-500"
+                  aria-hidden="true"
+                />
                 {t("শুনছি", "Listening")}
               </p>
-              <p aria-live="polite" className="min-h-7 w-full wrap-break-word text-center text-lg font-medium leading-7">
-                {speech.interim || <span className="text-muted">{t("বলুন, কী খরচ করলেন…", "Say what you spent…")}</span>}
+              <p
+                aria-live="polite"
+                className="min-h-7 w-full wrap-break-word text-center text-lg font-medium leading-7"
+              >
+                {speech.interim || (
+                  <span className="text-muted">
+                    {t("বলুন, কী খরচ করলেন…", "Say what you spent…")}
+                  </span>
+                )}
               </p>
               <Wave />
               <div className="grid w-full grid-cols-3 gap-2">
@@ -672,7 +949,11 @@ export default function ChatClient({
                 >
                   {t("বাতিল", "Cancel")}
                 </button>
-                <button type="button" onClick={speech.stop} className="min-h-11 rounded-full bg-brand text-[13px] font-bold text-white hover:bg-[#0E6B4B]">
+                <button
+                  type="button"
+                  onClick={speech.stop}
+                  className="min-h-11 rounded-full bg-brand text-[13px] font-bold text-white hover:bg-[#0E6B4B]"
+                >
                   {t("পাঠান", "Send")}
                 </button>
                 <button
@@ -694,10 +975,13 @@ export default function ChatClient({
               {empty && (
                 <Link
                   href="/voice"
-                  className="mb-2.5 ml-auto flex w-fit items-center gap-2 rounded-2xl bg-[#1F2A26] px-3.5 py-2 text-[13px] font-semibold text-white"
+                  className="mb-2.5 ml-auto flex w-fit items-center gap-2 rounded-xl bg-[#1F2A26] px-3.5 py-2 text-[13px] font-semibold text-white"
                 >
                   <AudioLines className="h-4 w-4" />
-                  {t("নতুন: মুখে বলে হিসাব রাখুন", "New: track your money by voice")}
+                  {t(
+                    "নতুন: মুখে বলে হিসাব রাখুন",
+                    "New: track your money by voice",
+                  )}
                 </Link>
               )}
               <form
@@ -705,7 +989,7 @@ export default function ChatClient({
                   e.preventDefault();
                   submit();
                 }}
-                className="flex flex-col gap-2.5 rounded-[26px] border border-line bg-card px-3 pb-3 pt-3.5 card-shadow focus-within:border-brand"
+                className="flex flex-col gap-2.5 rounded-2xl border border-line bg-card px-3 pb-3 pt-3.5 card-shadow focus-within:border-brand"
               >
                 <label htmlFor="aiInput" className="sr-only">
                   {t("বার্তা লিখুন", "Type a message")}
@@ -719,19 +1003,34 @@ export default function ChatClient({
                   maxLength={500}
                   onChange={(e) => setDraft(e.target.value)}
                   // Once the keyboard is up and the screen has shrunk, show the latest message again.
-                  onFocus={() => setTimeout(() => endRef.current?.scrollIntoView({ block: "end" }), 350)}
+                  onFocus={() =>
+                    setTimeout(
+                      () => endRef.current?.scrollIntoView({ block: "end" }),
+                      350,
+                    )
+                  }
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
                       e.preventDefault();
                       submit();
                     }
                   }}
-                  placeholder={t("জিজ্ঞেস করুন বা খরচ লিখুন", "Ask, or type an entry")}
+                  placeholder={t(
+                    "জিজ্ঞেস করুন বা খরচ লিখুন",
+                    "Ask, or type an entry",
+                  )}
                   className="max-h-28 resize-none bg-transparent px-1.5 text-[17px] leading-relaxed text-foreground placeholder:text-muted focus:outline-hidden"
                 />
                 {/* Taps here keep the keyboard open: losing focus would bring the nav back and move the
                     buttons under the finger before the tap lands. Buttons that leave the box close it. */}
-                <div className="flex items-center gap-2" onMouseDown={(e) => e.preventDefault()}>
+                <div
+                  className="flex items-center gap-2"
+                  onMouseDown={(e) => e.preventDefault()}
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -771,7 +1070,10 @@ export default function ChatClient({
                   ) : (
                     <span className="relative h-12 w-12 shrink-0">
                       {empty && (
-                        <span className="orb-ripple pointer-events-none absolute -inset-0.5 rounded-full border-2 border-brand" aria-hidden="true" />
+                        <span
+                          className="orb-ripple pointer-events-none absolute -inset-0.5 rounded-full border-2 border-brand"
+                          aria-hidden="true"
+                        />
                       )}
                       <Link
                         href="/voice"
@@ -790,7 +1092,11 @@ export default function ChatClient({
       </div>
 
       {menuOpen && (
-        <Sheet title={t("আরও", "More")} tall={false} onClose={() => setMenuOpen(false)}>
+        <Sheet
+          title={t("আরও", "More")}
+          tall={false}
+          onClose={() => setMenuOpen(false)}
+        >
           <ul className="px-3 pb-6 pt-2">
             {menuItems.map((a) => {
               const Icon = a.icon;
@@ -807,7 +1113,11 @@ export default function ChatClient({
               return (
                 <li key={a.label}>
                   {a.href ? (
-                    <Link href={a.href} onClick={() => setMenuOpen(false)} className={cls}>
+                    <Link
+                      href={a.href}
+                      onClick={() => setMenuOpen(false)}
+                      className={cls}
+                    >
                       {inner}
                     </Link>
                   ) : (
@@ -831,7 +1141,11 @@ export default function ChatClient({
       )}
 
       {addOpen && (
-        <Sheet title={t("কী যোগ করবেন?", "What to add?")} tall={false} onClose={() => setAddOpen(false)}>
+        <Sheet
+          title={t("কী যোগ করবেন?", "What to add?")}
+          tall={false}
+          onClose={() => setAddOpen(false)}
+        >
           <div className="grid grid-cols-3 gap-2.5 px-5 pb-6 pt-4">
             {addItems.map((a) => {
               const Icon = a.icon;
@@ -846,7 +1160,12 @@ export default function ChatClient({
               const cls =
                 "flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl bg-slate-50 px-2 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-100";
               return a.href ? (
-                <Link key={a.label} href={a.href} onClick={() => setAddOpen(false)} className={cls}>
+                <Link
+                  key={a.label}
+                  href={a.href}
+                  onClick={() => setAddOpen(false)}
+                  className={cls}
+                >
                   {inner}
                 </Link>
               ) : (
