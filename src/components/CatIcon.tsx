@@ -102,6 +102,13 @@ const BOX = {
 };
 const GLYPH = { round: "h-6 w-6", xl: "h-5 w-5", lg: "h-4 w-4", md: "h-4 w-4", sm: "h-3.5 w-3.5" };
 
+/**
+ * A user's own colour: the tile's light tint, and the icon's colour, which .cat-tint (globals.css)
+ * mixes into a dark tile in dark mode, as the built-in categories' Tailwind tiles turn dark there.
+ */
+const tinted = (tint: string, color?: string): CSSProperties =>
+  ({ "--tint": tint, "--tint-ink": color ?? "currentColor", color } as CSSProperties);
+
 /** An icon in its coloured tile, from a look rather than a category (the form's preview). */
 export function LookIcon({
   icon,
@@ -115,7 +122,7 @@ export function LookIcon({
   size?: keyof typeof BOX;
 }) {
   return (
-    <span className={`${BOX[size]} flex shrink-0 items-center justify-center`} style={{ background: tint, color }} aria-hidden="true">
+    <span className={`${BOX[size]} cat-tint flex shrink-0 items-center justify-center`} style={tinted(tint, color)} aria-hidden="true">
       <IconByName icon={icon} className={GLYPH[size]} />
     </span>
   );
@@ -125,9 +132,9 @@ export function LookIcon({
 export default function CatIcon({ name, size = "md" }: { name: string; size?: keyof typeof BOX }) {
   const s = useCatalog().styleFor(name);
   const Icon = ICONS[s.icon] ?? Layers;
-  const style: CSSProperties | undefined = s.tint ? { background: s.tint, color: s.color } : undefined;
+  const style = s.tint ? tinted(s.tint, s.color) : undefined;
   return (
-    <span className={`${BOX[size]} ${s.tile} flex shrink-0 items-center justify-center`} style={style} aria-hidden="true">
+    <span className={`${BOX[size]} ${s.tint ? "cat-tint" : s.tile} flex shrink-0 items-center justify-center`} style={style} aria-hidden="true">
       <Icon className={GLYPH[size]} />
     </span>
   );

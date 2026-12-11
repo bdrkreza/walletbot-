@@ -327,7 +327,7 @@ export default function CategoryDetailClient({
                   className="w-full rounded-t-sm transition-opacity group-hover:opacity-80"
                   style={{
                     height: v ? `${Math.max((v / peak) * 100, 6)}%` : "3px",
-                    background: v ? color : i < today ? "#e2e8f0" : "#f1f5f9",
+                    background: v ? color : i < today ? "var(--color-slate-200)" : "var(--color-slate-100)",
                   }}
                   title={v ? t(`${i + 1} তারিখ: ${money(v)}`, `Day ${i + 1}: ${money(v)}`) : undefined}
                 />

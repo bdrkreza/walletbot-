@@ -307,7 +307,7 @@ function CategorySheet({
       onClose={onClose}
     >
       <div className="space-y-4 px-5 pb-6 pt-4">
-        <div className="rounded-2xl p-3.5" style={{ background: `color-mix(in srgb, ${cat.color} 10%, white)` }}>
+        <div className="rounded-2xl p-3.5" style={{ background: `color-mix(in srgb, ${cat.color} 10%, var(--card))` }}>
           <p className="text-xs font-semibold text-slate-600">{range}</p>
           <p className="font-num text-2xl font-extrabold text-slate-900">{money(cat.total)}</p>
           <p className="mt-0.5 text-xs text-slate-600">
