@@ -147,8 +147,19 @@ const TYPE_LABEL = (t: T): Record<ParsedEntry["type"], string> => ({
 
 const isDebt = (e: ParsedEntry) => e.type === "debt_lent" || e.type === "debt_borrowed";
 
+/** Words that come before the name people actually go by ("Md rezaul karim" → "Rezaul"). */
+const NAME_PREFIXES = new Set(["md", "mohammad", "mohammed", "muhammad", "mohd", "sk", "sheikh", "mst", "mrs", "mr", "ms", "dr", "মোঃ", "মো", "মোহাম্মদ", "মুহাম্মদ", "শেখ", "মোছাঃ", "মোসাম্মৎ"]);
+
+/** The first word of the name after any prefix, with a capital first letter. */
+function shortName(name: string) {
+  const words = name.split(/\s+/).filter(Boolean);
+  const word = words.find((w) => !NAME_PREFIXES.has(w.toLowerCase().replace(/[.:]+$/, ""))) ?? words[0] ?? "";
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 /** Greeting for the empty chat, by the hour in Dhaka. */
-function greeting(name: string, t: T) {
+function greeting(fullName: string, t: T) {
+  const name = shortName(fullName);
   const hour = parts(Date.now()).hour;
   const bn = hour >= 4 && hour < 12 ? "শুভ সকাল" : hour < 16 ? "শুভ দুপুর" : hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত্রি";
   const en = hour >= 4 && hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -417,9 +428,8 @@ export default function ChatClient({
       <div className="flex min-h-0 flex-1 flex-col rounded-t-[32px] border-t border-line bg-ai">
         {empty ? (
           <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4">
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
-              <div className="orb mb-1 h-11 w-11 rounded-full" aria-hidden="true" />
-              <h1 suppressHydrationWarning className="text-[30px] font-medium leading-tight">
+            <div className="flex flex-1 flex-col items-center gap-1.5 pb-6 pt-4 text-center">
+              <h1 suppressHydrationWarning className="text-balance text-base font-bold leading-tight">
                 {greeting(name, t)}
               </h1>
               <p className="text-sm text-muted">
