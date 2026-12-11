@@ -11,6 +11,7 @@ import { dequeue, ownItems, readQueue, serverQueue, sessionUserId, subscribeQueu
 import { createClient } from "@/lib/supabase/client";
 import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
+import { AI_PATHS } from "./HeaderBar";
 import { useLang, useT } from "./LangProvider";
 
 /** Sends at most one tab's worth at a time: other tabs leave it to the one sending. */
@@ -177,7 +178,10 @@ export default function OfflineSync() {
       <span className="flex items-center gap-2">
         {offline ? <CloudOff className="h-3.5 w-3.5 shrink-0" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />}
         {offline
-          ? queue.length
+          ? AI_PATHS.includes(pathname)
+            ? // The AI chat and voice can't work offline: say so, and where entries still go in.
+              t("অফলাইন · AI চ্যাট নেট ছাড়া চলে না · + চেপে হিসাব যোগ করুন, নেট এলে সেভ হবে", "Offline · the AI chat needs a connection · tap + to add an entry; it saves when you're back")
+            : queue.length
             ? t(`অফলাইন · ${bn(queue.length)}টি হিসাব নেট এলে সেভ হবে`, `Offline · ${queue.length} ${queue.length === 1 ? "entry" : "entries"} will save when you're back online`)
             : t("অফলাইন · হিসাব লিখতে পারবেন, নেট এলে সেভ হবে", "Offline · you can still add entries; they'll save when you're back online")
           : t("অফলাইনের হিসাব সেভ হচ্ছে…", "Saving offline entries…")}

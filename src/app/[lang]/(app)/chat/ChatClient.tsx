@@ -13,6 +13,7 @@ import { shrinkPhoto } from "@/lib/image";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
 import { takePendingMessage } from "@/lib/speech";
+import { useIsOffline } from "@/lib/use-offline";
 import { useSpeech } from "@/lib/useSpeech";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 import {
@@ -299,6 +300,9 @@ export default function ChatClient({
   const endRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const speech = useSpeech((text) => void send(text, "voice"));
+  // The AI needs the server: offline, what is typed stays in the box until it can be sent, and
+  // entries go in by the + button's form, which keeps them for later (the offline bar says so).
+  const offline = useIsOffline();
   const [draft, setDraft] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -364,10 +368,11 @@ export default function ChatClient({
     const clean = text.trim();
     if (!clean || busy) return;
     setBusy(true);
+    const mine = id();
     setMsgs((all) => [
       ...all,
       {
-        id: id(),
+        id: mine,
         kind: "user",
         text: clean,
         at: Date.now(),
@@ -383,18 +388,21 @@ export default function ChatClient({
       });
       await showReply(res, clean, source);
     } catch {
+      // Never reached the server (no connection): the words go back in the box, not lost, to send
+      // again; the message that never went is taken back.
       setMsgs((all) => [
-        ...all,
+        ...all.filter((m) => m.id !== mine),
         {
           id: id(),
           kind: "bot",
           text: t(
-            "দুঃখিত, এখন বুঝতে পারছি না। একটু পরে আবার চেষ্টা করুন।",
-            "Sorry, I can't understand right now. Please try again in a bit.",
+            "নেট সংযোগ নেই, তাই এখন বুঝতে পারছি না। আপনার লেখা বক্সে রেখে দিলাম, নেট এলে পাঠান। এখনই হিসাব রাখতে + চেপে ফর্মে যোগ করুন।",
+            "No connection, so I can't understand it now. Your words are back in the box: send them when you're online. To add an entry now, tap + and use the form.",
           ),
           at: Date.now(),
         },
       ]);
+      setDraft((d) => d || clean);
     } finally {
       setBusy(false);
     }
@@ -543,7 +551,7 @@ export default function ChatClient({
 
   function submit() {
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text || busy || offline) return;
     setDraft("");
     void send(text);
   }
@@ -1014,10 +1022,11 @@ export default function ChatClient({
                       submit();
                     }
                   }}
-                  placeholder={t(
-                    "জিজ্ঞেস করুন বা খরচ লিখুন",
-                    "Ask, or type an entry",
-                  )}
+                  placeholder={
+                    offline
+                      ? t("নেট নেই · + চেপে হিসাব যোগ করুন", "Offline · tap + to add an entry")
+                      : t("জিজ্ঞেস করুন বা খরচ লিখুন", "Ask, or type an entry")
+                  }
                   className="max-h-28 resize-none bg-transparent px-1.5 text-[17px] leading-relaxed text-foreground placeholder:text-muted focus:outline-hidden"
                 />
                 {/* Taps here keep the keyboard open: losing focus would bring the nav back and move the
@@ -1046,7 +1055,7 @@ export default function ChatClient({
                         boxRef.current?.blur();
                         speech.start();
                       }}
-                      disabled={busy}
+                      disabled={busy || offline}
                       aria-label={t("বলে লিখুন", "Dictate")}
                       className={CIRCLE}
                     >
@@ -1056,7 +1065,7 @@ export default function ChatClient({
                   {typing ? (
                     <button
                       type="submit"
-                      disabled={busy}
+                      disabled={busy || offline}
                       aria-label={t("পাঠান", "Send")}
                       className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white hover:bg-[#0E6B4B] disabled:opacity-50"
                     >

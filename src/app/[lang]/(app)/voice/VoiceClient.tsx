@@ -13,6 +13,7 @@ import type { Lang, T } from "@/lib/i18n";
 import { parseAmountInput } from "@/lib/budget";
 import type { EntryType, ParsedEntry } from "@/lib/parse";
 import type { TxRow } from "@/lib/queries";
+import { useIsOffline } from "@/lib/use-offline";
 import { useSpeech } from "@/lib/useSpeech";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { cancelChatMessage } from "../chat-actions";
@@ -62,6 +63,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
   const [saved, setSaved] = useState<{ count: number; ids: SavedIds } | null>(null);
   const [undoing, setUndoing] = useState(false);
   const speech = useSpeech((text) => void understand(text, "voice"));
+  const offline = useIsOffline();
 
   const todayTotal = todayRows.filter((r) => r.kind === "expense").reduce((s, r) => s + r.amount, 0);
 
@@ -182,7 +184,8 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
         <AiControls
           listening={speech.listening}
           supported={speech.supported}
-          disabled={phase === "thinking" || phase === "saving"}
+          // Offline: mic and send wait for the connection; "Add with form" still works.
+          disabled={phase === "thinking" || phase === "saving" || offline}
           onMicStart={startMic}
           onMicStop={speech.stop}
           onSend={(typed) => {
