@@ -1,12 +1,13 @@
 "use client";
 
-import { Bell, BellOff, ChartPie, CheckCheck, ChevronDown, Clock, HandCoins, UserRound, WalletMinimal, X, type LucideIcon } from "lucide-react";
+import { Bell, BellOff, ChartPie, CheckCheck, ChevronDown, Clock, HandCoins, WalletMinimal, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { markNotificationsSeen } from "@/app/[lang]/(app)/notification-actions";
 import { bn, currentMonth, isMonth, shiftMonth, shortMonth } from "@/lib/format";
 import { noticeTime, noticeView, type Notice, type NoticeKind, type NoticeView } from "@/lib/notifications";
+import AppLogo from "./AppLogo";
 import { Modal } from "./Sheet";
 import { useLang, useT } from "./LangProvider";
 
@@ -61,7 +62,6 @@ export default function HeaderBar({
 
   if (AI_PATHS.includes(pathname)) return null;
 
-  const initials = hasName ? [...name].slice(0, 2).join("") : null;
   const count = seenNow ? 0 : unread;
 
   function openBell() {
@@ -83,11 +83,10 @@ export default function HeaderBar({
         <div className="flex items-center justify-between gap-2">
           <Link href="/account" aria-label={`${t("অ্যাকাউন্ট খুলুন", "Open account")}${name ? `: ${name}` : ""}`} className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-700 text-base font-bold text-white shadow-sm">
-              {initials ?? <UserRound className="h-5 w-5" />}
+              <AppLogo size={28} />
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium leading-none text-slate-400">{t("আসসালামু আলাইকুম,", "Hello,")}</p>
-              <h1 className={`mt-0.5 truncate font-bold text-slate-900 ${hasName ? "text-base" : "font-num text-sm"}`}>
+              <h1 className={`truncate font-bold text-slate-900 ${hasName ? "text-base" : "font-num text-sm"}`}>
                 {name || t("স্বাগতম", "Welcome")}
               </h1>
             </div>
