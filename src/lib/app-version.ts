@@ -6,5 +6,5 @@
 export const APP_VERSION = process.env.APP_VERSION ?? "0.0.0";
 export const APP_BUILD = process.env.APP_BUILD ?? "dev";
 
-/** "v0.1.0 (a1b2c3d)", as shown on the account page. */
-export const versionLabel = () => `v${APP_VERSION} (${APP_BUILD})`;
+/** "v0.1.0", as shown on the account page (the build id stays internal). */
+export const versionLabel = () => `v${APP_VERSION}`;
