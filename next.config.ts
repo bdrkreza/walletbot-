@@ -1,7 +1,17 @@
 import type { NextConfig } from "next";
+import pkg from "./package.json";
+
+/**
+ * This deploy's build, baked into the app and the server alike (lib/app-version): an app opened
+ * before a deploy sees the server's build differ and offers the update (components/UpdateNotice).
+ */
+const build = (process.env.VERCEL_GIT_COMMIT_SHA || Date.now().toString(36)).slice(0, 7);
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  env: {
+    APP_VERSION: pkg.version,
+    APP_BUILD: build,
+  },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

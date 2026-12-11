@@ -10,6 +10,7 @@ import { HeaderFallback } from "@/components/HeaderBar";
 import InstallPrompt from "@/components/InstallPrompt";
 import OfflineSync from "@/components/OfflineSync";
 import PhoneFrameBar from "@/components/PhoneFrameBar";
+import UpdateNotice from "@/components/UpdateNotice";
 import ViewportFit from "@/components/ViewportFit";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -25,6 +26,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <AppUIProvider>
             <PhoneFrameBar />
             <OfflineSync />
+            <UpdateNotice />
             <Suspense fallback={<HeaderFallback />}>
               <AppHeader />
             </Suspense>

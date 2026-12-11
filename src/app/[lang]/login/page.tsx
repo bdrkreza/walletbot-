@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
 import { useLang, useT } from "@/components/LangProvider";
+import { versionLabel } from "@/lib/app-version";
 import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
@@ -599,6 +600,16 @@ function LoginCard() {
   );
 }
 
+/** At the foot of every login step, as on the account page. */
+function VersionNote() {
+  const t = useT();
+  return (
+    <p className="shrink-0 pt-4 text-center text-[11px] text-slate-400">
+      {t("ভার্সন", "Version")} {versionLabel()}
+    </p>
+  );
+}
+
 export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
@@ -607,6 +618,7 @@ export default function LoginPage() {
         <Suspense>
           <LoginCard />
         </Suspense>
+        <VersionNote />
       </main>
     </div>
   );
