@@ -65,7 +65,7 @@ export const missingColumn = (error: DbError, column: string) =>
 export const missingWallet = (error: DbError) => missingColumn(error, "wallet");
 
 /** Transaction columns added by later migrations; reads and writes work without them. */
-const OPTIONAL_COLS = ["wallet", "subcategory"];
+export const OPTIONAL_COLS = ["wallet", "subcategory"];
 
 /** Runs a transaction select, dropping optional columns the database does not have yet. */
 async function selectTx<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
@@ -254,19 +254,26 @@ export async function getTransfersBetween(
   from: string,
   to: string,
 ): Promise<TransferRow[]> {
-  const { data, error } = await supabase
-    .from("transfers")
-    .select("id, from_wallet, to_wallet, amount, fee, note, occurred_on")
-    .gte("occurred_on", from)
-    .lt("occurred_on", to)
-    .order("occurred_on", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    if (missingTable(error)) return [];
-    throw new Error(error.message);
+  // Page by page, like transactions: one request returns at most PAGE_SIZE rows.
+  const data: Record<string, unknown>[] = [];
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const page = await supabase
+      .from("transfers")
+      .select("id, from_wallet, to_wallet, amount, fee, note, occurred_on")
+      .gte("occurred_on", from)
+      .lt("occurred_on", to)
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(start, start + PAGE_SIZE - 1);
+    if (page.error) {
+      if (missingTable(page.error)) return [];
+      throw new Error(page.error.message);
+    }
+    data.push(...(page.data ?? []));
+    if (!page.data || page.data.length < PAGE_SIZE) break;
   }
-  return (data ?? []).map((r) => ({
+  return data.map((r) => ({
     id: r.id as string,
     from: isWallet(r.from_wallet) ? r.from_wallet : "cash",
     to: isWallet(r.to_wallet) ? r.to_wallet : "cash",

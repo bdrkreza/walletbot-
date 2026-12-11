@@ -11,9 +11,12 @@ export const bn = (n: number, lang: Lang = "bn") =>
 
 export const taka = (n: number, lang: Lang = "bn") => `৳ ${bn(n, lang)}`;
 
-/** Card amounts in the app's look: Latin digits, Indian grouping, e.g. "৳ 12,500". */
+/**
+ * Card amounts in the app's look: Latin digits, Indian grouping, e.g. "৳ 12,500". Paisa show
+ * when there are any ("৳ 10.5"), so the amounts in a list add up to the total shown under them.
+ */
 export const money = (n: number) =>
-  `${n < 0 ? "-" : ""}৳ ${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  `${n < 0 ? "-" : ""}৳ ${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 const SHORT_MONTHS = ["জানু", "ফেব্রু", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
 const SHORT_MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

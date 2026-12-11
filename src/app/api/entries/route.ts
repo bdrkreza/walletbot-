@@ -5,7 +5,10 @@ import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
 import { lowBalanceWarnings } from "@/lib/low-balance";
 import type { ParsedEntry } from "@/lib/parse";
-import { writeTx } from "@/lib/queries";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { FALLBACK_CATEGORIES } from "@/lib/categories";
+import { isDate } from "@/lib/format";
+import { missingColumn, OPTIONAL_COLS } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,8 +22,21 @@ function valid(e: ParsedEntry) {
     e.amount > 0 &&
     e.amount < 1e9 &&
     typeof e.category === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(e.date)
+    isDate(e.date)
   );
+}
+
+const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** Inserts rows in one statement (all or none), leaving out optional columns an old database lacks. */
+async function insertAll(supabase: SupabaseClient, table: "transactions" | "debts", rows: Record<string, unknown>[]) {
+  let current = rows;
+  for (;;) {
+    const res = await supabase.from(table).insert(current).select("id");
+    const missing = table === "transactions" ? OPTIONAL_COLS.find((c) => c in (current[0] ?? {}) && missingColumn(res.error, c)) : undefined;
+    if (!missing) return res;
+    current = current.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== missing)));
+  }
 }
 
 export async function POST(request: Request) {
@@ -35,67 +51,101 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const entries: ParsedEntry[] = Array.isArray(body?.entries) ? body.entries : [];
   const source: "text" | "voice" = body?.source === "voice" ? "voice" : "text";
-  const rawText: string | null = typeof body?.rawText === "string" ? body.rawText : null;
+  const rawText = clip(body?.rawText, 1000) || null;
 
   if (entries.length === 0 || entries.length > 20 || !entries.every(valid)) {
     return NextResponse.json({ error: "invalid_entries" }, { status: 400 });
   }
 
-  const catalog = await getCatalog();
-  const saved = { transactions: [] as string[], debts: [] as string[] };
-
-  for (const e of entries) {
-    if (e.type === "debt_lent" || e.type === "debt_borrowed") {
-      const { data: debt, error } = await supabase.from("debts").insert({
-        person: e.person?.trim() || "অজানা",
-        direction: e.type === "debt_lent" ? "lent" : "borrowed",
-        amount: e.amount,
-        note: e.note,
-        occurred_on: e.date,
-      }).select("id").single();
-      if (error) return NextResponse.json({ error: "save_failed" }, { status: 500 });
-      saved.debts.push(debt.id as string);
-      continue;
+  // The chat card is claimed first: a second save of the same card (a double tap, a retry after a
+  // lost answer) finds it saved already and adds nothing.
+  const messageId = typeof body?.messageId === "string" && UUID.test(body.messageId) ? body.messageId : null;
+  let claimedFrom: string | null = null;
+  if (messageId) {
+    const { data: card } = await supabase.from("chat_messages").select("status").eq("id", messageId).eq("kind", "entries").maybeSingle();
+    if (card?.status === "saved") return NextResponse.json({ saved: 0, alreadySaved: true, ids: { transactions: [], debts: [] }, warnings: [] });
+    if (card) {
+      const { data: claimed } = await supabase
+        .from("chat_messages")
+        .update({ status: "saved" })
+        .eq("id", messageId)
+        .neq("status", "saved")
+        .select("id");
+      if (!claimed?.length) return NextResponse.json({ saved: 0, alreadySaved: true, ids: { transactions: [], debts: [] }, warnings: [] });
+      claimedFrom = String(card.status);
     }
+  }
+  const unclaim = () =>
+    claimedFrom ? supabase.from("chat_messages").update({ status: claimedFrom }).eq("id", messageId!) : Promise.resolve();
+  const fail = async () => {
+    await unclaim();
+    return NextResponse.json({ error: "save_failed" }, { status: 500 });
+  };
 
-    const category = e.category.trim() || "অন্যান্য";
-    const { data: cat, error: catError } = await supabase
+  const catalog = await getCatalog();
+  // Only the app's categories of the right kind: anything else falls back to "অন্যান্য" (or
+  // "অন্যান্য আয়" for income), so an AI answer can never turn a category into the other kind.
+  const categoryOf = (e: ParsedEntry) => {
+    const kind = e.type === "income" ? "income" : "expense";
+    const name = clip(e.category, 60);
+    return catalog.names(kind).includes(name) ? name : FALLBACK_CATEGORIES[kind === "income" ? 1 : 0];
+  };
+
+  const debtRows = entries
+    .filter((e) => e.type === "debt_lent" || e.type === "debt_borrowed")
+    .map((e) => ({
+      person: clip(e.person, 60) || "অজানা",
+      direction: e.type === "debt_lent" ? "lent" : "borrowed",
+      amount: e.amount,
+      note: clip(e.note, 100),
+      occurred_on: e.date,
+    }));
+
+  const txEntries = entries.filter((e) => e.type === "expense" || e.type === "income");
+  const catIds = new Map<string, string>();
+  for (const name of new Set(txEntries.map(categoryOf))) {
+    const kind = txEntries.find((e) => categoryOf(e) === name)!.type;
+    const { data: cat, error } = await supabase
       .from("categories")
-      .upsert(
-        { name: category, kind: e.type, color: catalog.colorFor(category) },
-        { onConflict: "user_id,name" },
-      )
+      .upsert({ name, kind, color: catalog.colorFor(name) }, { onConflict: "user_id,name" })
       .select("id")
       .single();
-    if (catError) return NextResponse.json({ error: "save_failed" }, { status: 500 });
-
-    const row = {
-      category_id: cat.id,
+    if (error) return fail();
+    catIds.set(name, cat.id as string);
+  }
+  const txRows = txEntries.map((e) => {
+    const category = categoryOf(e);
+    return {
+      category_id: catIds.get(category),
       kind: e.type,
       amount: e.amount,
-      note: e.note,
+      note: clip(e.note, 100) || category,
       source,
       raw_text: rawText,
       occurred_on: e.date,
       wallet: isWallet(e.wallet) ? e.wallet : "cash",
       subcategory: catalog.validSub(category, e.subcategory),
     };
-    const { data: tx, error } = await writeTx(row, (v) => supabase.from("transactions").insert(v).select("id").single());
-    if (error || !tx) return NextResponse.json({ error: "save_failed" }, { status: 500 });
-    saved.transactions.push(tx.id as string);
+  });
+
+  // Each table in one statement; if the second fails, the first is taken back, so a card is
+  // saved whole or not at all and a retry never doubles part of it.
+  const saved = { transactions: [] as string[], debts: [] as string[] };
+  if (debtRows.length) {
+    const { data, error } = await insertAll(supabase, "debts", debtRows);
+    if (error || !data) return fail();
+    saved.debts = data.map((r) => r.id as string);
+  }
+  if (txRows.length) {
+    const { data, error } = await insertAll(supabase, "transactions", txRows);
+    if (error || !data) {
+      if (saved.debts.length) await supabase.from("debts").delete().in("id", saved.debts);
+      return fail();
+    }
+    saved.transactions = data.map((r) => r.id as string);
   }
 
-  // Mark the chat card as saved so it stays saved after a reload (best effort).
-  const messageId = typeof body?.messageId === "string" ? body.messageId : null;
-  if (messageId && UUID.test(messageId)) {
-    await supabase
-      .from("chat_messages")
-      .update({ status: "saved" })
-      .eq("id", messageId)
-      .eq("kind", "entries");
-  }
-
-  const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: e.category.trim() || "অন্যান্য", date: e.date }));
+  const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: categoryOf(e), date: e.date }));
   const lang = await actionLang();
   const spentFrom = [...new Set(entries.filter((e) => e.type === "expense").map((e) => (isWallet(e.wallet) ? e.wallet : "cash")))];
   const [budget, low] = await Promise.all([

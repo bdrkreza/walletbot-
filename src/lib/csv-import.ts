@@ -130,13 +130,30 @@ export function guessDateOrder(samples: string[]): DateOrder {
   return mdy && !dmy ? "mdy" : "dmy";
 }
 
-/** "৳1,250.50", "(500)", "-500 Tk", "১২০০" as a number; NaN when it is not an amount. */
+/**
+ * "৳1,250.50", "(500)", "-500 Tk", "Tk. 500", "Rs.500", "১২০০", "1,25,000", "1250,50" (decimal
+ * comma) or "1.250,50" as a number; NaN when it is not an amount.
+ */
 export function toAmount(raw: string): number {
   let s = ascii(raw).trim();
   if (!s) return NaN;
   const negative = /^\(.*\)$/.test(s) || /^-/.test(s) || /-$/.test(s) || /\bdr\b/i.test(s);
-  s = s.replace(/[^\d.]/g, "");
-  if (!s || (s.match(/\./g) ?? []).length > 1) return NaN;
+  // Currency words and their dot ("Tk.", "Rs.", "BDT") go first, so the dot isn't read as a decimal point.
+  s = s.replace(/[a-z]+\.?/gi, " ").replace(/[^\d.,]/g, "");
+  if (!/\d/.test(s)) return NaN;
+  const dot = s.lastIndexOf(".");
+  const comma = s.lastIndexOf(",");
+  if (dot >= 0 && comma >= 0) {
+    // Both: whichever comes last is the decimal point ("1,250.50" or "1.250,50").
+    s = dot > comma ? s.replace(/,/g, "") : s.replace(/\./g, "").replace(",", ".");
+  } else if (comma >= 0) {
+    // One comma with one or two digits after it is a decimal comma ("1250,50"); otherwise commas group ("1,25,000").
+    s = /^\d+,\d{1,2}$/.test(s) ? s.replace(",", ".") : s.replace(/,/g, "");
+  } else if ((s.match(/\./g) ?? []).length > 1) {
+    // Dots grouping thousands ("1.250.000").
+    s = s.replace(/\./g, "");
+  }
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN;
   const n = Number(s);
   return negative ? -n : n;
 }

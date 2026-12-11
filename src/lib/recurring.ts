@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getCatalog } from "./custom-categories";
 import { todayDhaka } from "./format";
 import { missingTable, writeTx } from "./queries";
-import { salaryDate } from "./salary";
+import { monthsDue, salaryDate } from "./salary";
 import { isWallet, type WalletId } from "./wallets";
 
 export interface Recurring {
@@ -44,18 +44,17 @@ export async function getRecurring(supabase: SupabaseClient): Promise<{ items: R
   return { items: (data ?? []).map(toRecurring), missing: false };
 }
 
-/** Whether this month's entry is due and not added yet. */
-export const isDue = (r: Recurring, today = todayDhaka()) =>
-  r.active && r.lastMonth !== today.slice(0, 7) && today >= salaryDate(today.slice(0, 7), r.day);
+/** Whether an entry is due and not added yet: this month's, or one missed in an earlier month. */
+export const isDue = (r: Recurring, today = todayDhaka()) => r.active && monthsDue(r.lastMonth, r.day, today).length > 0;
 
 /**
- * Adds every repeating entry whose day has come this month and that is not added yet.
- * Each one is claimed with a conditional update first, so two calls at once add it once.
+ * Adds every repeating entry whose day has come and that is not added yet, for this month and any
+ * month missed because the app wasn't opened in time (see monthsDue). Each month of each entry is
+ * claimed with a conditional update first, so two calls at once add it once.
  */
 export async function addRecurringIfDue(supabase: SupabaseClient): Promise<{ count: number; total: number }> {
   const { items } = await getRecurring(supabase);
   const today = todayDhaka();
-  const month = today.slice(0, 7);
   const due = items.filter((r) => isDue(r, today));
   if (due.length === 0) return { count: 0, total: 0 };
 
@@ -63,44 +62,48 @@ export async function addRecurringIfDue(supabase: SupabaseClient): Promise<{ cou
   let count = 0;
   let total = 0;
   for (const r of due) {
-    const { data: claimed, error: claimError } = await supabase
-      .from("recurring")
-      .update({ last_month: month })
-      .eq("id", r.id)
-      .or(`last_month.is.null,last_month.neq.${month}`)
-      .select("id");
-    if (claimError || !claimed || claimed.length === 0) continue;
-    const undo = () => supabase.from("recurring").update({ last_month: r.lastMonth }).eq("id", r.id);
+    let before = r.lastMonth;
+    for (const month of monthsDue(r.lastMonth, r.day, today)) {
+      const { data: claimed, error: claimError } = await supabase
+        .from("recurring")
+        .update({ last_month: month })
+        .eq("id", r.id)
+        .or(`last_month.is.null,last_month.lt.${month}`)
+        .select("id");
+      if (claimError || !claimed || claimed.length === 0) break;
+      const undo = () => supabase.from("recurring").update({ last_month: before }).eq("id", r.id);
 
-    const { data: cat, error: catError } = await supabase
-      .from("categories")
-      .upsert({ name: r.category, kind: r.kind, color: catalog.colorFor(r.category) }, { onConflict: "user_id,name" })
-      .select("id")
-      .single();
-    if (catError) {
-      await undo();
-      continue;
-    }
+      const { data: cat, error: catError } = await supabase
+        .from("categories")
+        .upsert({ name: r.category, kind: r.kind, color: catalog.colorFor(r.category) }, { onConflict: "user_id,name" })
+        .select("id")
+        .single();
+      if (catError) {
+        await undo();
+        break;
+      }
 
-    const { error } = await writeTx(
-      {
-        category_id: cat.id,
-        kind: r.kind,
-        amount: r.amount,
-        note: r.note || r.category,
-        source: "text",
-        occurred_on: salaryDate(month, r.day),
-        wallet: r.wallet,
-        subcategory: catalog.validSub(r.category, r.sub),
-      },
-      (v) => supabase.from("transactions").insert(v),
-    );
-    if (error) {
-      await undo();
-      continue;
+      const { error } = await writeTx(
+        {
+          category_id: cat.id,
+          kind: r.kind,
+          amount: r.amount,
+          note: r.note || r.category,
+          source: "text",
+          occurred_on: salaryDate(month, r.day),
+          wallet: r.wallet,
+          subcategory: catalog.validSub(r.category, r.sub),
+        },
+        (v) => supabase.from("transactions").insert(v),
+      );
+      if (error) {
+        await undo();
+        break;
+      }
+      count++;
+      total += r.amount;
+      before = month;
     }
-    count++;
-    total += r.amount;
   }
   return { count, total };
 }
