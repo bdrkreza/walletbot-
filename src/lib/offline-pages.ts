@@ -1,33 +1,31 @@
 /**
- * The main pages kept on this phone for offline use: the service worker (public/sw.js) fetches
- * and keeps them when asked here. Asked at most once per WARM_GAP unless forced.
+ * The main pages kept on this phone for offline use. The service worker (public/sw.js) decides
+ * what is due (all pages twice a day at most, the three most used after a change); this only
+ * asks it, and never with Data Saver on.
  */
 const PAGES = "pages-v3";
+const META = "meta-v1";
 const SAVED_AT = "x-saved-at";
-const WARM_KEY = "walletbot:pages-warmed";
-const WARM_GAP = 10 * 60_000;
 
-/** Asks the service worker to fetch and keep the main pages (online, and only so often). */
-export function warmPages(force = false) {
-  if (typeof navigator === "undefined" || !navigator.onLine || !("serviceWorker" in navigator)) return;
-  try {
-    if (!force && Date.now() - Number(localStorage.getItem(WARM_KEY) || 0) < WARM_GAP) return;
-    localStorage.setItem(WARM_KEY, String(Date.now()));
-  } catch {
-    // No storage: ask anyway.
-  }
-  void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "warm" })).catch(() => {});
+/** Data Saver (Chrome on Android): keep only the pages opened, nothing extra. */
+const savingData = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+
+/**
+ * Asks the service worker to keep what is due. `full`: every page now (the language changed);
+ * `core`: the most used pages now (entries were just sent).
+ */
+export function warmPages(ask: { full?: boolean; core?: boolean } = {}) {
+  if (typeof navigator === "undefined" || !navigator.onLine || !("serviceWorker" in navigator) || savingData()) return;
+  void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "warm", ...ask })).catch(() => {});
 }
 
 /** On logout: no page of this account stays on the phone. */
 export function forgetPages() {
-  try {
-    localStorage.removeItem(WARM_KEY);
-  } catch {
-    // Nothing kept.
-  }
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator) navigator.serviceWorker.controller?.postMessage({ type: "forget" });
-  if (typeof caches !== "undefined") void caches.delete(PAGES).catch(() => {});
+  if (typeof caches !== "undefined") {
+    void caches.delete(PAGES).catch(() => {});
+    void caches.delete(META).catch(() => {});
+  }
 }
 
 /** When the kept copy of this page was saved (ms), or null when none is kept. */

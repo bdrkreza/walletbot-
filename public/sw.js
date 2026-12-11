@@ -12,15 +12,23 @@
 //   everything else          straight to the network (API calls, Server Actions, data)
 //
 // The app asks ("warm") for the main pages to be fetched and kept while online, so they open
-// offline even if only ever reached by tapping a link. Every kept page carries the time it was
-// saved (SAVED_AT), shown in the offline bar.
+// offline even if only ever reached by tapping a link. Kept sparingly, for the phone's data and
+// the server: all of them at most every FULL_EVERY; in between only the CORE pages, and only
+// after something was saved (any POST from the app), at most every CORE_EVERY. Every kept page
+// carries the time it was saved (SAVED_AT), shown in the offline bar.
 
 const STATIC = "static-v2";
 const PAGES = "pages-v3";
 /** Files kept in STATIC at most: each deploy adds new ones, the oldest go first. */
 const STATIC_MAX = 400;
 const SAVED_AT = "x-saved-at";
-/** Kept by "warm": the pages of the bottom bar and the account menu. */
+const META = "meta-v1";
+const META_KEY = "/__sw-meta";
+const FULL_EVERY = 12 * 3600_000;
+const CORE_EVERY = 30 * 60_000;
+/** The pages looked at most: kept fresh after each change. */
+const CORE_PATHS = ["/", "/entries", "/balance"];
+/** Kept by a full "warm": the pages of the bottom bar and the account menu. */
 const WARM_PATHS = ["/", "/entries", "/balance", "/budget", "/dashboard", "/dues", "/goals", "/calendar", "/year", "/recurring", "/emi", "/account", "/voice"];
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -28,7 +36,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) if (![STATIC, PAGES].includes(key)) await caches.delete(key);
+      for (const key of await caches.keys()) if (![STATIC, PAGES, META].includes(key)) await caches.delete(key);
       await self.clients.claim();
     })(),
   );
@@ -36,9 +44,14 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (req.method !== "GET") {
+    // Something may have been saved (a Server Action or an API call): the kept pages are behind.
+    // Only noted; the request itself goes on untouched.
+    if (req.method === "POST" && !url.pathname.startsWith("/auth/")) event.waitUntil(setMeta({ dirty: Date.now() }));
+    return;
+  }
 
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(cacheFirst(req));
@@ -95,38 +108,74 @@ async function keepAssets(html) {
   }
 }
 
-let warming = null;
+/** When the pages were last all kept (full), the core ones kept (core), and something saved (dirty). */
+async function getMeta() {
+  try {
+    const hit = await (await caches.open(META)).match(META_KEY);
+    return { full: 0, core: 0, dirty: 0, ...(hit ? await hit.json() : {}) };
+  } catch {
+    return { full: 0, core: 0, dirty: 0 };
+  }
+}
 
-/** Fetches the main pages one by one and keeps them; stops at the first sign of no connection. */
-async function warm() {
+async function setMeta(change) {
+  const next = { ...(await getMeta()), ...change };
+  await (await caches.open(META)).put(META_KEY, new Response(JSON.stringify(next), { headers: { "content-type": "application/json" } }));
+}
+
+/** Fetches these pages one by one and keeps them. False at the first sign of no connection. */
+async function keepPages(paths) {
   const cache = await caches.open(PAGES);
-  for (const path of WARM_PATHS) {
+  for (const path of paths) {
     let res;
     try {
       res = await fetch(path, { credentials: "same-origin", cache: "no-store", headers: { accept: "text/html" } });
     } catch {
-      return;
+      return false;
     }
     if (new URL(res.url).pathname === "/login") {
       // Signed out meanwhile: keep nothing of this account.
-      await caches.delete(PAGES);
-      return;
+      await forget();
+      return false;
     }
     if (!res.ok || res.redirected || !(res.headers.get("content-type") || "").includes("text/html")) continue;
     const html = await res.text();
     await cache.put(self.location.origin + path, stamped(html, res));
     await keepAssets(html);
   }
+  return true;
 }
 
+/**
+ * Keeps what is due: every page when the last full round is FULL_EVERY old (or `full` is asked,
+ * as after a change of language); else the core pages when something was saved since they were
+ * kept and CORE_EVERY has passed (or `core` is asked, as after offline entries were sent).
+ */
+async function warm({ full = false, core = false } = {}) {
+  const meta = await getMeta();
+  const now = Date.now();
+  if (full || now - meta.full > FULL_EVERY) {
+    if (await keepPages(WARM_PATHS)) await setMeta({ full: now, core: now });
+  } else if (core || (meta.dirty > meta.core && now - meta.core > CORE_EVERY)) {
+    if (await keepPages(CORE_PATHS)) await setMeta({ core: now });
+  }
+}
+
+async function forget() {
+  await caches.delete(PAGES);
+  await caches.delete(META);
+}
+
+let warming = null;
+
 self.addEventListener("message", (event) => {
-  const type = event.data && event.data.type;
-  if (type === "warm") {
+  const data = event.data || {};
+  if (data.type === "warm") {
     // One at a time, however many tabs ask.
-    if (!warming) warming = warm().finally(() => (warming = null));
+    if (!warming) warming = warm({ full: !!data.full, core: !!data.core }).finally(() => (warming = null));
     event.waitUntil(warming);
-  } else if (type === "forget") {
-    event.waitUntil(caches.delete(PAGES));
+  } else if (data.type === "forget") {
+    event.waitUntil(forget());
   }
 });
 
@@ -152,7 +201,7 @@ async function networkFirst(req) {
     const path = new URL(res.url).pathname;
     if (path === "/login") {
       // Signed out: forget every page kept for this account.
-      await caches.delete(PAGES);
+      await forget();
     } else if (res.ok && !res.redirected && !url.search) {
       await cache.put(key, stamped(res.clone().body, res));
     }

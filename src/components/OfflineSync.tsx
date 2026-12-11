@@ -51,8 +51,8 @@ export default function OfflineSync() {
   const pathname = usePathname();
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
-  // Signed in and online: keep the main pages on the phone, fresh. Again when the app goes to the
-  // background, so the copy has what was just added.
+  // Signed in and online: let the service worker keep what is due. Asked again when the app goes
+  // to the background, so the copy has what was just added (it decides whether anything is due).
   useEffect(() => {
     if (offline || !me) return;
     warmPages();
@@ -116,7 +116,7 @@ export default function OfflineSync() {
       setSending(false);
       if (sent) {
         // The kept pages don't have these yet.
-        warmPages(true);
+        warmPages({ core: true });
         toast(t(`অফলাইনের ${bn(sent)}টি হিসাব সেভ হয়েছে`, `${sent} offline ${sent === 1 ? "entry" : "entries"} saved`));
         router.refresh();
       }

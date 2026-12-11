@@ -922,7 +922,7 @@ function LanguagePicker() {
     start(async () => {
       await setLanguage(next);
       // The kept offline pages are in the old language: fetch them again.
-      warmPages(true);
+      warmPages({ full: true });
       window.location.reload();
     });
   };
