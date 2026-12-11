@@ -7,7 +7,7 @@ import YearClient from "./YearClient";
 
 export default function YearPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="year" />}>
       <Year searchParams={searchParams} />
     </Suspense>
   );

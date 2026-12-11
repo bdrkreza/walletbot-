@@ -7,7 +7,7 @@ import GoalsClient, { type Goal } from "./GoalsClient";
 
 export default function GoalsPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="goals" />}>
       <Goals />
     </Suspense>
   );

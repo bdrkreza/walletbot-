@@ -13,7 +13,7 @@ import AccountClient, { type RecoveryInfo } from "./AccountClient";
 
 export default function AccountPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="account" />}>
       <Account />
     </Suspense>
   );

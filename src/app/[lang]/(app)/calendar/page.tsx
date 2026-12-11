@@ -7,7 +7,7 @@ import CalendarClient from "./CalendarClient";
 
 export default function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="calendar" />}>
       <Calendar searchParams={searchParams} />
     </Suspense>
   );

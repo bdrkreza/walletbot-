@@ -7,7 +7,7 @@ import DuesClient from "./DuesClient";
 
 export default function DuesPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton variant="dues" />}>
       <Dues />
     </Suspense>
   );
