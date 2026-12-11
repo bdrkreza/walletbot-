@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getCatalog } from "@/lib/custom-categories";
 import { isDate } from "@/lib/format";
@@ -28,6 +29,16 @@ const FEE_CATEGORY = "অন্যান্য";
 
 const refreshAll = () => revalidatePath("/[lang]", "layout");
 
+/**
+ * The charge's own row id, made from the transfer's: a second send of the same transfer (its first
+ * answer lost after the charge was saved) finds the charge there instead of saving it twice.
+ */
+function feeIdFor(clientId: string) {
+  const h = createHash("sha256").update(`${clientId}:fee`).digest("hex");
+  // Shaped as a version 4 UUID, so the column takes it.
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 /** Moves money from one wallet to another; a charge is saved as an expense from the sending wallet. */
 export async function saveTransfer(input: TransferInput): Promise<ActionResult> {
   const t = await actionT();
@@ -45,7 +56,7 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
   }
   if (!isDate(input.date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
   const note = String(input.note ?? "").trim().slice(0, 100) || null;
-  const failed = { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  const failed: ActionResult = { ok: false, retry: true, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
 
   const supabase = await createClient();
   const clientId = typeof input.clientId === "string" && UUID.test(input.clientId) ? input.clientId : null;
@@ -69,6 +80,7 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
     if (catError) return failed;
     const { data: tx, error } = await writeTx(
       {
+        ...(clientId ? { id: feeIdFor(clientId) } : {}),
         category_id: cat.id,
         kind: "expense",
         amount: fee,
@@ -80,8 +92,10 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
       },
       (v) => supabase.from("transactions").insert(v).select("id").single(),
     );
-    if (error || !tx) return failed;
-    feeTxId = tx.id as string;
+    // Saved by an earlier send of this transfer that never finished: that charge is this one.
+    if (error?.code === "23505" && clientId) feeTxId = feeIdFor(clientId);
+    else if (error || !tx) return failed;
+    else feeTxId = tx.id as string;
   }
 
   const { error } = await supabase.from("transfers").insert({
@@ -95,9 +109,9 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
     occurred_on: input.date,
   });
   if (error) {
-    if (feeTxId) await supabase.from("transactions").delete().eq("id", feeTxId);
-    // Saved meanwhile by another send of the same transfer: this one's charge is gone again.
+    // Saved meanwhile by another send of the same transfer, its charge being this very row: kept.
     if (error.code === "23505" && clientId) return saved;
+    if (feeTxId) await supabase.from("transactions").delete().eq("id", feeTxId);
     if (missingTable(error)) {
       return { ok: false, message: t("ট্রান্সফার এখনো চালু হয়নি (ডাটাবেস আপডেট দরকার)।", "Transfers aren't set up yet (the database needs updating).") };
     }

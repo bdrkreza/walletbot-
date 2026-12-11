@@ -571,8 +571,8 @@ export default function HomeClient({
               const label = nameIn(g.name, lang);
               const income = g.kind === "income";
               const color = catalog.colorFor(g.name);
-              // The category's colour, paler for each smaller entry.
-              const shade = (i: number) => `color-mix(in srgb, ${color} ${[100, 70, 50, 35][Math.min(i, 3)]}%, white)`;
+              // The category's colour, fading into the card for each smaller entry (white, or dark).
+              const shade = (i: number) => `color-mix(in srgb, ${color} ${[100, 70, 50, 35][Math.min(i, 3)]}%, var(--card))`;
               return (
                 <div
                   key={g.key}

@@ -237,6 +237,10 @@
   stroke-width: 16;
 }
 
+/* A user's own category tile (components/CatIcon): its light tint, or in dark mode its colour mixed
+ * into the card, as the built-in tiles turn dark. */
+.cat-tint { background: var(--tint); }
+
 /* Loading placeholders (components/PageSkeleton): grey shapes with a light sweeping across. The
  * slate scale turns around in dark mode, so they follow it. */
 .skeleton {
@@ -367,6 +371,7 @@
 .dark .text-\[\#5B6B63\], .dark .text-\[\#6b7a73\] { color: var(--muted); }
 .dark .border-\[\#DDE3DB\], .dark .border-\[\#e3e8e5\], .dark .border-\[\#E6EAE4\] { border-color: var(--line); }
 .dark .bg-\[\#e3e8e5\] { background-color: var(--line); }
+.dark .cat-tint { background: color-mix(in srgb, var(--tint-ink) 22%, var(--card)); }
 .dark .bg-\[\#d4f0dd\] { background-color: color-mix(in srgb, #10b981 28%, var(--card)); }
 .dark .bg-\[\#1F2A26\] { background-color: #26332e; }
 .dark .bg-\[\#e3f2ec\], .dark .bg-\[\#e3f1ea\], .dark .bg-\[\#eef6f1\] { background-color: color-mix(in srgb, #10b981 18%, var(--card)); }
@@ -388,6 +393,7 @@
 .dark .border-emerald-300, .dark .hover\:border-emerald-300:hover, .dark .border-emerald-300\/70, .dark .border-emerald-300\/80 { border-color: color-mix(in srgb, #10b981 55%, var(--card)); }
 .dark .ring-emerald-300 { --tw-ring-color: color-mix(in srgb, #10b981 55%, var(--card)); }
 .dark .ring-emerald-50 { --tw-ring-color: color-mix(in srgb, #10b981 16%, var(--card)); }
+.dark .ring-emerald-100 { --tw-ring-color: color-mix(in srgb, #10b981 24%, var(--card)); }
 .dark .border-emerald-50 { border-color: color-mix(in srgb, #10b981 16%, var(--card)); }
 .dark .text-emerald-600, .dark .text-emerald-600\/80 { color: #34d399; }
 .dark .hover\:text-emerald-600:hover { color: #34d399; }
