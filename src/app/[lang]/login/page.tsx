@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
+import AppLogo from "@/components/AppLogo";
 import { useLang, useT } from "@/components/LangProvider";
 import { versionLabel } from "@/lib/app-version";
 import { requestPhoneReset } from "./actions";
@@ -18,25 +19,6 @@ function GoogleLogo({ size = 18 }: { size?: number }) {
       <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />
       <path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 019.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 000 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z" />
       <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
-    </svg>
-  );
-}
-
-function WalletMark({ size }: { size: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="#fff"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2z" />
-      <path d="M4 7l11-3v3M16 14h2" />
     </svg>
   );
 }
@@ -295,7 +277,7 @@ function LoginCard() {
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
         <div className="relative mt-10 flex h-44 w-44 items-center justify-center rounded-[3rem] bg-[#e3f2ec] sm:mt-16">
           <div className="flex h-26 w-26 items-center justify-center rounded-[1.9rem] bg-brand shadow-[0_16px_32px_rgba(18,128,90,0.28)]">
-            <WalletMark size={54} />
+            <AppLogo size={62} />
           </div>
           <span className="absolute top-4 -right-5 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
             {t("আয়", "Income")} <b className="font-num text-[#0b6b4a]">+৳5,000</b>
