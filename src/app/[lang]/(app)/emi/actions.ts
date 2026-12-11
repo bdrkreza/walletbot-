@@ -79,7 +79,7 @@ export async function saveInstallment(input: InstallmentInput): Promise<ActionRe
 export async function payInstallment(id: string, amount: number, date: string): Promise<ActionResult> {
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("কিস্তিটি পাওয়া যায়নি।", "Installment not found.") };
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e9) return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
+  if (!Number.isFinite(amount) || amount < 0.005 || amount >= 1e9) return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
   if (!isDate(date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
   const supabase = await createClient();
   const { data, error: readError } = await supabase.from("installments").select("*").eq("id", id).maybeSingle();

@@ -61,7 +61,7 @@ ${CATEGORY_LIST}
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
   Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
-- wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts: the wallet the lent money left or the borrowed money came into, "cash" when not said.
+- wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts: the wallet the lent money left or the borrowed money came into ("cash" when it was handed over just now and no wallet is said); "none" when the message only notes down a debt from before or who owes whom (e.g. "সাকিব আমার কাছে ৫০০ পায়", "গত মাসে রহিম ১০০০ নিয়েছিল"), since no money moved now. Never "none" for expense or income.
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.
 - A forwarded bKash, Nagad or bank SMS: make an entry for the transaction it reports, with wallet set to that account ("bkash", "nagad" or "bank").
   Money that came in ("received", "Cash In", "credited", "জমা", "পেয়েছেন") is income; money that went out to someone else ("Send Money", "Payment", "Merchant Pay", "bill", "Recharge", "debited", "পাঠিয়েছেন") is an expense, with the category that fits the receiver or the bill.
@@ -90,7 +90,7 @@ const SCHEMA = {
           note: { type: "string" },
           person: { type: ["string", "null"] },
           date: { type: "string" },
-          wallet: { type: "string", enum: [...WALLET_IDS] },
+          wallet: { type: "string", enum: [...WALLET_IDS, "none"] },
         },
         required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet"],
         additionalProperties: false,
@@ -118,7 +118,7 @@ function isValidEntry(e: ParsedEntry): boolean {
   return (
     ["expense", "income", "debt_lent", "debt_borrowed"].includes(e.type) &&
     Number.isFinite(e.amount) &&
-    e.amount > 0 &&
+    e.amount >= 0.005 &&
     /^\d{4}-\d{2}-\d{2}$/.test(e.date)
   );
 }
@@ -130,7 +130,8 @@ function clean(raw: string, catalog: Catalog): ParseResult {
       .filter(isValidEntry)
       .map((e) => ({
         ...e,
-        wallet: isWallet(e.wallet) ? e.wallet : "cash",
+        // A debt with no wallet ("none") was only written down: it moves no wallet's money.
+        wallet: isWallet(e.wallet) ? e.wallet : e.type.startsWith("debt_") ? undefined : "cash",
         subcategory: catalog.validSub(e.category, e.subcategory),
       })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",

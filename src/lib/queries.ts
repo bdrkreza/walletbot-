@@ -124,7 +124,8 @@ export interface DebtRow {
 
 const DEBT_COLS = "id, person, direction, amount, note, occurred_on";
 /** Debt columns added by later migrations; reads work without them. */
-const DEBT_OPTIONAL = ["due_on", "wallet", "settled_wallet"];
+// "settled_wallet" before "wallet": an error naming the first also contains the second.
+const DEBT_OPTIONAL = ["due_on", "settled_wallet", "wallet"];
 
 /** Runs a debts select with the later columns, dropping any whose migration has not run yet. */
 async function selectDebts<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {

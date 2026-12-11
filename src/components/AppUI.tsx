@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, Trash2, X } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, RotateCcw, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
@@ -12,6 +12,7 @@ import { parseAmountInput } from "@/lib/budget";
 import { bn, dayLabel, isDate, todayDhaka } from "@/lib/format";
 import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
 import { enqueue } from "@/lib/offline-queue";
+import { radioKeys } from "@/lib/radio-keys";
 import CategoryPicker from "./CategoryPicker";
 import { useIsOffline } from "@/lib/use-offline";
 import CatIcon from "./CatIcon";
@@ -36,6 +37,8 @@ interface Confirm {
   message: string;
   confirmLabel: string;
   onConfirm: () => Promise<void> | void;
+  /** What is being confirmed: a delete (the default) or reopening something. */
+  kind?: "delete" | "reopen";
 }
 
 interface AppUI {
@@ -90,7 +93,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
         <Modal label={ask.title} narrow onClose={() => !asking && setAsk(null)}>
           <div className="text-center">
             <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-              <Trash2 className="h-5 w-5" />
+              {ask.kind === "reopen" ? <RotateCcw className="h-5 w-5" /> : <Trash2 className="h-5 w-5" />}
             </div>
             <h3 className="text-base font-bold text-slate-900">{ask.title}</h3>
             <p className="mb-4 mt-1 text-xs text-slate-500">{ask.message}</p>
@@ -118,7 +121,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
                 }
                 className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white disabled:opacity-60"
               >
-                {asking ? t("মুছছি…", "Deleting…") : ask.confirmLabel}
+                {asking ? (ask.kind === "reopen" ? t("হচ্ছে…", "Working…") : t("মুছছি…", "Deleting…")) : ask.confirmLabel}
               </button>
             </div>
           </div>
@@ -605,7 +608,7 @@ export function WalletChoice<V extends WalletId | "none" = WalletId>({
         <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (
-        <div className="grid grid-cols-2 gap-2 px-4 pb-3.5" role="radiogroup" aria-label={label}>
+        <div className="grid grid-cols-2 gap-2 px-4 pb-3.5" role="radiogroup" aria-label={label} onKeyDown={(e) => radioKeys(e, false)}>
           {WALLETS.filter((w) => w.id !== exclude).map((w) => {
             const active = value === w.id;
             return (
@@ -614,6 +617,7 @@ export function WalletChoice<V extends WalletId | "none" = WalletId>({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => {
                   onChange(w.id as V);
                   onOpen(false);
@@ -632,6 +636,7 @@ export function WalletChoice<V extends WalletId | "none" = WalletId>({
               type="button"
               role="radio"
               aria-checked={isNone}
+              tabIndex={isNone ? 0 : -1}
               onClick={() => {
                 onChange("none" as V);
                 onOpen(false);

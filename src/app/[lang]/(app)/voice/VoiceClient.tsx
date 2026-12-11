@@ -232,7 +232,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
                         <p className="truncate text-[12px] text-[#5B6B63]">
                           {TYPE_LABEL(t)[e.type]}
                           {e.note ? ` · ${e.note}` : ""}
-                          {` · ${walletLabel(walletMeta(e.wallet), lang)}`}
+                          {e.wallet ? ` · ${walletLabel(walletMeta(e.wallet), lang)}` : isDebt(e.type) ? ` · ${t("ওয়ালেটে নয়", "No wallet")}` : ""}
                         </p>
                       </div>
                       <b className={`whitespace-nowrap text-[15px] ${e.type === "income" || e.type === "debt_lent" ? "text-[#12805A]" : "text-[#B42318]"}`}>
@@ -357,7 +357,8 @@ function EntryEditor({
   const [category, setCategory] = useState(entry.category);
   const [person, setPerson] = useState(entry.person ?? "");
   const [note, setNote] = useState(entry.note);
-  const [wallet, setWallet] = useState<WalletId>(entry.wallet ?? "cash");
+  // "" is "No wallet", which only a due may have.
+  const [wallet, setWallet] = useState<WalletId | "">(entry.wallet ?? (isDebt(entry.type) ? "" : "cash"));
 
   const amount = parseAmountInput(amountText);
   const amountOk = amount !== null && Number.isFinite(amount) && amount > 0 && amount < 1e9;
@@ -422,12 +423,17 @@ function EntryEditor({
         )}
         <label className="text-xs text-muted">
           {t("ওয়ালেট", "Wallet")}
-          <select value={wallet} onChange={(e) => setWallet(e.target.value as WalletId)} className={`${field} mt-1 text-[15px] text-foreground`}>
+          <select
+            value={isDebt(type) ? wallet : wallet || "cash"}
+            onChange={(e) => setWallet(e.target.value as WalletId | "")}
+            className={`${field} mt-1 text-[15px] text-foreground`}
+          >
             {WALLETS.map((w) => (
               <option key={w.id} value={w.id}>
                 {walletLabel(w, lang)}
               </option>
             ))}
+            {isDebt(type) && <option value="">{t("ওয়ালেটে নয়", "No wallet")}</option>}
           </select>
         </label>
       </div>
@@ -451,7 +457,7 @@ function EntryEditor({
               subcategory: !isDebt(type) && category === entry.category ? (entry.subcategory ?? null) : null,
               person: isDebt(type) ? person.trim() || null : null,
               note: note.trim(),
-              wallet: isDebt(type) ? "cash" : wallet,
+              wallet: isDebt(type) ? wallet || undefined : wallet || "cash",
             })
           }
           className="min-h-11 rounded-full bg-brand px-5 text-sm font-semibold text-white disabled:opacity-50"

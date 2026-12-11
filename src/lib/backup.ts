@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { missingColumn } from "./queries";
 
 /**
  * A full backup of one account: every table the user's money lives in, as JSON. Restoring adds
@@ -51,6 +52,13 @@ async function readAll(supabase: SupabaseClient, table: string, columns: string,
     if (error) {
       // A table whose migration has not run yet is simply empty.
       if (error.code === "42P01" || error.code === "PGRST205") return out;
+      // A column whose migration has not run yet is left out of the backup.
+      // Longest name first, so "settled_wallet" is not taken for "wallet".
+      const missing = columns
+        .split(", ")
+        .sort((a, b) => b.length - a.length)
+        .find((c) => c !== "id" && missingColumn(error, c));
+      if (missing && from === 0) return readAll(supabase, table, columns.split(", ").filter((c) => c !== missing).join(", "), order);
       throw new Error(`${table}: ${error.message}`);
     }
     out.push(...((data ?? []) as unknown as Row[]));

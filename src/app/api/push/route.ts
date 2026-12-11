@@ -25,12 +25,8 @@ export async function POST(request: Request) {
   // One phone, one row: a phone that signs in to another account moves its subscription over.
   // The row may belong to that other account, which this user can't touch under RLS, so a database
   // function does the move (holding the phone's endpoint and keys is the proof it is this phone).
-  let { error } = await supabase.rpc("claim_push_subscription", { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_lang: lang });
-  if (error && (error.code === "PGRST202" || error.code === "42883")) {
-    // The function's migration has not run yet: the old way, for this user's own rows.
-    await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
-    ({ error } = await supabase.from("push_subscriptions").insert({ user_id: user.id, endpoint, p256dh, auth, lang }));
-  }
+  // Rows are written only through this function: users can't insert or update them directly.
+  const { error } = await supabase.rpc("claim_push_subscription", { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_lang: lang });
   if (error) return NextResponse.json({ error: "could not save" }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

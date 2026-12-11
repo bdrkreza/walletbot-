@@ -7,7 +7,8 @@ import { useAppUI } from "@/components/AppUI";
 import { Modal } from "@/components/Sheet";
 import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
-import { money, shortDate } from "@/lib/format";
+import { bn, money, shortDate } from "@/lib/format";
+import { radioKeys } from "@/lib/radio-keys";
 import type { T } from "@/lib/i18n";
 import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
@@ -45,21 +46,47 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
       const res = await setDebtSettled(d.id, settled, wallet);
       setSettling(null);
       if (!res.ok || !settled) return toast(res.message);
-      const where = wallet ? walletLabel(walletMeta(wallet), lang) : null;
-      toast(
+      const where = wallet && res.moved ? walletLabel(walletMeta(wallet), lang) : null;
+      const said =
         where
           ? d.direction === "lent"
             ? t(`${d.person}-এর টাকা ${where}-এ যোগ হয়েছে`, `${d.person}'s money added to ${where}`)
             : t(`${where} থেকে ${d.person}-কে দেওয়া হয়েছে`, `Paid ${d.person} from ${where}`)
-          : t(`${d.person}-এর হিসাব পরিশোধিত হয়েছে`, `${d.person}'s due is settled`),
-      );
+          : t(`${d.person}-এর হিসাব পরিশোধিত হয়েছে`, `${d.person}'s due is settled`);
+      toast(res.warning ? `${said} · ⚠ ${res.warning}` : said);
+    });
+  }
+
+  /** Reopening takes back the wallet move of the settlement, so it is asked first. */
+  function reopen(d: Debt) {
+    const where = d.settled_wallet ? walletLabel(walletMeta(d.settled_wallet), lang) : null;
+    confirm({
+      kind: "reopen",
+      title: t("আবার চালু করবেন?", "Reopen this due?"),
+      message: where
+        ? d.direction === "lent"
+          ? t(`${d.person}-এর হিসাব আবার বাকি হবে, আর ${where} থেকে ${money(d.amount)} বাদ যাবে।`, `${d.person}'s due opens again, and ${money(d.amount)} comes off ${where}.`)
+          : t(`${d.person}-এর হিসাব আবার বাকি হবে, আর ${where}-এ ${money(d.amount)} ফিরবে।`, `${d.person}'s due opens again, and ${money(d.amount)} goes back to ${where}.`)
+        : t(`${d.person}-এর হিসাব আবার বাকি হিসেবে দেখাবে।`, `${d.person}'s due will show as open again.`),
+      confirmLabel: t("হ্যাঁ, চালু করুন", "Yes, reopen"),
+      onConfirm: async () => {
+        const res = await setDebtSettled(d.id, false);
+        toast(res.message);
+      },
     });
   }
 
   function remove(d: Debt) {
+    // Deleting takes back every wallet move the due made: warn, and point to settling instead.
+    const touched = !!d.wallet || (d.settled && !!d.settled_wallet);
     confirm({
       title: t("মুছে ফেলবেন?", "Delete this?"),
-      message: t(`${d.person}-এর ${money(d.amount)} হিসাবটি মুছে যাবে।`, `${d.person}'s ${money(d.amount)} due will be deleted.`),
+      message: touched
+        ? t(
+            `${d.person}-এর ${money(d.amount)} হিসাবটি মুছে যাবে, আর এর জন্য ওয়ালেটে যা যোগ-বিয়োগ হয়েছিল তা-ও উল্টে যাবে। টাকা ফেরত না পেলে মুছবেন না: "পরিশোধিত"-তে "ওয়ালেটে নয়" বেছে নিন।`,
+            `${d.person}'s ${money(d.amount)} due will be deleted, and the wallet changes it made are undone too. If the money won't come back, don't delete it: settle it with "No wallet".`,
+          )
+        : t(`${d.person}-এর ${money(d.amount)} হিসাবটি মুছে যাবে।`, `${d.person}'s ${money(d.amount)} due will be deleted.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
       onConfirm: async () => {
         const res = await deleteDebtById(d.id);
@@ -104,7 +131,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
             {t("মোট পাবো (Receivable)", "Total to receive")}
           </div>
           <div className="font-num mt-1 text-xl font-extrabold text-emerald-800">{money(sum(lent))}</div>
-          <span className="text-[11px] text-emerald-600">{t(`${people(lent)} জনের কাছে পাওনা`, `From ${people(lent)} ${people(lent) === 1 ? "person" : "people"}`)}</span>
+          <span className="text-[11px] text-emerald-600">{t(`${bn(people(lent), lang)} জনের কাছে পাওনা`, `From ${people(lent)} ${people(lent) === 1 ? "person" : "people"}`)}</span>
         </div>
         <div className="rounded-2xl border border-rose-200/80 bg-rose-50/90 p-3.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700">
@@ -112,7 +139,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
             {t("মোট দেবো (Payable)", "Total to pay")}
           </div>
           <div className="font-num mt-1 text-xl font-extrabold text-rose-800">{money(sum(borrowed))}</div>
-          <span className="text-[11px] text-rose-600">{t(`${people(borrowed)} জনকে পরিশোধযোগ্য`, `To ${people(borrowed)} ${people(borrowed) === 1 ? "person" : "people"}`)}</span>
+          <span className="text-[11px] text-rose-600">{t(`${bn(people(borrowed), lang)} জনকে পরিশোধযোগ্য`, `To ${people(borrowed)} ${people(borrowed) === 1 ? "person" : "people"}`)}</span>
         </div>
       </div>
 
@@ -179,14 +206,14 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => settle(d, false)}
+                      onClick={() => reopen(d)}
                       title={t("আবার চালু করুন", "Reopen")}
                       aria-label={t(`${d.person}: পরিশোধিত, আবার চালু করুন`, `${d.person}: settled, reopen`)}
-                      className="group inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500"
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 hover:text-slate-800 disabled:opacity-60"
                     >
-                      <Check className="h-3 w-3 group-hover:hidden" />
-                      <RotateCcw className="hidden h-3 w-3 group-hover:block" />
+                      <Check className="h-3 w-3" />
                       {t("পরিশোধিত", "Settled")}
+                      <RotateCcw className="ml-0.5 h-3 w-3" aria-hidden="true" />
                     </button>
                   ) : (
                     <button
@@ -217,7 +244,9 @@ function SettleDialog({ debt, busy, onClose, onSettle }: { debt: Debt; busy: boo
   const t = useT();
   const lang = useLang();
   const lent = debt.direction === "lent";
-  const [wallet, setWallet] = useState<WalletId | "none">(debt.wallet ?? "cash");
+  // A due that never touched a wallet (one saved before wallets, or with "No wallet") settles
+  // without one too, unless the user picks one.
+  const [wallet, setWallet] = useState<WalletId | "none">(debt.wallet ?? "none");
   const tile = (active: boolean) =>
     `flex items-center gap-2 rounded-xl px-2.5 py-2 text-left ring-1 transition ${
       active ? "bg-emerald-50 text-emerald-800 ring-emerald-500" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
@@ -231,9 +260,17 @@ function SettleDialog({ debt, busy, onClose, onSettle }: { debt: Debt; busy: boo
         <span className="font-num font-bold text-slate-700">{money(debt.amount)}</span>{" "}
         {lent ? t("কোন ওয়ালেটে এলো?", "came into which wallet?") : t("কোন ওয়ালেট থেকে গেল?", "left which wallet?")}
       </p>
-      <div className="mt-3.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")}>
+      <div className="mt-3.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")} onKeyDown={(e) => radioKeys(e)}>
         {WALLETS.map((w) => (
-          <button key={w.id} type="button" role="radio" aria-checked={wallet === w.id} onClick={() => setWallet(w.id)} className={tile(wallet === w.id)}>
+          <button
+            key={w.id}
+            type="button"
+            role="radio"
+            aria-checked={wallet === w.id}
+            tabIndex={wallet === w.id ? 0 : -1}
+            onClick={() => setWallet(w.id)}
+            className={tile(wallet === w.id)}
+          >
             <WalletIcon id={w.id} size="sm" />
             <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
           </button>
@@ -242,6 +279,7 @@ function SettleDialog({ debt, busy, onClose, onSettle }: { debt: Debt; busy: boo
           type="button"
           role="radio"
           aria-checked={wallet === "none"}
+          tabIndex={wallet === "none" ? 0 : -1}
           onClick={() => setWallet("none")}
           className={`col-span-2 justify-center ${tile(wallet === "none")}`}
         >

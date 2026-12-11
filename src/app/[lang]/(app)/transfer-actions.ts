@@ -33,7 +33,7 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
   const t = await actionT();
   const amount = Number(input.amount);
   const fee = Number(input.fee || 0);
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e9) {
+  if (!Number.isFinite(amount) || amount < 0.005 || amount >= 1e9) {
     return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
   }
   if (!Number.isFinite(fee) || fee < 0 || fee >= 1e9) {

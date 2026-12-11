@@ -31,14 +31,14 @@ const cents = (n: number) => Math.round(n * 100);
 export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const t = await actionT();
   const total = Number(input.total);
-  if (!Number.isFinite(total) || total <= 0 || total >= 1e9) return { ok: false, message: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total.") };
+  if (!Number.isFinite(total) || total < 0.005 || total >= 1e9) return { ok: false, message: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total.") };
   if (!isDate(input.date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
   const people = (input.people ?? [])
     .map((p) => ({ name: String(p.name ?? "").trim().slice(0, 60), amount: Number(p.amount) }))
     .filter((p) => p.name);
   if (people.length === 0) return { ok: false, message: t("অন্তত একজনের নাম দিন।", "Add at least one person.") };
   if (people.length > 30) return { ok: false, message: t("৩০ জনের বেশি নয়।", "At most 30 people.") };
-  if (people.some((p) => !Number.isFinite(p.amount) || p.amount <= 0 || p.amount >= 1e9)) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
+  if (people.some((p) => !Number.isFinite(p.amount) || p.amount < 0.005 || p.amount >= 1e9)) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
   const mine = Number(input.mine) || 0;
   if (mine < 0) return { ok: false, message: t("আপনার ভাগ ঠিক নয়।", "Your part isn't right.") };
   if (cents(mine) + people.reduce((s, p) => s + cents(p.amount), 0) !== cents(total)) {

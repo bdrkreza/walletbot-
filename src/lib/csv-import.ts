@@ -135,7 +135,8 @@ export function guessDateOrder(samples: string[]): DateOrder {
  * comma) or "1.250,50" as a number; NaN when it is not an amount.
  */
 export function toAmount(raw: string): number {
-  let s = ascii(raw).trim();
+  // "500/-" and "500/=" are the usual way to write a whole-taka amount here, not a minus.
+  let s = ascii(raw).trim().replace(/\/\s*[-=]$/, "").trim();
   if (!s) return NaN;
   const negative = /^\(.*\)$/.test(s) || /^-/.test(s) || /-$/.test(s) || /\bdr\b/i.test(s);
   // Currency words and their dot ("Tk.", "Rs.", "BDT") go first, so the dot isn't read as a decimal point.
@@ -197,7 +198,7 @@ export function buildRows(rows: string[][], map: Mapping, opts: BuildOptions): {
       else kind = opts.positiveIsExpense ? "expense" : "income";
     }
     amount = Math.round(Math.abs(amount) * 100) / 100;
-    if (!date || !Number.isFinite(amount) || amount <= 0 || amount >= 1e9) {
+    if (!date || !Number.isFinite(amount) || amount < 0.005 || amount >= 1e9) {
       bad++;
       continue;
     }

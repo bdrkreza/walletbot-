@@ -54,6 +54,10 @@ const toCategory = (r: Row): CustomCategory => ({
 
 /** Checks the form; returns the cleaned values or what to fix. */
 function clean(input: CategoryInput, t: T): { ok: true; value: CategoryInput } | { ok: false; message: string } {
+  // A server action can be called with anything: check the shapes before using them.
+  if (!input || typeof input.name !== "string" || !Array.isArray(input.subs) || input.subs.some((s) => typeof s !== "string")) {
+    return { ok: false, message: t("তথ্যগুলো ঠিক নয়।", "That isn't valid.") };
+  }
   const name = input.name.trim().replace(/\s+/g, " ");
   if (!name) return { ok: false, message: t("খাতের নাম দিন।", "Enter a category name.") };
   if (name.length > NAME_MAX) return { ok: false, message: t(`নাম ${NAME_MAX} অক্ষরের মধ্যে রাখুন।`, `Keep the name under ${NAME_MAX} characters.`) };

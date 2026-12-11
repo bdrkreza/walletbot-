@@ -39,7 +39,7 @@ export async function updateDebt(
     return { message: t("ধার দিয়েছেন না নিয়েছেন, বেছে নিন।", "Choose lent or borrowed.") };
   }
   if (!person) return { message: t("কার সাথে ধার, নামটি লিখুন।", "Enter the person's name.") };
-  if (amount === null || Number.isNaN(amount) || amount <= 0 || amount >= 1e9) {
+  if (amount === null || Number.isNaN(amount) || amount < 0.005 || amount >= 1e9) {
     return { message: t("টাকার অঙ্কটি ঠিক নয়। শুধু সংখ্যা লিখুন।", "Enter a valid amount, numbers only.") };
   }
   const validDate =

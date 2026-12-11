@@ -33,7 +33,7 @@ export async function updateTransaction(
 
   if (!UUID.test(id)) return { message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
   if (kind !== "expense" && kind !== "income") return { message: t("খরচ না আয়, বেছে নিন।", "Choose expense or income.") };
-  if (amount === null || Number.isNaN(amount) || amount <= 0 || amount >= 1e9) {
+  if (amount === null || Number.isNaN(amount) || amount < 0.005 || amount >= 1e9) {
     return { message: t("টাকার অঙ্কটি ঠিক নয়। শুধু সংখ্যা লিখুন।", "Enter a valid amount, numbers only.") };
   }
   const validDate =

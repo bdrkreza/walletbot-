@@ -58,7 +58,7 @@ const isRow = (r: unknown): r is ImportRow => {
     (x.kind === "expense" || x.kind === "income") &&
     typeof x.amount === "number" &&
     Number.isFinite(x.amount) &&
-    x.amount > 0 &&
+    x.amount >= 0.005 &&
     x.amount < 1e9 &&
     ["category", "sub", "wallet", "note"].every((k) => typeof x[k as keyof ImportRow] === "string")
   );

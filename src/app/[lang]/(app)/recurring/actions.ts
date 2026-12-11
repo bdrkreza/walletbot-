@@ -32,7 +32,7 @@ export async function saveRecurring(input: RecurringInput): Promise<ActionResult
   const t = await actionT();
   const kind = input.kind === "income" ? "income" : "expense";
   const amount = Number(input.amount);
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e9) {
+  if (!Number.isFinite(amount) || amount < 0.005 || amount >= 1e9) {
     return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
   }
   const day = Math.trunc(Number(input.day));

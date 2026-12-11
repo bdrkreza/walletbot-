@@ -19,7 +19,7 @@ function valid(e: ParsedEntry) {
   return (
     TYPES.includes(e.type) &&
     typeof e.amount === "number" &&
-    e.amount > 0 &&
+    e.amount >= 0.005 &&
     e.amount < 1e9 &&
     typeof e.category === "string" &&
     isDate(e.date)
@@ -100,8 +100,8 @@ export async function POST(request: Request) {
       amount: e.amount,
       note: clip(e.note, 100),
       occurred_on: e.date,
-      // The wallet the loan left (lent) or came into (borrowed).
-      wallet: isWallet(e.wallet) ? e.wallet : "cash",
+      // The wallet the loan left (lent) or came into (borrowed); none for a due only written down.
+      wallet: isWallet(e.wallet) ? e.wallet : null,
     }));
 
   const txEntries = entries.filter((e) => e.type === "expense" || e.type === "income");
@@ -150,7 +150,13 @@ export async function POST(request: Request) {
 
   const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: categoryOf(e), date: e.date }));
   const lang = await actionLang();
-  const spentFrom = [...new Set(entries.filter((e) => e.type === "expense").map((e) => (isWallet(e.wallet) ? e.wallet : "cash")))];
+  // Wallets money left: expenses (cash when none was said) and loans given from a wallet.
+  const spentFrom = [
+    ...new Set([
+      ...entries.filter((e) => e.type === "expense").map((e) => (isWallet(e.wallet) ? e.wallet : "cash")),
+      ...entries.filter((e) => e.type === "debt_lent" && isWallet(e.wallet)).map((e) => e.wallet as string),
+    ]),
+  ];
   const [budget, low] = await Promise.all([
     expenses.length ? budgetWarnings(supabase, expenses, lang).catch(() => []) : [],
     lowBalanceWarnings(supabase, spentFrom, lang).catch(() => []),
