@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
-import { useT } from "@/components/LangProvider";
+import { useLang, useT } from "@/components/LangProvider";
 import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
@@ -61,6 +61,7 @@ function LoginCard() {
   const params = useSearchParams();
   const router = useRouter();
   const t = useT();
+  const lang = useLang();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(params.get("error") === "auth");
   const denied = params.get("error") === "denied" && !failed;
@@ -68,7 +69,8 @@ function LoginCard() {
   // A password-reset email was asked for (shown instead of the form's error).
   const [resetSent, setResetSent] = useState(false);
   // For a phone number: what the server said (the same whether or not it has a recovery email).
-  const [resetNote, setResetNote] = useState("");
+  /** What the reset answer says: where the link went, or why none went ("info": nothing sent). */
+  const [resetNote, setResetNote] = useState<{ body: ReactNode; info?: boolean } | null>(null);
 
   // "choose" is the first screen (Google first); "form" is phone/email with a password.
   // A reset link that failed opens straight on the email form, to ask for a new one.
@@ -197,14 +199,14 @@ function LoginCard() {
   }
 
   /**
-   * Emails a link to set a new password. Only email accounts can get one: a phone account's
-   * address is internal and receives no mail, and there is no SMS. Whether the account exists is
-   * not said, so the form can't be used to find out who has one.
+   * Emails a link to set a new password. An email account gets it at its own address (whether
+   * that has an account is not said); a phone account at its recovery email, which the answer
+   * shows masked (each connection may look up only so many numbers an hour).
    */
   async function forgotPassword() {
     setFormError("");
     setResetSent(false);
-    setResetNote("");
+    setResetNote(null);
     if (method === "phone") {
       // A phone account's reset link goes to its recovery email, if one was added.
       if (!normalizedPhone) {
@@ -216,7 +218,22 @@ function LoginCard() {
       setLoading(false);
       if (!res) return setFormError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
       if (!res.ok) return setFormError(res.message);
-      setResetNote(res.message);
+      setResetNote(
+        res.noEmail || !res.sentTo
+          ? { body: res.message, info: true }
+          : {
+              body:
+                lang === "en" ? (
+                  <>
+                    A link to set a new password was sent to <b className="font-num break-all">{res.sentTo}</b>. Open the email and tap the link. Check Spam if you don&apos;t see it.
+                  </>
+                ) : (
+                  <>
+                    <b className="font-num break-all">{res.sentTo}</b>-এ পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি খুলে লিংকে চাপুন। না পেলে Spam দেখুন।
+                  </>
+                ),
+            },
+      );
       setResetSent(true);
       return;
     }
@@ -238,6 +255,19 @@ function LoginCard() {
       );
       return;
     }
+    // Typed by the user, so saying it tells nothing new; whether it has an account is not said.
+    setResetNote({
+      body:
+        lang === "en" ? (
+          <>
+            If <b className="break-all">{email}</b> has an account, a link to set a new password was sent there. Open it in this browser on this phone. Check Spam if you don&apos;t see it.
+          </>
+        ) : (
+          <>
+            <b className="break-all">{email}</b>-এ অ্যাকাউন্ট থাকলে সেখানে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি এই ফোনের এই ব্রাউজারেই খুলুন। না পেলে Spam দেখুন।
+          </>
+        ),
+    });
     setResetSent(true);
   }
 
@@ -493,12 +523,11 @@ function LoginCard() {
         </div>
 
         {resetSent && (
-          <p role="status" className="-mb-2 rounded-2xl bg-[#e3f1ea] px-4 py-3 text-sm text-[#0b6b4a]">
-            {resetNote ||
-              t(
-                "এই ইমেইলে অ্যাকাউন্ট থাকলে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি এই ফোনের এই ব্রাউজারেই খুলুন। না পেলে Spam দেখুন।",
-                "If there's an account with this email, a link to set a new password is on its way. Open it in this browser on this phone. Check Spam if you don't see it.",
-              )}
+          <p
+            role="status"
+            className={`-mb-2 rounded-2xl px-4 py-3 text-sm ${resetNote?.info ? "bg-[#fff4dc] text-[#7a4f00]" : "bg-[#e3f1ea] text-[#0b6b4a]"}`}
+          >
+            {resetNote?.body}
           </p>
         )}
 

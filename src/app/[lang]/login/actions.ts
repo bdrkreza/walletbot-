@@ -1,20 +1,36 @@
 "use server";
 
+import { createHash } from "node:crypto";
+import { headers } from "next/headers";
 import { actionT } from "@/lib/i18n-action";
 import { normalizePhone } from "@/lib/phone";
-import { appUrl, recoveryForPhone, sendSlot } from "@/lib/recovery";
+import { appUrl, maskEmail, recoveryForPhone, sendSlot } from "@/lib/recovery";
 import { mailReady, sendMail } from "@/lib/smtp";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface PhoneResetResult {
   ok: boolean;
   message: string;
+  /** The masked recovery email the link went to (or went to a moment ago). */
+  sentTo?: string;
+  /** The number has no recovery email (or no account): nothing could be sent. */
+  noEmail?: boolean;
+}
+
+/** Numbers one connection may look up in an hour. */
+const LOOKUPS_PER_HOUR = 10;
+
+/** A hash of the caller's IP address (Vercel puts it first in x-forwarded-for). */
+async function callerKey() {
+  const h = await headers();
+  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  return createHash("sha256").update(`reset-lookup:${ip}`).digest("hex");
 }
 
 /**
- * "Forgot password?" for a phone account: mails a reset link to its proven recovery email. The
- * answer is the same whether or not the number has an account or a recovery email, so the form
- * tells no one which numbers are registered or where their mail goes.
+ * "Forgot password?" for a phone account: mails a reset link to its proven recovery email and
+ * says where it went, masked ("ra•••@gmail.com"), or that the number has none. That tells that a
+ * number has an account, so each connection may look up only LOOKUPS_PER_HOUR numbers an hour.
  */
 export async function requestPhoneReset(rawPhone: string): Promise<PhoneResetResult> {
   const t = await actionT();
@@ -23,19 +39,39 @@ export async function requestPhoneReset(rawPhone: string): Promise<PhoneResetRes
   const admin = createAdminClient();
   if (!admin || !mailReady()) return { ok: false, message: t("ইমেইল পাঠানো এখনো চালু করা হয়নি।", "Sending email isn't set up yet.") };
 
-  const sent: PhoneResetResult = {
-    ok: true,
-    message: t(
-      "এই নম্বরের অ্যাকাউন্টে রিকভারি ইমেইল যোগ করা থাকলে সেখানে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। না পেলে Spam দেখুন। রিকভারি ইমেইল যোগ করা না থাকলে কোনো মেইল যাবে না।",
-      "If this number's account has a recovery email, a link to set a new password has been sent there. Check Spam if you don't see it. Without a recovery email, no mail is sent.",
-    ),
-  };
+  const { data: allowed, error: limitError } = await admin.rpc("claim_reset_lookup", { p_ip_hash: await callerKey(), p_limit: LOOKUPS_PER_HOUR });
+  if (limitError) {
+    console.error("reset lookup limit failed", limitError.code, limitError.message);
+    return { ok: false, message: t("এখন পাঠানো যাচ্ছে না। একটু পর আবার চেষ্টা করুন।", "Can't send right now. Please try again shortly.") };
+  }
+  if (!allowed) {
+    return { ok: false, message: t("অনেকবার চেষ্টা হয়েছে। এক ঘণ্টা পর আবার চেষ্টা করুন।", "Too many tries. Please try again in an hour.") };
+  }
 
   const row = await recoveryForPhone(admin, phone);
-  if (!row?.email || !row.verified_at) return sent;
+  if (!row?.email || !row.verified_at) {
+    return {
+      ok: true,
+      noEmail: true,
+      message: t(
+        "এই নম্বরে রিকভারি ইমেইল যোগ করা নেই, তাই লিংক পাঠানো যায়নি। রিকভারি ইমেইল যোগ করতে হয় লগইন করা অবস্থায়, অ্যাকাউন্ট পেজ থেকে।",
+        "This number has no recovery email, so no link could be sent. A recovery email is added while logged in, on the Account page.",
+      ),
+    };
+  }
+  const sentTo = maskEmail(row.email);
+
   const slot = sendSlot(row.reset_sent_at, row.resets_day, row.resets_today, "reset");
-  // Too many: the same answer, nothing sent (saying "wait" would tell that the account exists).
-  if (!slot.ok) return sent;
+  if (!slot.ok) {
+    return {
+      ok: false,
+      sentTo,
+      message:
+        slot.why === "wait"
+          ? t(`একটু আগেই ${sentTo}-এ লিংক পাঠানো হয়েছে। ইমেইল দেখুন, বা ২ মিনিট পর আবার চেষ্টা করুন।`, `A link was just sent to ${sentTo}. Check your email, or try again in 2 minutes.`)
+          : t("আজ অনেকবার লিংক পাঠানো হয়েছে। কাল আবার চেষ্টা করুন।", "Too many links today. Try again tomorrow."),
+    };
+  }
 
   // Claimed with the send time read above, so two requests at once send one mail.
   let claim = admin
@@ -44,14 +80,15 @@ export async function requestPhoneReset(rawPhone: string): Promise<PhoneResetRes
     .eq("user_id", row.user_id);
   claim = row.reset_sent_at ? claim.eq("reset_sent_at", row.reset_sent_at) : claim.is("reset_sent_at", null);
   const { data: claimed } = await claim.select("user_id");
-  if (!claimed?.length) return sent;
+  // Another request just claimed it: that one is sending.
+  if (!claimed?.length) return { ok: true, sentTo, message: "" };
 
+  const failed: PhoneResetResult = { ok: false, message: t("ইমেইল পাঠানো যায়নি। একটু পর আবার চেষ্টা করুন।", "Couldn't send the email. Please try again shortly.") };
   const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email: row.login_email });
   const token = data?.properties?.hashed_token;
   if (error || !token) {
-    // Logged only: a different answer would tell that the account exists.
     console.error("recovery link failed", error?.message);
-    return sent;
+    return failed;
   }
   const link = `${appUrl()}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=recovery`;
   try {
@@ -65,6 +102,7 @@ export async function requestPhoneReset(rawPhone: string): Promise<PhoneResetRes
     });
   } catch (e) {
     console.error("recovery reset mail failed", (e as Error).message);
+    return failed;
   }
-  return sent;
+  return { ok: true, sentTo, message: "" };
 }
