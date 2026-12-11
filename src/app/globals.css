@@ -19,6 +19,16 @@
   --brand: #12805a;
   --ai: #f4f6f3;
   --ai-ink: #1d2b26;
+  /* Budget levels (budget page tanks and ring): the line, the fill and the % text on it. */
+  --lvl-ok-line: #059669;
+  --lvl-ok-fill: #d1fae5;
+  --lvl-ok-deep: #065f46;
+  --lvl-warn-line: #d97706;
+  --lvl-warn-fill: #fef3c7;
+  --lvl-warn-deep: #92400e;
+  --lvl-over-line: #e11d48;
+  --lvl-over-fill: #ffe4e6;
+  --lvl-over-deep: #9f1239;
 }
 
 @theme inline {
@@ -237,12 +247,6 @@
   }
 }
 
-/* ---------- Dark mode ----------
- * The screens are written with light-theme utilities (bg-white, text-slate-900, ...). In dark mode
- * the slate scale is turned around, white surfaces become dark cards, and light colour tints
- * become dark ones, so every screen follows without a dark: variant on each class.
- * Unlayered, so these win over the utilities. The <html> class is set before paint (root layout).
- */
 /* Typing in the AI chat on a phone: while the keyboard is up (data-keyboard, set by
  * components/ViewportFit), the nav steps aside and the text box sits right above the keyboard.
  * Once the keyboard goes, the nav comes back, even with the cursor still in the box. */
@@ -254,6 +258,12 @@
 /* App lock: the screens stay hidden until the PIN is given (components/AppLock covers them). */
 .locked main, .locked nav, .locked header { visibility: hidden; }
 
+/* ---------- Dark mode ----------
+ * The screens are written with light-theme utilities (bg-white, text-slate-900, ...). In dark mode
+ * the slate scale is turned around, white surfaces become dark cards, and light colour tints
+ * become dark ones, so every screen follows without a dark: variant on each class.
+ * Unlayered, so these win over the utilities. The <html> class is set before paint (root layout).
+ */
 /* Screen only: paper (the printed report) always gets the light colours. */
 @media screen {
 .dark {
@@ -278,6 +288,17 @@
   --color-slate-800: #e2e9e6;
   --color-slate-900: #f1f5f3;
   --color-slate-950: #f8faf9;
+
+  /* Budget levels: dark tints to fill, light shades to read on them and on the dark card. */
+  --lvl-ok-line: #34d399;
+  --lvl-ok-fill: color-mix(in srgb, #10b981 30%, var(--card));
+  --lvl-ok-deep: #a7f3d0;
+  --lvl-warn-line: #fbbf24;
+  --lvl-warn-fill: color-mix(in srgb, #f59e0b 30%, var(--card));
+  --lvl-warn-deep: #fde68a;
+  --lvl-over-line: #fb7185;
+  --lvl-over-fill: color-mix(in srgb, #f43f5e 30%, var(--card));
+  --lvl-over-deep: #fecdd3;
 }
 
 .dark body { background-color: var(--background); color: var(--foreground); }
@@ -303,7 +324,7 @@
 .dark .bg-\[\#e3e8e5\] { background-color: var(--line); }
 .dark .bg-\[\#d4f0dd\] { background-color: color-mix(in srgb, #10b981 28%, var(--card)); }
 .dark .bg-\[\#1F2A26\] { background-color: #26332e; }
-.dark .bg-\[\#e3f2ec\] { background-color: color-mix(in srgb, #10b981 18%, var(--card)); }
+.dark .bg-\[\#e3f2ec\], .dark .bg-\[\#e3f1ea\], .dark .bg-\[\#eef6f1\] { background-color: color-mix(in srgb, #10b981 18%, var(--card)); }
 .dark .text-\[\#12805A\], .dark .text-\[\#0d6446\], .dark .text-\[\#0b6b4a\] { color: #34d399; }
 .dark .text-\[\#c2432b\], .dark .text-\[\#a33a20\], .dark .text-\[\#B42318\] { color: #fb8a73; }
 .dark .text-\[\#7a4f00\] { color: #fcd34d; }
@@ -319,7 +340,7 @@
 .dark .from-emerald-100 { --tw-gradient-from: color-mix(in srgb, #10b981 24%, var(--card)); }
 .dark .border-emerald-200, .dark .border-emerald-200\/70, .dark .border-emerald-200\/80 { border-color: color-mix(in srgb, #10b981 38%, var(--card)); }
 .dark .ring-emerald-200 { --tw-ring-color: color-mix(in srgb, #10b981 38%, var(--card)); }
-.dark .border-emerald-300, .dark .border-emerald-300\/70, .dark .border-emerald-300\/80 { border-color: color-mix(in srgb, #10b981 55%, var(--card)); }
+.dark .border-emerald-300, .dark .hover\:border-emerald-300:hover, .dark .border-emerald-300\/70, .dark .border-emerald-300\/80 { border-color: color-mix(in srgb, #10b981 55%, var(--card)); }
 .dark .ring-emerald-300 { --tw-ring-color: color-mix(in srgb, #10b981 55%, var(--card)); }
 .dark .ring-emerald-50 { --tw-ring-color: color-mix(in srgb, #10b981 16%, var(--card)); }
 .dark .border-emerald-50 { border-color: color-mix(in srgb, #10b981 16%, var(--card)); }
@@ -339,7 +360,7 @@
 .dark .from-rose-100 { --tw-gradient-from: color-mix(in srgb, #f43f5e 24%, var(--card)); }
 .dark .border-rose-200, .dark .border-rose-200\/70, .dark .border-rose-200\/80 { border-color: color-mix(in srgb, #f43f5e 38%, var(--card)); }
 .dark .ring-rose-200 { --tw-ring-color: color-mix(in srgb, #f43f5e 38%, var(--card)); }
-.dark .border-rose-300, .dark .border-rose-300\/70, .dark .border-rose-300\/80 { border-color: color-mix(in srgb, #f43f5e 55%, var(--card)); }
+.dark .border-rose-300, .dark .hover\:border-rose-300:hover, .dark .border-rose-300\/70, .dark .border-rose-300\/80 { border-color: color-mix(in srgb, #f43f5e 55%, var(--card)); }
 .dark .ring-rose-300 { --tw-ring-color: color-mix(in srgb, #f43f5e 55%, var(--card)); }
 .dark .ring-rose-50 { --tw-ring-color: color-mix(in srgb, #f43f5e 16%, var(--card)); }
 .dark .border-rose-50 { border-color: color-mix(in srgb, #f43f5e 16%, var(--card)); }
@@ -359,7 +380,7 @@
 .dark .from-amber-100 { --tw-gradient-from: color-mix(in srgb, #f59e0b 24%, var(--card)); }
 .dark .border-amber-200, .dark .border-amber-200\/70, .dark .border-amber-200\/80 { border-color: color-mix(in srgb, #f59e0b 38%, var(--card)); }
 .dark .ring-amber-200 { --tw-ring-color: color-mix(in srgb, #f59e0b 38%, var(--card)); }
-.dark .border-amber-300, .dark .border-amber-300\/70, .dark .border-amber-300\/80 { border-color: color-mix(in srgb, #f59e0b 55%, var(--card)); }
+.dark .border-amber-300, .dark .hover\:border-amber-300:hover, .dark .border-amber-300\/70, .dark .border-amber-300\/80 { border-color: color-mix(in srgb, #f59e0b 55%, var(--card)); }
 .dark .ring-amber-300 { --tw-ring-color: color-mix(in srgb, #f59e0b 55%, var(--card)); }
 .dark .ring-amber-50 { --tw-ring-color: color-mix(in srgb, #f59e0b 16%, var(--card)); }
 .dark .border-amber-50 { border-color: color-mix(in srgb, #f59e0b 16%, var(--card)); }
@@ -371,6 +392,10 @@
 .dark .hover\:text-amber-800:hover { color: #fde68a; }
 .dark .text-amber-900, .dark .text-amber-900\/80 { color: #fef3c7; }
 .dark .hover\:text-amber-900:hover { color: #fef3c7; }
+.dark .hover\:ring-emerald-300:hover { --tw-ring-color: color-mix(in srgb, #10b981 55%, var(--card)); }
+.dark .bg-blue-50 { background-color: color-mix(in srgb, #3b82f6 16%, var(--card)); }
+.dark .text-blue-700 { color: #93c5fd; }
+.dark .hover\:text-blue-600:hover, .dark .group:hover .group-hover\:text-blue-600 { color: #60a5fa; }
 .dark .bg-sky-50, .dark .bg-sky-50\/40, .dark .bg-sky-50\/50, .dark .bg-sky-50\/70, .dark .bg-sky-50\/80, .dark .bg-sky-50\/90 { background-color: color-mix(in srgb, #0ea5e9 16%, var(--card)); }
 .dark .hover\:bg-sky-50:hover { background-color: color-mix(in srgb, #0ea5e9 16%, var(--card)); }
 .dark .from-sky-50 { --tw-gradient-from: color-mix(in srgb, #0ea5e9 16%, var(--card)); }
@@ -479,7 +504,7 @@
 .dark .from-orange-100 { --tw-gradient-from: color-mix(in srgb, #f97316 24%, var(--card)); }
 .dark .border-orange-200, .dark .border-orange-200\/70, .dark .border-orange-200\/80 { border-color: color-mix(in srgb, #f97316 38%, var(--card)); }
 .dark .ring-orange-200 { --tw-ring-color: color-mix(in srgb, #f97316 38%, var(--card)); }
-.dark .border-orange-300, .dark .border-orange-300\/70, .dark .border-orange-300\/80 { border-color: color-mix(in srgb, #f97316 55%, var(--card)); }
+.dark .border-orange-300, .dark .hover\:border-orange-300:hover, .dark .border-orange-300\/70, .dark .border-orange-300\/80 { border-color: color-mix(in srgb, #f97316 55%, var(--card)); }
 .dark .ring-orange-300 { --tw-ring-color: color-mix(in srgb, #f97316 55%, var(--card)); }
 .dark .ring-orange-50 { --tw-ring-color: color-mix(in srgb, #f97316 16%, var(--card)); }
 .dark .border-orange-50 { border-color: color-mix(in srgb, #f97316 16%, var(--card)); }

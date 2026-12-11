@@ -37,10 +37,11 @@ const CARD = "card-shadow rounded-2xl border border-slate-900/6 bg-white";
 /** Latin digits with Indian grouping, no taka sign: "12,000". */
 const num = (n: number) => Math.round(n).toLocaleString("en-IN");
 
+/** Colours per level: CSS variables (globals.css), so dark mode gets its own. */
 const LEVEL = {
-  ok: { line: "#059669", fill: "#d1fae5", deep: "#065f46" },
-  warn: { line: "#d97706", fill: "#fef3c7", deep: "#92400e" },
-  over: { line: "#e11d48", fill: "#ffe4e6", deep: "#9f1239" },
+  ok: { line: "var(--lvl-ok-line)", fill: "var(--lvl-ok-fill)", deep: "var(--lvl-ok-deep)" },
+  warn: { line: "var(--lvl-warn-line)", fill: "var(--lvl-warn-fill)", deep: "var(--lvl-warn-deep)" },
+  over: { line: "var(--lvl-over-line)", fill: "var(--lvl-over-fill)", deep: "var(--lvl-over-deep)" },
 } as const;
 
 const levelLabel = (t: T) => ({
@@ -58,14 +59,14 @@ function Ring({ pct }: { pct: number }) {
   return (
     <div className="relative h-32 w-32 shrink-0">
       <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle cx="70" cy="70" r="60" fill="none" stroke="#eef2f1" strokeWidth="14" />
+        <circle cx="70" cy="70" r="60" fill="none" className="stroke-slate-100" strokeWidth="14" />
         {pct > 0 && (
           <circle
             cx="70"
             cy="70"
             r="60"
             fill="none"
-            stroke={LEVEL[levelOf(pct)].line}
+            style={{ stroke: LEVEL[levelOf(pct)].line }}
             strokeWidth="14"
             strokeLinecap="round"
             strokeDasharray={`${(c * Math.min(pct, 100)) / 100} ${c}`}
@@ -113,8 +114,8 @@ function Jar({
       >
         {h > 0 && h < 100 && (
           <svg viewBox="0 0 120 10" preserveAspectRatio="none" className="absolute inset-x-0 -top-1.75 h-2 w-full">
-            <path d={`${wave} V10 H0Z`} fill={l.fill} className="transition-[fill] duration-700" />
-            <path d={wave} fill="none" stroke={l.line} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+            <path d={`${wave} V10 H0Z`} style={{ fill: l.fill }} className="transition-[fill] duration-700" />
+            <path d={wave} fill="none" style={{ stroke: l.line }} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
           </svg>
         )}
       </span>

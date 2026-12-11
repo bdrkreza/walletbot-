@@ -188,7 +188,7 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
                 role="img"
                 aria-label={`${kind === "expense" ? t("মোট ব্যয়", "Total spent") : t("মোট আয়", "Total income")} ${money(total)}: ${cats.map((c) => `${nameIn(c.name, lang)} ${money(c.total)}`).join(", ")}`}
               >
-                <circle cx="60" cy="60" r={r} fill="transparent" stroke="#f1f5f9" strokeWidth="14" />
+                <circle cx="60" cy="60" r={r} fill="transparent" className="stroke-slate-100" strokeWidth="14" />
                 {segments.map((s) => (
                   <circle
                     key={s.name}
