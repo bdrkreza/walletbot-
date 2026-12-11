@@ -1,3 +1,4 @@
+import { forgetPages } from "./offline-pages";
 import type { EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import type { TransferInput } from "@/app/[lang]/(app)/transfer-actions";
 import { createClient } from "@/lib/supabase/client";
@@ -70,6 +71,7 @@ export function forgetSessionUser() {
   } catch {
     // Nothing kept.
   }
+  forgetPages();
 }
 
 /** Keeps an entry to send later; `id` may be given so a send already tried keeps its id. */

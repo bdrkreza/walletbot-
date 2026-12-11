@@ -1,16 +1,17 @@
 "use client";
 
 import { CloudOff, RefreshCw } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
+import { pageSavedAt, warmPages } from "@/lib/offline-pages";
 import { dequeue, ownItems, readQueue, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
 import { createClient } from "@/lib/supabase/client";
 import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
-import { useT } from "./LangProvider";
+import { useLang, useT } from "./LangProvider";
 
 /** Sends at most one tab's worth at a time: other tabs leave it to the one sending. */
 const SYNC_LOCK = "walletbot:offline-sync";
@@ -46,6 +47,29 @@ export default function OfflineSync() {
   const queue = ownItems(allQueued, me);
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
+  const lang = useLang();
+  const pathname = usePathname();
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  // Signed in and online: keep the main pages on the phone, fresh. Again when the app goes to the
+  // background, so the copy has what was just added.
+  useEffect(() => {
+    if (offline || !me) return;
+    warmPages();
+    const hidden = () => document.visibilityState === "hidden" && warmPages();
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, [offline, me]);
+
+  // Offline: when the page on screen was saved, to say how old it may be.
+  useEffect(() => {
+    if (!offline) return;
+    let live = true;
+    void pageSavedAt(window.location.pathname).then((at) => live && setSavedAt(at));
+    return () => {
+      live = false;
+    };
+  }, [offline, pathname]);
 
   // Read again when the connection comes back (the session may have been refreshed only now) and
   // whenever the signed-in account changes.
@@ -91,6 +115,8 @@ export default function OfflineSync() {
       busy.current = false;
       setSending(false);
       if (sent) {
+        // The kept pages don't have these yet.
+        warmPages(true);
         toast(t(`অফলাইনের ${bn(sent)}টি হিসাব সেভ হয়েছে`, `${sent} offline ${sent === 1 ? "entry" : "entries"} saved`));
         router.refresh();
       }
@@ -101,14 +127,24 @@ export default function OfflineSync() {
   }, [offline, me, queue.length, router, t, toast]);
 
   if (!offline && !sending) return null;
+  const locale = lang === "bn" ? "bn-BD" : "en-GB";
+  const saved =
+    offline && savedAt
+      ? new Date(savedAt).toDateString() === new Date().toDateString()
+        ? t(`আজ ${new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`, `today ${new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`)
+        : new Date(savedAt).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+      : null;
   return (
-    <div role="status" className="flex shrink-0 items-center justify-center gap-2 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-white">
-      {offline ? <CloudOff className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-      {offline
-        ? queue.length
-          ? t(`অফলাইন · ${bn(queue.length)}টি হিসাব নেট এলে সেভ হবে`, `Offline · ${queue.length} ${queue.length === 1 ? "entry" : "entries"} will save when you're back online`)
-          : t("অফলাইন · হিসাব লিখতে পারবেন, নেট এলে সেভ হবে", "Offline · you can still add entries; they'll save when you're back online")
-        : t("অফলাইনের হিসাব সেভ হচ্ছে…", "Saving offline entries…")}
+    <div role="status" className="flex shrink-0 flex-col items-center justify-center bg-slate-800 px-3 py-1.5 text-center text-[11px] font-semibold text-white">
+      <span className="flex items-center gap-2">
+        {offline ? <CloudOff className="h-3.5 w-3.5 shrink-0" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />}
+        {offline
+          ? queue.length
+            ? t(`অফলাইন · ${bn(queue.length)}টি হিসাব নেট এলে সেভ হবে`, `Offline · ${queue.length} ${queue.length === 1 ? "entry" : "entries"} will save when you're back online`)
+            : t("অফলাইন · হিসাব লিখতে পারবেন, নেট এলে সেভ হবে", "Offline · you can still add entries; they'll save when you're back online")
+          : t("অফলাইনের হিসাব সেভ হচ্ছে…", "Saving offline entries…")}
+      </span>
+      {saved && <span className="font-normal text-slate-300">{t(`শেষ আপডেট হওয়া ডেটা দেখাচ্ছে: ${saved}`, `Showing data from ${saved}`)}</span>}
     </div>
   );
 }

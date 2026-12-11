@@ -49,6 +49,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
 import { forgetSessionUser } from "@/lib/offline-queue";
+import { warmPages } from "@/lib/offline-pages";
 import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
 import { askNotifyPermission, notifySupported } from "@/lib/notify";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
@@ -920,6 +921,8 @@ function LanguagePicker() {
     if (next === lang || pending) return;
     start(async () => {
       await setLanguage(next);
+      // The kept offline pages are in the old language: fetch them again.
+      warmPages(true);
       window.location.reload();
     });
   };

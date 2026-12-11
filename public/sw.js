@@ -6,12 +6,22 @@
 //   pages                    network first, the last copy from this phone when offline; kept
 //                            by path, and never a page whose address has a query string (a
 //                            shared SMS arrives as /chat?text=…, which must not stay on the phone)
+//   in-app page changes      (RSC requests) straight to the network; offline, when a copy of the
+//                            page is kept, a non-page answer makes Next load it in full, which
+//                            the kept copy then answers
 //   everything else          straight to the network (API calls, Server Actions, data)
+//
+// The app asks ("warm") for the main pages to be fetched and kept while online, so they open
+// offline even if only ever reached by tapping a link. Every kept page carries the time it was
+// saved (SAVED_AT), shown in the offline bar.
 
 const STATIC = "static-v2";
-const PAGES = "pages-v2";
+const PAGES = "pages-v3";
 /** Files kept in STATIC at most: each deploy adds new ones, the oldest go first. */
 const STATIC_MAX = 400;
+const SAVED_AT = "x-saved-at";
+/** Kept by "warm": the pages of the bottom bar and the account menu. */
+const WARM_PATHS = ["/", "/entries", "/balance", "/budget", "/dashboard", "/dues", "/goals", "/calendar", "/year", "/recurring", "/emi", "/account", "/voice"];
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -35,10 +45,88 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Full page loads only; client-side navigations (RSC requests) are left to Next, which
-  // retries them once the connection is back.
-  if (req.mode === "navigate" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/")) {
+  const isPage = !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/");
+  if (req.mode === "navigate" && isPage) {
     event.respondWith(networkFirst(req));
+    return;
+  }
+
+  // An in-app page change (not a prefetch): see rscOrFullLoad.
+  if (isPage && req.headers.get("rsc") === "1" && !req.headers.has("next-router-prefetch") && !req.headers.has("next-router-segment-prefetch")) {
+    event.respondWith(rscOrFullLoad(req));
+  }
+});
+
+/**
+ * Offline, Next would hold an in-app page change until the connection is back. When this phone
+ * keeps a copy of the page, answer with something that isn't a page payload instead: Next then
+ * loads the page in full, and networkFirst answers that with the copy. No copy: the error, and
+ * Next waits as before.
+ */
+async function rscOrFullLoad(req) {
+  try {
+    return await fetch(req);
+  } catch (error) {
+    const url = new URL(req.url);
+    const hit = await (await caches.open(PAGES)).match(url.origin + url.pathname);
+    if (hit) return new Response("offline", { status: 503, headers: { "content-type": "text/plain" } });
+    throw error;
+  }
+}
+
+/** The response as kept: the same, plus when it was saved. */
+function stamped(body, res) {
+  const headers = new Headers(res.headers);
+  headers.set(SAVED_AT, String(Date.now()));
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** The scripts, styles and fonts a kept page needs, so it also works (not only shows) offline. */
+async function keepAssets(html) {
+  const found = new Set(html.match(/\/_next\/static\/[A-Za-z0-9_\-.~/]+?\.(?:js|css|woff2)/g) || []);
+  const cache = await caches.open(STATIC);
+  for (const path of found) {
+    if (await cache.match(path)) continue;
+    try {
+      await cacheFirst(new Request(path));
+    } catch {
+      return; // The connection went: the next warm finishes it.
+    }
+  }
+}
+
+let warming = null;
+
+/** Fetches the main pages one by one and keeps them; stops at the first sign of no connection. */
+async function warm() {
+  const cache = await caches.open(PAGES);
+  for (const path of WARM_PATHS) {
+    let res;
+    try {
+      res = await fetch(path, { credentials: "same-origin", cache: "no-store", headers: { accept: "text/html" } });
+    } catch {
+      return;
+    }
+    if (new URL(res.url).pathname === "/login") {
+      // Signed out meanwhile: keep nothing of this account.
+      await caches.delete(PAGES);
+      return;
+    }
+    if (!res.ok || res.redirected || !(res.headers.get("content-type") || "").includes("text/html")) continue;
+    const html = await res.text();
+    await cache.put(self.location.origin + path, stamped(html, res));
+    await keepAssets(html);
+  }
+}
+
+self.addEventListener("message", (event) => {
+  const type = event.data && event.data.type;
+  if (type === "warm") {
+    // One at a time, however many tabs ask.
+    if (!warming) warming = warm().finally(() => (warming = null));
+    event.waitUntil(warming);
+  } else if (type === "forget") {
+    event.waitUntil(caches.delete(PAGES));
   }
 });
 
@@ -66,7 +154,7 @@ async function networkFirst(req) {
       // Signed out: forget every page kept for this account.
       await caches.delete(PAGES);
     } else if (res.ok && !res.redirected && !url.search) {
-      await cache.put(key, res.clone());
+      await cache.put(key, stamped(res.clone().body, res));
     }
     return res;
   } catch (error) {
