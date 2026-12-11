@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudOff, RefreshCw } from "lucide-react";
+import { ChevronRight, CloudOff, RefreshCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
@@ -13,6 +13,7 @@ import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
 import { AI_PATHS } from "./HeaderBar";
 import { useLang, useT } from "./LangProvider";
+import OfflineQueueSheet from "./OfflineQueueSheet";
 
 /** Sends at most one tab's worth at a time: other tabs leave it to the one sending. */
 const SYNC_LOCK = "walletbot:offline-sync";
@@ -55,6 +56,8 @@ export default function OfflineSync() {
   // one away for now): said in the bar, with a button to try again. `attempt` asks for that try.
   const [stalled, setStalled] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The list of entries still waiting, opened from the bar.
+  const [listOpen, setListOpen] = useState(false);
 
   // Signed in and online: let the service worker keep what is due. Asked again when the app goes
   // to the background, so the copy has what was just added (it decides whether anything is due).
@@ -110,7 +113,10 @@ export default function OfflineSync() {
       const refused: string[] = [];
       await oneTabAtATime(async () => {
         // Read again inside the lock: another tab may have sent some meanwhile.
-        for (const item of ownItems(readQueue(), me)) {
+        for (const listed of ownItems(readQueue(), me)) {
+          // As it stands now: changed or deleted in the list while the ones before it were sent.
+          const item = readQueue().find((x) => x.id === listed.id);
+          if (!item) continue;
           try {
             // The item's id becomes the row's id, so a second send of it saves nothing new.
             const res =
@@ -152,18 +158,29 @@ export default function OfflineSync() {
     })();
   }, [offline, me, queue.length, attempt, router, t, toast]);
 
+  const list = listOpen && <OfflineQueueSheet items={queue} locked={sending} onClose={() => setListOpen(false)} />;
+  const see = (
+    <span className="ml-1 inline-flex shrink-0 items-center rounded-full bg-white/15 px-2 py-0.5 font-bold">
+      {t("দেখুন", "View")}
+      <ChevronRight className="h-3 w-3" />
+    </span>
+  );
+
   if (!offline && !sending) {
-    if (!stalled || queue.length === 0) return null;
+    if (!stalled || queue.length === 0) return list || null;
     return (
-      <div role="status" className="flex shrink-0 items-center justify-center gap-2 bg-amber-100 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
-        <CloudOff className="h-3.5 w-3.5 shrink-0" />
-        <span>
-          {t(`অফলাইনের ${bn(queue.length)}টি হিসাব এখনো সেভ হয়নি`, `${queue.length} offline ${queue.length === 1 ? "entry is" : "entries are"} not saved yet`)}
-        </span>
-        <button type="button" onClick={() => setAttempt((a) => a + 1)} className="shrink-0 rounded-lg bg-amber-900 px-2.5 py-1 font-bold text-white">
-          {t("আবার চেষ্টা", "Try again")}
-        </button>
-      </div>
+      <>
+        <div role="status" className="flex shrink-0 items-center justify-center gap-2 bg-amber-100 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+          <CloudOff className="h-3.5 w-3.5 shrink-0" />
+          <button type="button" onClick={() => setListOpen(true)} className="text-left underline decoration-amber-900/40 underline-offset-2">
+            {t(`অফলাইনের ${bn(queue.length)}টি হিসাব এখনো সেভ হয়নি`, `${queue.length} offline ${queue.length === 1 ? "entry is" : "entries are"} not saved yet`)}
+          </button>
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="shrink-0 rounded-lg bg-amber-900 px-2.5 py-1 font-bold text-white">
+            {t("আবার চেষ্টা", "Try again")}
+          </button>
+        </div>
+        {list}
+      </>
     );
   }
   const locale = lang === "bn" ? "bn-BD" : "en-GB";
@@ -173,20 +190,33 @@ export default function OfflineSync() {
         ? t(`আজ ${new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`, `today ${new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`)
         : new Date(savedAt).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
       : null;
+  // Offline with entries waiting (and not on the AI pages, which say something else): the bar
+  // opens their list.
+  const opens = offline && queue.length > 0 && !AI_PATHS.includes(pathname);
+  const Bar = opens ? "button" : "div";
   return (
-    <div role="status" className="flex shrink-0 flex-col items-center justify-center bg-slate-800 px-3 py-1.5 text-center text-[11px] font-semibold text-white">
-      <span className="flex items-center gap-2">
-        {offline ? <CloudOff className="h-3.5 w-3.5 shrink-0" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />}
-        {offline
-          ? AI_PATHS.includes(pathname)
-            ? // The AI chat and voice can't work offline: say so, and where entries still go in.
-              t("অফলাইন · AI চ্যাট নেট ছাড়া চলে না · + চেপে হিসাব যোগ করুন, নেট এলে সেভ হবে", "Offline · the AI chat needs a connection · tap + to add an entry; it saves when you're back")
-            : queue.length
-            ? t(`অফলাইন · ${bn(queue.length)}টি হিসাব নেট এলে সেভ হবে`, `Offline · ${queue.length} ${queue.length === 1 ? "entry" : "entries"} will save when you're back online`)
-            : t("অফলাইন · হিসাব লিখতে পারবেন, নেট এলে সেভ হবে", "Offline · you can still add entries; they'll save when you're back online")
-          : t("অফলাইনের হিসাব সেভ হচ্ছে…", "Saving offline entries…")}
-      </span>
-      {saved && <span className="font-normal text-slate-300">{t(`শেষ আপডেট হওয়া ডেটা দেখাচ্ছে: ${saved}`, `Showing data from ${saved}`)}</span>}
-    </div>
+    <>
+      <Bar
+        {...(opens ? { type: "button" as const, onClick: () => setListOpen(true) } : { role: "status" })}
+        className="flex w-full shrink-0 flex-col items-center justify-center bg-slate-800 px-3 py-1.5 text-center text-[11px] font-semibold text-white"
+      >
+        <span className="flex items-center gap-2">
+          {offline ? <CloudOff className="h-3.5 w-3.5 shrink-0" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />}
+          {offline
+            ? AI_PATHS.includes(pathname)
+              ? // The AI chat and voice can't work offline: say so, and where entries still go in.
+                t("অফলাইন · AI চ্যাট নেট ছাড়া চলে না · + চেপে হিসাব যোগ করুন, নেট এলে সেভ হবে", "Offline · the AI chat needs a connection · tap + to add an entry; it saves when you're back")
+              : queue.length
+              ? <>
+                  {t(`অফলাইন · ${bn(queue.length)}টি হিসাব নেট এলে সেভ হবে`, `Offline · ${queue.length} ${queue.length === 1 ? "entry" : "entries"} will save when you're back online`)}
+                  {see}
+                </>
+              : t("অফলাইন · হিসাব লিখতে পারবেন, নেট এলে সেভ হবে", "Offline · you can still add entries; they'll save when you're back online")
+            : t("অফলাইনের হিসাব সেভ হচ্ছে…", "Saving offline entries…")}
+        </span>
+        {saved && <span className="font-normal text-slate-300">{t(`শেষ আপডেট হওয়া ডেটা দেখাচ্ছে: ${saved}`, `Showing data from ${saved}`)}</span>}
+      </Bar>
+      {list}
+    </>
   );
 }

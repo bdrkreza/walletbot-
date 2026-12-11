@@ -1,0 +1,131 @@
+"use client";
+
+import { ArrowLeftRight, ArrowRight, CloudOff, Pencil, Trash2 } from "lucide-react";
+import { nameIn } from "@/lib/categories";
+import { bn, dayLabel, money, shortDate, todayDhaka } from "@/lib/format";
+import { dequeue, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
+import { walletLabel, walletMeta } from "@/lib/wallets";
+import { useAppUI } from "./AppUI";
+import CatIcon from "./CatIcon";
+import { useLang, useT } from "./LangProvider";
+import { Sheet } from "./Sheet";
+
+/** "আজ" or "গতকাল" for those days, else a short date. */
+function when(date: string, lang: "bn" | "en") {
+  const yesterday = new Date(`${todayDhaka()}T12:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return date === todayDhaka() || date === yesterday.toISOString().slice(0, 10) ? dayLabel(date, lang) : shortDate(date, lang);
+}
+
+/**
+ * The entries kept on this phone while offline, not yet sent: each can be changed (in the entry
+ * sheet) or deleted, with a moment to take a delete back. Nothing here is in the balance yet.
+ * `locked` while they are being sent, so one is never changed half-way through its send.
+ */
+export default function OfflineQueueSheet({ items, locked, onClose }: { items: QueuedItem[]; locked: boolean; onClose: () => void }) {
+  const t = useT();
+  const lang = useLang();
+  const { editQueued, toast } = useAppUI();
+
+  function drop(item: QueuedItem) {
+    dequeue(item.id);
+    toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
+  }
+
+  return (
+    <Sheet title={t(`নেট এলে সেভ হবে · ${bn(items.length, lang)}টি`, `Saves when you're back online · ${items.length}`)} onClose={onClose}>
+      <div className="space-y-3 px-4 pb-6 pt-4">
+        <p className="flex gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900">
+          <CloudOff className="mt-0.5 h-4 w-4 shrink-0" />
+          {t(
+            "এগুলো এই ফোনেই রাখা আছে, এখনো ব্যালেন্স বা রিপোর্টে যোগ হয়নি। নেট এলে নিজে থেকেই সেভ হবে।",
+            "These are kept on this phone and aren't in your balance or reports yet. They save on their own when you're back online.",
+          )}
+        </p>
+
+        {items.length === 0 ? (
+          <p className="py-8 text-center text-sm text-slate-500">{t("অপেক্ষায় কোনো হিসাব নেই", "Nothing waiting")}</p>
+        ) : (
+          <ul className="space-y-2">
+            {items.map((item) => {
+              const time = new Date(item.at).toLocaleTimeString(lang === "bn" ? "bn-BD" : "en-GB", { hour: "numeric", minute: "2-digit" });
+              let icon, title, amountClass, sign, wallet;
+              if (item.kind === "transfer") {
+                const from = walletMeta(item.input.from);
+                const to = walletMeta(item.input.to);
+                icon = (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-700" aria-hidden="true">
+                    <ArrowLeftRight className="h-5 w-5" />
+                  </span>
+                );
+                title = (
+                  <span className="flex items-center gap-1">
+                    {walletLabel(from, lang)} <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" /> {walletLabel(to, lang)}
+                  </span>
+                );
+                amountClass = "text-sky-600";
+                sign = "";
+                wallet = item.input.fee ? t(`চার্জ ${money(item.input.fee)}`, `Charge ${money(item.input.fee)}`) : t("ট্রান্সফার", "Transfer");
+              } else {
+                const e = item.input;
+                const due = e.mode === "due";
+                icon = due ? (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-sm font-bold text-amber-700" aria-hidden="true">
+                    {(e.person || "?").slice(0, 1)}
+                  </span>
+                ) : (
+                  <CatIcon name={e.category ?? ""} size="lg" />
+                );
+                title = due
+                  ? e.direction === "borrowed"
+                    ? t(`${e.person} — দেবো`, `${e.person} — I owe`)
+                    : t(`${e.person} — পাবো`, `${e.person} — owes me`)
+                  : nameIn(e.category ?? "", lang);
+                amountClass = due ? "text-amber-600" : e.mode === "income" ? "text-emerald-600" : "text-rose-600";
+                sign = due ? "" : e.mode === "income" ? "+" : "−";
+                wallet = e.wallet ? walletLabel(walletMeta(e.wallet), lang) : t("ওয়ালেটে নয়", "No wallet");
+              }
+              return (
+                <li key={item.id} className="flex items-center gap-2.5 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-100">
+                  {icon}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="min-w-0 truncate text-sm font-semibold text-slate-900">{title}</span>
+                      <span className={`font-num ml-auto shrink-0 text-sm font-bold ${amountClass}`}>
+                        {sign}
+                        {money(item.input.amount)}
+                      </span>
+                    </div>
+                    {item.input.note && <p className="truncate text-xs text-slate-500">{item.input.note}</p>}
+                    <p className="truncate text-[11px] text-slate-400">
+                      {when(item.input.date, lang)} · {wallet} · {t(`রাখা ${time}`, `kept ${time}`)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => editQueued(item)}
+                    aria-label={t("এডিট করুন", "Edit")}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-200/70 text-slate-700 hover:bg-slate-200 disabled:opacity-40"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => drop(item)}
+                    aria-label={t("মুছুন", "Delete")}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {locked && <p className="text-center text-xs text-slate-500">{t("এখন সেভ হচ্ছে, একটু অপেক্ষা করুন…", "Saving now, please wait…")}</p>}
+      </div>
+    </Sheet>
+  );
+}

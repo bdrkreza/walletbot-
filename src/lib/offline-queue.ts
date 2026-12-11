@@ -84,6 +84,27 @@ export function dequeue(id: string) {
   write(readQueue().filter((x) => x.id !== id));
 }
 
+/** What an item holds, without the bookkeeping kept for it. */
+export type QueuedContent = { kind: "entry"; input: EntryInput } | { kind: "transfer"; input: TransferInput };
+
+/**
+ * Changes what a waiting item holds, keeping its id (so it still saves once), time and place in
+ * line. False when it is no longer waiting: sent meanwhile, or deleted in another tab.
+ */
+export function updateQueued(id: string, content: QueuedContent): boolean {
+  const items = readQueue();
+  if (!items.some((x) => x.id === id)) return false;
+  write(items.map((x) => (x.id === id ? ({ ...x, ...content } as QueuedItem) : x)));
+  return true;
+}
+
+/** Puts a deleted item back where it stood in line (undo). */
+export function restoreQueued(item: QueuedItem) {
+  const items = readQueue().filter((x) => x.id !== item.id);
+  const at = items.findIndex((x) => x.at > item.at);
+  write(at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at)]);
+}
+
 /** The items made in this account. One with no account known is never sent to whoever signs in. */
 export const ownItems = (items: QueuedItem[], me: string | null) => items.filter((x) => !!me && x.owner === me);
 
