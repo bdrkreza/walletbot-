@@ -17,6 +17,12 @@ export interface ActionResult {
   warning?: string;
   /** For settling a due: whether a wallet's balance moved. */
   moved?: boolean;
+  /**
+   * Not saved for a passing reason (the database didn't answer): the same entry may well save on
+   * another try. An entry kept offline then stays to be sent again (components/OfflineSync), where
+   * one refused for what it holds (a deleted category, say) is given back to be written again.
+   */
+  retry?: boolean;
 }
 
 export interface EntryInput {
@@ -42,7 +48,7 @@ export interface EntryInput {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const failed = (t: T): ActionResult => ({ ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") });
+const failed = (t: T): ActionResult => ({ ok: false, retry: true, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") });
 
 const validDate = (d: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;

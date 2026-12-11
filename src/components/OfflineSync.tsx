@@ -50,6 +50,10 @@ export default function OfflineSync() {
   const lang = useLang();
   const pathname = usePathname();
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  // Some entries are still waiting though the app is online (the server didn't answer, or turned
+  // one away for now): said in the bar, with a button to try again. `attempt` asks for that try.
+  const [stalled, setStalled] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   // Signed in and online: let the service worker keep what is due. Asked again when the app goes
   // to the background, so the copy has what was just added (it decides whether anything is due).
@@ -86,12 +90,22 @@ export default function OfflineSync() {
     navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
   }, []);
 
+  // Stalled: tried again whenever the app comes back to the screen.
+  useEffect(() => {
+    if (!stalled) return;
+    const shown = () => document.visibilityState === "visible" && setAttempt((a) => a + 1);
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [stalled]);
+
   useEffect(() => {
     if (offline || !me || queue.length === 0 || busy.current) return;
     busy.current = true;
     setSending(true);
+    setStalled(false);
     void (async () => {
       let sent = 0;
+      let waiting = false;
       const refused: string[] = [];
       await oneTabAtATime(async () => {
         // Read again inside the lock: another tab may have sent some meanwhile.
@@ -102,18 +116,29 @@ export default function OfflineSync() {
               item.kind === "entry"
                 ? await saveEntry({ ...item.input, clientId: item.id })
                 : await saveTransfer({ ...item.input, clientId: item.id });
-            dequeue(item.id);
-            if (res.ok) sent++;
-            // Refused (say, its category was deleted since): it can never go through as it is, so
-            // say exactly which one, for it to be written again.
-            else refused.push(`${describe(item)}: ${res.message}`);
+            if (res.ok) {
+              dequeue(item.id);
+              sent++;
+            } else if (res.retry) {
+              // Not saved for a passing reason: kept, and the rest wait behind it, oldest first.
+              waiting = true;
+              break;
+            } else {
+              // Refused for what it holds (say, its category was deleted since): it can never go
+              // through as it is, so say exactly which one, for it to be written again.
+              dequeue(item.id);
+              refused.push(`${describe(item)}: ${res.message}`);
+            }
           } catch {
-            break; // Still no connection: try again next time.
+            // No answer (still no connection, or the server failed): kept, to try again.
+            waiting = true;
+            break;
           }
         }
       });
       busy.current = false;
       setSending(false);
+      setStalled(waiting);
       if (sent) {
         // The kept pages don't have these yet.
         warmPages({ core: true });
@@ -124,9 +149,22 @@ export default function OfflineSync() {
         toast(t(`এই অফলাইন হিসাব সেভ হয়নি, আবার লিখুন: ${refused.join("; ")}`, `Not saved, please add again: ${refused.join("; ")}`));
       }
     })();
-  }, [offline, me, queue.length, router, t, toast]);
+  }, [offline, me, queue.length, attempt, router, t, toast]);
 
-  if (!offline && !sending) return null;
+  if (!offline && !sending) {
+    if (!stalled || queue.length === 0) return null;
+    return (
+      <div role="status" className="flex shrink-0 items-center justify-center gap-2 bg-amber-100 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+        <CloudOff className="h-3.5 w-3.5 shrink-0" />
+        <span>
+          {t(`অফলাইনের ${bn(queue.length)}টি হিসাব এখনো সেভ হয়নি`, `${queue.length} offline ${queue.length === 1 ? "entry is" : "entries are"} not saved yet`)}
+        </span>
+        <button type="button" onClick={() => setAttempt((a) => a + 1)} className="shrink-0 rounded-lg bg-amber-900 px-2.5 py-1 font-bold text-white">
+          {t("আবার চেষ্টা", "Try again")}
+        </button>
+      </div>
+    );
+  }
   const locale = lang === "bn" ? "bn-BD" : "en-GB";
   const saved =
     offline && savedAt

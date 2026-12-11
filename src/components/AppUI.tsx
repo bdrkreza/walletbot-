@@ -283,6 +283,11 @@ function EntrySheet({
       direction,
       dueOn,
     };
+    // An edit is never kept to send later: sent after a newer edit, it would undo that one.
+    if (offline && tx) {
+      setError(t("এডিট করতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Editing needs a connection. Please try again when you're back online."));
+      return;
+    }
     if (offline) return keepOffline({ kind: "entry", input });
     const clientId = tx?.id ? undefined : crypto.randomUUID();
     start(async () => {
