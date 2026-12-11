@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { DEFAULT_LANG, isLang, LANG_COOKIE, type Lang } from "@/lib/i18n";
-import { normalizePhone, phoneFromEmail } from "@/lib/phone";
+import { isAllowedAccount } from "@/lib/allowlist";
 
 // /api/cron checks its own secret (CRON_SECRET), since Vercel Cron has no session.
 const PUBLIC_PATHS = ["/login", "/auth", "/api/cron/"];
@@ -64,20 +64,9 @@ export async function updateSession(request: NextRequest) {
 
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
-  // Personal app: when ALLOWED_EMAILS is set, only those accounts may use it.
-  // Entries are emails (Google or password) or phone numbers (01XXXXXXXXX). Without this, anyone
-  // could sign up and spend the Anthropic budget.
-  const allowed = [process.env.ALLOWED_EMAILS, process.env.ALLOWED_PHONE]
-    .filter(Boolean)
-    .join(",")
-    .split(",")
-    .map((e) => e.trim())
-    .filter(Boolean)
-    .map((e) => normalizePhone(e) ?? e.toLowerCase());
-  const email = (user?.email ?? "").toLowerCase();
-  const phone = phoneFromEmail(email);
-  const identity = phone ?? email;
-  if (user && allowed.length > 0 && !allowed.includes(identity)) {
+  // Personal app: when ALLOWED_EMAILS / ALLOWED_PHONE are set, only those accounts may use it.
+  // Without this, anyone could sign up and spend the AI budget.
+  if (user && !isAllowedAccount(user.email as string | undefined)) {
     await supabase.auth.signOut(); // clears the session cookies on `response`
     if (path === "/login") return response;
     const url = request.nextUrl.clone();

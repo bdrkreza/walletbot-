@@ -34,6 +34,11 @@ export async function GET(request: Request) {
     .delete()
     .lt("created_at", new Date(Date.now() - NOTICE_DAYS * 86_400_000).toISOString())
     .then(({ error: e }) => e && console.error("clearing old notifications failed", e.message));
+  await admin
+    .from("ai_usage")
+    .delete()
+    .lt("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString())
+    .then(({ error: e }) => e && console.error("clearing old AI usage failed", e.message));
 
   const { data: subs, error } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth, lang");
   if (error) return NextResponse.json({ error: "could not read subscriptions" }, { status: 500 });

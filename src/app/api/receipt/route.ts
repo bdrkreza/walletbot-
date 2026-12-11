@@ -4,6 +4,7 @@ import { todayDhaka } from "@/lib/format";
 import { actionLang } from "@/lib/i18n-action";
 import { tFor } from "@/lib/i18n";
 import { ParseError, parseReceipt, type ImageType } from "@/lib/parse";
+import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
 
 // Reading a photo takes longer than text, and a fallback may follow.
@@ -27,6 +28,11 @@ export async function POST(request: Request) {
   if (!type || !image || image.length > MAX_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(image)) {
     return NextResponse.json({ error: "invalid_image" }, { status: 400 });
   }
+
+  // Each call costs money with the AI provider: only allowed accounts, and only so many an hour.
+  const guard = await guardAi(supabase, user, "receipt");
+  if (guard === "denied") return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (guard === "limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
 
   const lang = await actionLang();
   const t = tFor(lang);

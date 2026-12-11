@@ -7,6 +7,7 @@ import { actionLang } from "@/lib/i18n-action";
 import { tFor } from "@/lib/i18n";
 import { generateText, ParseError } from "@/lib/parse";
 import { getBudgets, getTransactionsBetween, type TxRow } from "@/lib/queries";
+import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 
@@ -63,6 +64,20 @@ export async function summarizePeriod(start: string, end: string): Promise<{ ok:
     getBudgets(supabase),
   ]);
   if (rows.length === 0) return { ok: true, text: t("এই সময়ে কোনো হিসাব নেই, তাই বলার মতো কিছু নেই।", "There are no entries in this period, so nothing to say yet.") };
+
+  // Each summary costs money with the AI provider: only allowed accounts, so many an hour.
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { ok: false, text: t("আবার লগইন করুন।", "Please sign in again.") };
+  const guard = await guardAi(supabase, auth.user, "summary");
+  if (guard !== "ok") {
+    return {
+      ok: false,
+      text:
+        guard === "limited"
+          ? t("আজ অনেকবার সারাংশ নেওয়া হয়েছে। একটু পরে আবার চেষ্টা করুন।", "You've asked for many summaries lately. Try again in a while.")
+          : t("এই অ্যাকাউন্টে AI চালু নেই।", "AI isn't available for this account."),
+    };
+  }
 
   const facts = {
     period: { from: start, to: end, days },

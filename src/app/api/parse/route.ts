@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
   }
 
   const source: "text" | "voice" = body?.source === "voice" ? "voice" : "text";
+
+  // Each call costs money with the AI provider: only allowed accounts, and only so many an hour.
+  const guard = await guardAi(supabase, user, "parse");
+  if (guard === "denied") return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (guard === "limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
 
   try {
     const result = await parseEntries(text, todayInDhaka(), await getCatalog(), await actionLang());
