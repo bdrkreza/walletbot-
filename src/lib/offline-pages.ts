@@ -1,6 +1,6 @@
 /**
  * The main pages kept on this phone for offline use. The service worker (public/sw.js) decides
- * what is due (all pages twice a day at most, the three most used after a change); this only
+ * what is due (all pages twice a day at most, the two most used after a change); this only
  * asks it, and never with Data Saver on.
  */
 const PAGES = "pages-v3";
