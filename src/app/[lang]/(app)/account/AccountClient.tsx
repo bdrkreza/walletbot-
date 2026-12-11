@@ -10,6 +10,7 @@ import {
   Fingerprint,
   HandCoins,
   KeyRound,
+  LockKeyhole,
   Landmark,
   Trash2,
   Search,
@@ -388,6 +389,13 @@ function SecuritySettings() {
           title={t("অ্যাপ লক (PIN / আঙুলের ছাপ)", "App lock (PIN / fingerprint)")}
           sub={lock === "none" ? t("বন্ধ", "Off") : lock === "bio" ? t("PIN ও আঙুলের ছাপ চালু", "PIN and fingerprint on") : t("PIN চালু", "PIN on")}
           onClick={() => setLockOpen(true)}
+        />
+        <Row
+          icon={LockKeyhole}
+          tile="bg-slate-100 text-slate-600"
+          title={t("পাসওয়ার্ড বদলান", "Change password")}
+          sub={t("নতুন পাসওয়ার্ড দিন", "Set a new password")}
+          href="/reset-password"
         />
         {canPasskey && (
           <Row

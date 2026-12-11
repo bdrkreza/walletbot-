@@ -7,7 +7,7 @@ import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mai
 import { useT } from "@/components/LangProvider";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
-import { normalizePhone, phoneToEmail } from "@/lib/phone";
+import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
 
 function GoogleLogo({ size = 18 }: { size?: number }) {
   return (
@@ -63,9 +63,13 @@ function LoginCard() {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(params.get("error") === "auth");
   const denied = params.get("error") === "denied" && !failed;
+  const resetExpired = params.get("error") === "reset";
+  // A password-reset email was asked for (shown instead of the form's error).
+  const [resetSent, setResetSent] = useState(false);
 
   // "choose" is the first screen (Google first); "form" is phone/email with a password.
-  const [view, setView] = useState<"choose" | "form">("choose");
+  // A reset link that failed opens straight on the email form, to ask for a new one.
+  const [view, setView] = useState<"choose" | "form">(resetExpired ? "form" : "choose");
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -74,7 +78,7 @@ function LoginCard() {
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState("");
   // The form asks for a mobile number (after a fixed +880) or, if chosen, an email.
-  const [method, setMethod] = useState<"phone" | "email">("phone");
+  const [method, setMethod] = useState<"phone" | "email">(resetExpired ? "email" : "phone");
 
   const normalizedPhone = method === "phone" ? normalizeLocalPhone(phone) : null;
   const canPasskey = useSyncExternalStore(
@@ -113,13 +117,16 @@ function LoginCard() {
     setLoading(true);
     const supabase = createClient();
     const creds = { email: loginEmail, password };
-    const { data, error } =
-      mode === "login"
-        ? await supabase.auth.signInWithPassword(creds)
-        : await supabase.auth.signUp({
-            ...creds,
-            options: { data: { full_name: fullName.trim().slice(0, 60) } },
-          });
+    const legacy = method === "phone" && normalizedPhone ? phoneToEmail(normalizedPhone, LEGACY_PHONE_EMAIL_DOMAIN) : null;
+    const signUp = (email: string) =>
+      supabase.auth.signUp({ email, password, options: { data: { full_name: fullName.trim().slice(0, 60) } } });
+    let { data, error } = mode === "login" ? await supabase.auth.signInWithPassword(creds) : await signUp(loginEmail);
+    // A phone account made before its address moved: log in with the old address.
+    if (mode === "login" && legacy && error?.code === "invalid_credentials") {
+      ({ data, error } = await supabase.auth.signInWithPassword({ email: legacy, password }));
+    }
+    // The new address refused by Supabase: fall back to the old one, so signing up still works.
+    if (mode === "signup" && legacy && error?.code === "email_address_invalid") ({ data, error } = await signUp(legacy));
     if (error) {
       const msg =
         error.code === "invalid_credentials"
@@ -184,6 +191,44 @@ function LoginCard() {
     }
     router.replace("/");
     router.refresh();
+  }
+
+  /**
+   * Emails a link to set a new password. Only email accounts can get one: a phone account's
+   * address is internal and receives no mail, and there is no SMS. Whether the account exists is
+   * not said, so the form can't be used to find out who has one.
+   */
+  async function forgotPassword() {
+    setFormError("");
+    setResetSent(false);
+    if (method === "phone") {
+      setFormError(
+        t(
+          "মোবাইল নম্বরের অ্যাকাউন্টে SMS ছাড়া পাসওয়ার্ড রিসেট করা যায় না। কোনো ফোনে লগইন করা থাকলে সেখানে অ্যাকাউন্ট পেজ থেকে পাসওয়ার্ড বদলান। ইমেইল দিয়ে খোলা অ্যাকাউন্ট হলে নিচ থেকে ইমেইল বেছে নিন।",
+          "A mobile-number account can't reset its password without SMS. If you're still logged in on a phone, change it on the Account page there. For an email account, switch to email below.",
+        ),
+      );
+      return;
+    }
+    const email = phone.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setFormError(t("যে ইমেইলে অ্যাকাউন্ট খুলেছিলেন সেটি লিখুন।", "Enter the email you signed up with."));
+      return;
+    }
+    setLoading(true);
+    const { error } = await createClient().auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+    });
+    setLoading(false);
+    if (error) {
+      setFormError(
+        error.code === "over_email_send_rate_limit" || error.status === 429
+          ? t("অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", "Too many tries. Please try again in a while.")
+          : t("ইমেইল পাঠানো যায়নি। আবার চেষ্টা করুন।", "Couldn't send the email. Please try again."),
+      );
+      return;
+    }
+    setResetSent(true);
   }
 
   function openForm(m: "login" | "signup") {
@@ -425,10 +470,34 @@ function LoginCard() {
               {t("Caps Lock চালু আছে", "Caps Lock is on")}
             </span>
           )}
+          {mode === "login" && (
+            <button
+              type="button"
+              onClick={forgotPassword}
+              disabled={loading}
+              className="self-end text-[13px] font-semibold text-brand underline-offset-2 hover:underline disabled:opacity-60"
+            >
+              {t("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}
+            </button>
+          )}
         </div>
 
-        {formError && (
+        {resetSent && (
+          <p role="status" className="-mb-2 rounded-2xl bg-[#e3f1ea] px-4 py-3 text-sm text-[#0b6b4a]">
+            {t(
+              "এই ইমেইলে অ্যাকাউন্ট থাকলে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি এই ফোনের এই ব্রাউজারেই খুলুন। না পেলে Spam দেখুন।",
+              "If there's an account with this email, a link to set a new password is on its way. Open it in this browser on this phone. Check Spam if you don't see it.",
+            )}
+          </p>
+        )}
+
+        {(formError || resetExpired) && !resetSent && (
           <p role="alert" className="-mb-2 text-sm text-[#c2432b]">
+            {!formError &&
+              t(
+                "পাসওয়ার্ড বদলানোর লিংকটি কাজ করেনি (মেয়াদ শেষ, বা অন্য ব্রাউজারে খোলা)। আবার \"পাসওয়ার্ড ভুলে গেছেন?\" চাপুন।",
+                "The password link didn't work (expired, or opened in another browser). Tap \"Forgot password?\" again.",
+              )}
             {formError}
           </p>
         )}
