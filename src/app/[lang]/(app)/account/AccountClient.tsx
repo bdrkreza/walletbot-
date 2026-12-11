@@ -1004,8 +1004,9 @@ function NameSheet({ name, onClose, onSaved }: { name: string; onClose: () => vo
 const toLatinDigits = (v: string) => v.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6)).replace(/\D/g, "");
 
 /**
- * Six boxes for a 6-digit code. Typing moves to the next box, Backspace to the one before, and
- * a pasted (or autofilled) code fills them all at once.
+ * Six boxes for a 6-digit code, drawn over ONE real input. Each phone keyboard types, deletes,
+ * pastes and autofills into a plain input the same way; separate inputs per digit break on
+ * Android, whose keyboards send no usable Backspace key and type into a selected box unevenly.
  */
 function CodeBoxes({
   value,
@@ -1020,81 +1021,63 @@ function CodeBoxes({
   disabled: boolean;
   label: string;
 }) {
-  const t = useT();
-  const boxes = useRef<(HTMLInputElement | null)[]>([]);
-  const focus = (i: number) => boxes.current[Math.max(0, Math.min(5, i))]?.focus();
+  const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
 
-  // Opened on the code step, or cleared after a wrong code: the first empty box is ready to type.
+  // Opened on the code step, or cleared after a wrong code: ready to type.
   useEffect(() => {
-    if (!disabled && value === "") focus(0);
+    if (!disabled && value === "") input.current?.focus();
   }, [disabled, value]);
 
-  function put(i: number, typed: string) {
-    const digits = toLatinDigits(typed);
-    if (!digits) return;
-    // Several digits at once (paste, SMS-style autofill): fill from this box on.
-    const next = (value.slice(0, i) + digits).slice(0, 6);
-    onChange(next);
-    focus(next.length);
-  }
-
-  function key(i: number, e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Backspace") {
-      e.preventDefault();
-      if (value[i]) onChange(value.slice(0, i) + value.slice(i + 1));
-      else if (i > 0) {
-        onChange(value.slice(0, i - 1) + value.slice(i));
-        focus(i - 1);
-      }
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      focus(i - 1);
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      focus(i + 1);
-    }
+  // Typing always goes on at the end: a tap in the middle doesn't put the caret there.
+  function caretToEnd(el: HTMLInputElement) {
+    const end = el.value.length;
+    if (el.selectionStart !== end || el.selectionEnd !== end) el.setSelectionRange(end, end);
   }
 
   return (
-    <div role="group" aria-label={label} className="flex justify-center gap-2">
-      {Array.from({ length: 6 }, (_, i) => {
-        const digit = value[i] ?? "";
-        const current = !disabled && i === Math.min(value.length, 5) && !invalid;
-        return (
-          <input
-            key={i}
-            ref={(el) => {
-              boxes.current[i] = el;
-            }}
-            value={digit}
-            disabled={disabled}
-            inputMode="numeric"
-            autoComplete={i === 0 ? "one-time-code" : "off"}
-            aria-label={t(`${i + 1} নম্বর সংখ্যা`, `Digit ${i + 1}`)}
-            aria-invalid={invalid || undefined}
-            onFocus={(e) => {
-              // Never type past a gap: the first empty box takes the digit.
-              if (i > value.length) focus(value.length);
-              else e.target.select();
-            }}
-            onChange={(e) => put(i, e.target.value.replace(digit, "") || e.target.value)}
-            onKeyDown={(e) => key(i, e)}
-            onPaste={(e) => {
-              e.preventDefault();
-              put(i, e.clipboardData.getData("text"));
-            }}
-            className={`font-num h-14 w-11 rounded-2xl border-2 text-center text-2xl font-bold caret-emerald-600 transition focus:outline-hidden disabled:opacity-60 ${
-              invalid
-                ? "border-rose-300 bg-rose-50 text-rose-700"
-                : digit
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+    <div className="relative mx-auto w-fit">
+      <div aria-hidden="true" className="flex gap-2">
+        {Array.from({ length: 6 }, (_, i) => {
+          const digit = value[i] ?? "";
+          const current = focused && !disabled && !invalid && i === Math.min(value.length, 5);
+          return (
+            <span
+              key={i}
+              className={`font-num flex h-14 w-11 items-center justify-center rounded-2xl border-2 text-2xl font-bold transition ${disabled ? "opacity-60" : ""} ${
+                invalid
+                  ? "border-rose-300 bg-rose-50 text-rose-700"
                   : current
                     ? "border-emerald-500 bg-white ring-4 ring-emerald-100"
-                    : "border-slate-200 bg-slate-50"
-            }`}
-          />
-        );
-      })}
+                    : digit
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-slate-200 bg-slate-50"
+              }`}
+            >
+              {digit || (current && <span className="h-6 w-0.5 animate-pulse rounded bg-emerald-600" />)}
+            </span>
+          );
+        })}
+      </div>
+      <input
+        ref={input}
+        value={value}
+        disabled={disabled}
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="one-time-code"
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => onChange(toLatinDigits(e.target.value).slice(0, 6))}
+        onFocus={(e) => {
+          setFocused(true);
+          caretToEnd(e.target);
+        }}
+        onBlur={() => setFocused(false)}
+        onSelect={(e) => caretToEnd(e.currentTarget)}
+        // 16px text: iPhone doesn't zoom in on it. Invisible, but it takes every tap on the boxes.
+        className="absolute inset-0 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent opacity-0 outline-hidden"
+      />
     </div>
   );
 }
