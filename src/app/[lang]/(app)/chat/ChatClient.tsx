@@ -684,7 +684,7 @@ export default function ChatClient({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col rounded-t-[32px] border-t border-line bg-ai">
+      <div className="flex min-h-0 flex-1 flex-col rounded-t-4xl border-t border-line bg-ai">
         {empty ? (
           <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4">
             <div className="flex flex-1 flex-col items-center gap-1.5 pb-6 pt-4 text-center">
