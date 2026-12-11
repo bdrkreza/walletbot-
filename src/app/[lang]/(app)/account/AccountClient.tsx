@@ -58,6 +58,7 @@ import { createClient } from "@/lib/supabase/client";
 import { bn, dayLabel } from "@/lib/format";
 import { maskEmail } from "@/lib/mask-email";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
+import { versionLabel } from "@/lib/app-version";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
 import { removeRecoveryEmail, sendRecoveryCode, verifyRecoveryCode } from "./recovery-actions";
@@ -325,7 +326,11 @@ export default function AccountClient({
         </button>
       </form>
 
-      <p className="pt-1 text-center text-[11px] text-slate-400">My Wallet · {t("কথা বলেই হিসাব রাখুন", "Keep your accounts just by talking")}</p>
+      <p className="pt-1 text-center text-[11px] text-slate-400">
+        My Wallet · {t("কথা বলেই হিসাব রাখুন", "Keep your accounts just by talking")}
+        <br />
+        {t("ভার্সন", "Version")} {versionLabel()}
+      </p>
 
       {editingName && (
         <NameSheet
