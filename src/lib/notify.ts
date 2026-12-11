@@ -22,7 +22,7 @@ export async function notifyOnce(tag: string, title: string, body: string, url =
   } catch {
     // Storage blocked: show it anyway.
   }
-  const options: NotificationOptions = { body, tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url } };
+  const options: NotificationOptions = { body, tag, icon: "/icons/icon-192.png", badge: "/icons/icon-badge-96.png", data: { url } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) return void (await reg.showNotification(title, options));

@@ -229,7 +229,7 @@ self.addEventListener("push", (event) => {
       body: msg.body || "",
       tag: msg.tag || "push",
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      badge: "/icons/icon-badge-96.png",
       data: { url: msg.url || "/" },
     }),
   );
