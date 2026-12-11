@@ -116,14 +116,25 @@ export interface DebtRow {
   occurred_on: string;
   /** When it is to be paid back, if a date was given. */
   due_on: string | null;
+  /** The wallet the money left (lent) or came into (borrowed); null when no wallet was touched. */
+  wallet: WalletId | null;
+  /** Once settled: the wallet the money came back into or was paid from. */
+  settled_wallet: WalletId | null;
 }
 
 const DEBT_COLS = "id, person, direction, amount, note, occurred_on";
+/** Debt columns added by later migrations; reads work without them. */
+const DEBT_OPTIONAL = ["due_on", "wallet", "settled_wallet"];
 
-/** Runs a debts select with due_on, or without it when its migration has not run yet. */
+/** Runs a debts select with the later columns, dropping any whose migration has not run yet. */
 async function selectDebts<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
-  const res = await run(`${DEBT_COLS}, due_on`);
-  return missingColumn(res.error, "due_on") ? run(DEBT_COLS) : res;
+  let optional = DEBT_OPTIONAL;
+  for (;;) {
+    const res = await run([DEBT_COLS, ...optional].join(", "));
+    const missing = optional.find((c) => missingColumn(res.error, c));
+    if (!missing) return res;
+    optional = optional.filter((c) => c !== missing);
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -135,6 +146,8 @@ const toDebt = (d: any): DebtRow => ({
   note: d.note as string | null,
   occurred_on: d.occurred_on as string,
   due_on: typeof d.due_on === "string" ? d.due_on : null,
+  wallet: isWallet(d.wallet) ? d.wallet : null,
+  settled_wallet: isWallet(d.settled_wallet) ? d.settled_wallet : null,
 });
 
 export async function getTransactions(
@@ -246,6 +259,55 @@ export interface TransferRow {
   fee: number;
   note: string | null;
   occurred_on: string;
+}
+
+/** A due's money moving in (+) or out (-) of a wallet on a day (YYYY-MM-DD, Dhaka). */
+export interface DebtMove {
+  date: string;
+  wallet: WalletId;
+  amount: number;
+}
+
+/** Dhaka's calendar day of a timestamp. */
+const dhakaDay = (at: string) => new Date(new Date(at).getTime() + 6 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * Wallet money moved by dues with from <= day < to: a due's own day (lent out, borrowed in) and
+ * the day it was settled (lent back in, borrowed paid out). Empty before the migration has run.
+ */
+export async function getDebtMovesBetween(supabase: SupabaseClient, from: string, to: string): Promise<DebtMove[]> {
+  const [made, settled] = await Promise.all([
+    supabase
+      .from("debts")
+      .select("direction, amount, wallet, occurred_on")
+      .not("wallet", "is", null)
+      .gte("occurred_on", from)
+      .lt("occurred_on", to)
+      .limit(5000),
+    supabase
+      .from("debts")
+      .select("direction, amount, settled_wallet, settled_at")
+      .eq("settled", true)
+      .not("settled_wallet", "is", null)
+      .gte("settled_at", `${from}T00:00:00+06:00`)
+      .lt("settled_at", `${to}T00:00:00+06:00`)
+      .limit(5000),
+  ]);
+  const error = made.error ?? settled.error;
+  if (error) {
+    if (missingColumn(error, "wallet") || missingColumn(error, "settled_")) return [];
+    throw new Error(error.message);
+  }
+  const out: DebtMove[] = [];
+  for (const d of made.data ?? []) {
+    if (isWallet(d.wallet)) out.push({ date: d.occurred_on as string, wallet: d.wallet, amount: d.direction === "borrowed" ? Number(d.amount) : -Number(d.amount) });
+  }
+  for (const d of settled.data ?? []) {
+    if (isWallet(d.settled_wallet) && typeof d.settled_at === "string") {
+      out.push({ date: dhakaDay(d.settled_at), wallet: d.settled_wallet, amount: d.direction === "lent" ? Number(d.amount) : -Number(d.amount) });
+    }
+  }
+  return out;
 }
 
 /** Transfers between wallets with from <= occurred_on < to, newest first. */

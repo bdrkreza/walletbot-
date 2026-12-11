@@ -78,12 +78,27 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
       occurred_on: input.date,
     };
     Object.assign(debt, newId(input.clientId));
-    let { error } = await supabase.from("debts").insert(dueOn ? { ...debt, due_on: dueOn } : debt);
-    // The due date's migration has not run yet: save the due without it.
-    if (dueOn && missingColumn(error, "due_on")) ({ error } = await supabase.from("debts").insert(debt));
-    if (error && !alreadySaved(error)) return failed(t);
+    // The wallet the money left or came into; "none" (or nothing) for a due that never touched one.
+    const wallet = isWallet(input.wallet) ? input.wallet : null;
+    if (dueOn) debt.due_on = dueOn;
+    if (wallet) debt.wallet = wallet;
+    let { error } = await supabase.from("debts").insert(debt);
+    // A later column's migration has not run yet: save the due without it.
+    for (const col of ["due_on", "wallet"]) {
+      if (col in debt && missingColumn(error, col)) {
+        delete debt[col];
+        ({ error } = await supabase.from("debts").insert(debt));
+      }
+    }
+    if (alreadySaved(error)) return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added") };
+    if (error) return failed(t);
     refreshAll();
-    return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added") };
+    // Money lent out of a wallet can take it under its low-balance amount.
+    const warning =
+      wallet && direction === "lent"
+        ? (await lowBalanceWarnings(supabase, [wallet], await actionLang()).catch(() => [])).join(" · ") || undefined
+        : undefined;
+    return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added"), warning };
   }
 
   const kind = input.mode === "income" ? "income" : "expense";
@@ -160,11 +175,23 @@ export async function undoSaved(ids: { transactions: string[]; debts: string[] }
   return { ok: true, message: t("এন্ট্রি বাতিল করা হয়েছে", "Entry undone") };
 }
 
-export async function setDebtSettled(id: string, settled: boolean): Promise<ActionResult> {
+/**
+ * Marks a due settled or open again. When settling, `wallet` is where the money came back into
+ * (lent) or was paid from (borrowed), so that wallet's balance moves; null leaves balances alone.
+ * Reopening takes that movement back.
+ */
+export async function setDebtSettled(id: string, settled: boolean, wallet: string | null = null): Promise<ActionResult> {
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
   const supabase = await createClient();
-  const { error } = await supabase.from("debts").update({ settled }).eq("id", id);
+  const values = settled
+    ? { settled, settled_wallet: isWallet(wallet) ? wallet : null, settled_at: new Date().toISOString() }
+    : { settled, settled_wallet: null, settled_at: null };
+  // Only an open due is settled (and only a settled one reopened), so a double tap moves money once.
+  const update = (v: Record<string, unknown>) => supabase.from("debts").update(v).eq("id", id).eq("settled", !settled);
+  let { error } = await update(values);
+  // The wallet columns' migration has not run yet: just flip the mark.
+  if (missingColumn(error, "settled_")) ({ error } = await update({ settled }));
   if (error) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
   refreshAll();
   return { ok: true, message: settled ? t("হিসাব পরিশোধিত হয়েছে", "Marked as settled") : t("হিসাব আবার চালু হয়েছে", "Marked as open again") };

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Trash2, X } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
@@ -178,6 +178,8 @@ function EntrySheet({
   const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
   const [person, setPerson] = useState("");
   const [dueOn, setDueOn] = useState("");
+  // A due's wallet; "none" for one that never touched a wallet (an old due written down now).
+  const [dueWallet, setDueWallet] = useState<WalletId | "none">("cash");
   const [date, setDate] = useState(tx?.date ?? todayDhaka());
   const [note, setNote] = useState(tx?.note ?? "");
   const [error, setError] = useState("");
@@ -264,7 +266,19 @@ function EntrySheet({
       });
       return;
     }
-    const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction, dueOn };
+    const input: EntryInput = {
+      id: tx?.id,
+      mode,
+      amount: value,
+      date,
+      note,
+      category,
+      sub,
+      wallet: mode === "due" ? (dueWallet === "none" ? undefined : dueWallet) : wallet,
+      person,
+      direction,
+      dueOn,
+    };
     if (offline) return keepOffline({ kind: "entry", input });
     const clientId = tx?.id ? undefined : crypto.randomUUID();
     start(async () => {
@@ -456,6 +470,14 @@ function EntrySheet({
                   className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
                 />
               </label>
+              <WalletChoice
+                label={direction === "lent" ? t("দিলাম", "From") : t("এলো", "Into")}
+                value={dueWallet}
+                open={walletOpen}
+                onOpen={setWalletOpen}
+                onChange={setDueWallet}
+                none={t("ওয়ালেটে নয়", "No wallet")}
+              />
               <label htmlFor="dueOn" className={`${row} relative cursor-pointer hover:bg-slate-50`}>
                 <span className={rowLabel}>{t("ফেরত", "Pay back")}</span>
                 <span className={`flex-1 truncate text-right text-sm ${dueOn ? "font-bold text-slate-900" : "text-slate-400"}`}>
@@ -536,24 +558,28 @@ function EntrySheet({
 }
 
 /** A wallet row that opens into a grid of the wallets to choose from. */
-export function WalletChoice({
+export function WalletChoice<V extends WalletId | "none" = WalletId>({
   label,
   value,
   open,
   onOpen,
   onChange,
   exclude,
+  none,
 }: {
   label: string;
-  value: WalletId;
+  value: V;
   open: boolean;
   onOpen: (open: boolean) => void;
-  onChange: (id: WalletId) => void;
+  onChange: (id: V) => void;
   /** A wallet left out of the choices (the sending one, for the receiving side). */
   exclude?: WalletId;
+  /** Adds a "no wallet" choice with this name; choosing it gives "none". */
+  none?: string;
 }) {
   const lang = useLang();
   const now = WALLETS.find((w) => w.id === value) ?? WALLETS[0];
+  const isNone = none !== undefined && value === "none";
   return (
     <div>
       <button
@@ -564,8 +590,17 @@ export function WalletChoice({
       >
         <span className="w-16 shrink-0 text-sm font-semibold text-slate-500">{label}</span>
         <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
-          <WalletIcon id={now.id} size="sm" />
-          <span className="truncate text-sm font-bold text-slate-900">{walletLabel(now, lang)}</span>
+          {isNone ? (
+            <>
+              <CircleSlash className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="truncate text-sm font-bold text-slate-500">{none}</span>
+            </>
+          ) : (
+            <>
+              <WalletIcon id={now.id} size="sm" />
+              <span className="truncate text-sm font-bold text-slate-900">{walletLabel(now, lang)}</span>
+            </>
+          )}
         </span>
         <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition ${open ? "rotate-90" : ""}`} />
       </button>
@@ -580,7 +615,7 @@ export function WalletChoice({
                 role="radio"
                 aria-checked={active}
                 onClick={() => {
-                  onChange(w.id);
+                  onChange(w.id as V);
                   onOpen(false);
                 }}
                 className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left ring-1 transition ${
@@ -592,6 +627,23 @@ export function WalletChoice({
               </button>
             );
           })}
+          {none !== undefined && (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isNone}
+              onClick={() => {
+                onChange("none" as V);
+                onOpen(false);
+              }}
+              className={`col-span-2 flex items-center justify-center gap-2 rounded-xl px-2.5 py-2 ring-1 transition ${
+                isNone ? "bg-slate-100 text-slate-800 ring-slate-400" : "bg-white text-slate-500 ring-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <CircleSlash className="h-4 w-4" aria-hidden="true" />
+              <span className="text-xs font-bold">{none}</span>
+            </button>
+          )}
         </div>
       )}
     </div>

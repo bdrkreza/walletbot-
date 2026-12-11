@@ -33,7 +33,8 @@ async function insertAll(supabase: SupabaseClient, table: "transactions" | "debt
   let current = rows;
   for (;;) {
     const res = await supabase.from(table).insert(current).select("id");
-    const missing = table === "transactions" ? OPTIONAL_COLS.find((c) => c in (current[0] ?? {}) && missingColumn(res.error, c)) : undefined;
+    const optional = table === "transactions" ? OPTIONAL_COLS : ["wallet"];
+    const missing = optional.find((c) => c in (current[0] ?? {}) && missingColumn(res.error, c));
     if (!missing) return res;
     current = current.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== missing)));
   }
@@ -99,6 +100,8 @@ export async function POST(request: Request) {
       amount: e.amount,
       note: clip(e.note, 100),
       occurred_on: e.date,
+      // The wallet the loan left (lent) or came into (borrowed).
+      wallet: isWallet(e.wallet) ? e.wallet : "cash",
     }));
 
   const txEntries = entries.filter((e) => e.type === "expense" || e.type === "income");

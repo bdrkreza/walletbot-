@@ -802,10 +802,7 @@ export default function ChatClient({
                                 </p>
                                 <p className="truncate text-[11px] text-muted">
                                   {debt
-                                    ? t(
-                                        "বাকি/পাওনা তালিকায়",
-                                        "Goes to the dues list",
-                                      )
+                                    ? `${t("বাকি/পাওনা তালিকায়", "Goes to the dues list")} · ${walletLabel(walletMeta(e.wallet), lang)}`
                                     : `${catalog.categoryLabel(e.category, e.subcategory, lang)} · ${walletLabel(walletMeta(e.wallet), lang)} · ${TYPE_LABEL(t)[e.type]}`}
                                 </p>
                               </div>

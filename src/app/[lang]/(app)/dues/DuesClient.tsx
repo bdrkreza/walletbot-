@@ -1,14 +1,17 @@
 "use client";
 
-import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, Pencil, Plus, RotateCcw, Split, Trash2 } from "lucide-react";
+import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, CircleSlash, Pencil, Plus, RotateCcw, Split, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
+import { Modal } from "@/components/Sheet";
+import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { money, shortDate } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
+import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteDebtById, setDebtSettled } from "../entry-actions";
 
 type Debt = DebtRow & { settled: boolean };
@@ -26,6 +29,8 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   const lang = useLang();
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, start] = useTransition();
+  /** The due being settled, while its wallet is chosen. */
+  const [settling, setSettling] = useState<Debt | null>(null);
 
   const open = debts.filter((d) => !d.settled);
   const lent = open.filter((d) => d.direction === "lent");
@@ -35,10 +40,19 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
 
   const list = debts.filter((d) => filter === "all" || d.direction === filter);
 
-  function settle(d: Debt, settled: boolean) {
+  function settle(d: Debt, settled: boolean, wallet: WalletId | null = null) {
     start(async () => {
-      const res = await setDebtSettled(d.id, settled);
-      toast(res.ok && settled ? t(`${d.person}-এর হিসাব পরিশোধিত হয়েছে`, `${d.person}'s due is settled`) : res.message);
+      const res = await setDebtSettled(d.id, settled, wallet);
+      setSettling(null);
+      if (!res.ok || !settled) return toast(res.message);
+      const where = wallet ? walletLabel(walletMeta(wallet), lang) : null;
+      toast(
+        where
+          ? d.direction === "lent"
+            ? t(`${d.person}-এর টাকা ${where}-এ যোগ হয়েছে`, `${d.person}'s money added to ${where}`)
+            : t(`${where} থেকে ${d.person}-কে দেওয়া হয়েছে`, `Paid ${d.person} from ${where}`)
+          : t(`${d.person}-এর হিসাব পরিশোধিত হয়েছে`, `${d.person}'s due is settled`),
+      );
     });
   }
 
@@ -143,6 +157,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                     </div>
                     <p className="mt-0.5 truncate text-[11px] text-slate-500">
                       {d.note || t("ধার/বাকি", "Due")} • <span className="font-num">{shortDate(d.occurred_on, lang)}</span>
+                      {(d.settled ? d.settled_wallet : d.wallet) && ` • ${walletLabel(walletMeta(d.settled ? d.settled_wallet : d.wallet), lang)}`}
                     </p>
                     {d.due_on && !d.settled && (
                       <DueBadge state={dueState(d, today)} date={shortDate(d.due_on, lang)} lent={isLent} />
@@ -177,7 +192,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => settle(d, true)}
+                      onClick={() => setSettling(d)}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
                     >
                       <CheckCircle className="h-3 w-3" /> {t("পরিশোধিত", "Settled")}
@@ -189,7 +204,65 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
           })
         )}
       </div>
+
+      {settling && (
+        <SettleDialog debt={settling} busy={busy} onClose={() => !busy && setSettling(null)} onSettle={(w) => settle(settling, true, w)} />
+      )}
     </div>
+  );
+}
+
+/** Marks a due settled, asking which wallet the money came back into or was paid from. */
+function SettleDialog({ debt, busy, onClose, onSettle }: { debt: Debt; busy: boolean; onClose: () => void; onSettle: (wallet: WalletId | null) => void }) {
+  const t = useT();
+  const lang = useLang();
+  const lent = debt.direction === "lent";
+  const [wallet, setWallet] = useState<WalletId | "none">(debt.wallet ?? "cash");
+  const tile = (active: boolean) =>
+    `flex items-center gap-2 rounded-xl px-2.5 py-2 text-left ring-1 transition ${
+      active ? "bg-emerald-50 text-emerald-800 ring-emerald-500" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+    }`;
+  return (
+    <Modal label={t("পরিশোধিত", "Settle")} narrow onClose={onClose}>
+      <h3 className="text-base font-bold text-slate-900">
+        {lent ? t(`${debt.person} টাকা ফেরত দিয়েছেন?`, `Did ${debt.person} pay you back?`) : t(`${debt.person}-কে টাকা ফেরত দিয়েছেন?`, `Did you pay ${debt.person} back?`)}
+      </h3>
+      <p className="mt-1 text-xs text-slate-500">
+        <span className="font-num font-bold text-slate-700">{money(debt.amount)}</span>{" "}
+        {lent ? t("কোন ওয়ালেটে এলো?", "came into which wallet?") : t("কোন ওয়ালেট থেকে গেল?", "left which wallet?")}
+      </p>
+      <div className="mt-3.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("ওয়ালেট", "Wallet")}>
+        {WALLETS.map((w) => (
+          <button key={w.id} type="button" role="radio" aria-checked={wallet === w.id} onClick={() => setWallet(w.id)} className={tile(wallet === w.id)}>
+            <WalletIcon id={w.id} size="sm" />
+            <span className="truncate text-xs font-bold">{walletLabel(w, lang)}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={wallet === "none"}
+          onClick={() => setWallet("none")}
+          className={`col-span-2 justify-center ${tile(wallet === "none")}`}
+        >
+          <CircleSlash className="h-4 w-4" aria-hidden="true" />
+          <span className="text-xs font-bold">{t("ওয়ালেটে নয়", "No wallet")}</span>
+        </button>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onClose} disabled={busy} className="rounded-xl bg-slate-100 py-2.5 text-sm font-bold text-slate-600">
+          {t("বাতিল", "Cancel")}
+        </button>
+        <button
+          type="button"
+          onClick={() => onSettle(wallet === "none" ? null : wallet)}
+          disabled={busy}
+          className="rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+        >
+          {busy ? t("সেভ হচ্ছে…", "Saving…") : t("পরিশোধিত", "Settled")}
+        </button>
+      </div>
+    </Modal>
   );
 }
 

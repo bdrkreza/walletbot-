@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCatalog } from "@/lib/custom-categories";
 import { isDate } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
-import { writeTx } from "@/lib/queries";
+import { missingColumn, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
@@ -48,19 +48,22 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const label = title || t("বিল", "Bill");
   const supabase = await createClient();
 
+  const wallet = isWallet(input.wallet) ? input.wallet : "cash";
+  // The whole bill left the wallet: the user's part as an expense, each friend's part as a due
+  // lent from that wallet, which comes back into a wallet when it is settled.
+  const debtRows = (withWallet: boolean) =>
+    people.map((p) => ({
+      person: p.name,
+      direction: "lent",
+      amount: p.amount,
+      note: t(`${label}: ভাগ`, `${label}: share`).slice(0, 100),
+      occurred_on: input.date,
+      ...(withWallet ? { wallet } : {}),
+    }));
   // Debts first: if they fail nothing is saved; if the expense then fails, they are taken back.
-  const { data: debts, error: debtError } = await supabase
-    .from("debts")
-    .insert(
-      people.map((p) => ({
-        person: p.name,
-        direction: "lent",
-        amount: p.amount,
-        note: t(`${label}: ভাগ`, `${label}: share`).slice(0, 100),
-        occurred_on: input.date,
-      })),
-    )
-    .select("id");
+  let { data: debts, error: debtError } = await supabase.from("debts").insert(debtRows(true)).select("id");
+  // The debt wallet migration has not run yet: save the dues without it.
+  if (missingColumn(debtError, "wallet")) ({ data: debts, error: debtError } = await supabase.from("debts").insert(debtRows(false)).select("id"));
   if (debtError) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
 
   if (mine > 0) {
@@ -84,7 +87,7 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
         note: t(`${label} (আমার ভাগ)`, `${label} (my share)`).slice(0, 100),
         source: "text",
         occurred_on: input.date,
-        wallet: isWallet(input.wallet) ? input.wallet : "cash",
+        wallet,
         subcategory: catalog.validSub(category, input.sub),
       },
       (v) => supabase.from("transactions").insert(v),

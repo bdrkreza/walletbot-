@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { useT } from "@/components/LangProvider";
+import { useLang, useT } from "@/components/LangProvider";
+import { WALLETS, walletLabel } from "@/lib/wallets";
 import { updateDebt, type DebtEditState } from "./actions";
 
 export interface DebtDefaults {
@@ -13,6 +14,8 @@ export interface DebtDefaults {
   note: string;
   date: string;
   dueOn: string;
+  /** The wallet the money left or came into, or "" for none. */
+  wallet: string;
 }
 
 const initial: DebtEditState = { message: "" };
@@ -22,6 +25,7 @@ const field =
 
 export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
   const t = useT();
+  const lang = useLang();
   const [state, action, pending] = useActionState(updateDebt, initial);
   const [direction, setDirection] = useState(debt.direction);
 
@@ -116,6 +120,20 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
           required
           className={field}
         />
+      </div>
+
+      <div>
+        <label htmlFor="wallet" className="mb-1.5 block text-sm font-semibold">
+          {direction === "lent" ? t("কোন ওয়ালেট থেকে দিয়েছেন", "Lent from which wallet") : t("কোন ওয়ালেটে এসেছে", "Came into which wallet")}
+        </label>
+        <select id="wallet" name="wallet" defaultValue={debt.wallet} className={field}>
+          {WALLETS.map((w) => (
+            <option key={w.id} value={w.id}>
+              {walletLabel(w, lang)}
+            </option>
+          ))}
+          <option value="">{t("ওয়ালেটে নয়", "No wallet")}</option>
+        </select>
       </div>
 
       <div>

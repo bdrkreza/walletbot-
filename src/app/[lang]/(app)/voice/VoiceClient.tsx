@@ -232,7 +232,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
                         <p className="truncate text-[12px] text-[#5B6B63]">
                           {TYPE_LABEL(t)[e.type]}
                           {e.note ? ` · ${e.note}` : ""}
-                          {!isDebt(e.type) ? ` · ${walletLabel(walletMeta(e.wallet), lang)}` : ""}
+                          {` · ${walletLabel(walletMeta(e.wallet), lang)}`}
                         </p>
                       </div>
                       <b className={`whitespace-nowrap text-[15px] ${e.type === "income" || e.type === "debt_lent" ? "text-[#12805A]" : "text-[#B42318]"}`}>
@@ -402,13 +402,13 @@ function EntryEditor({
           />
         </label>
       </div>
-      {isDebt(type) ? (
-        <label className="text-xs text-muted">
-          {t("কার সাথে", "With whom")}
-          <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")} className={`${field} mt-1 text-[15px] text-foreground`} />
-        </label>
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        {isDebt(type) ? (
+          <label className="text-xs text-muted">
+            {t("কার সাথে", "With whom")}
+            <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")} className={`${field} mt-1 text-[15px] text-foreground`} />
+          </label>
+        ) : (
           <label className="text-xs text-muted">
             {t("ক্যাটাগরি", "Category")}
             <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${field} mt-1 text-[15px] text-foreground`}>
@@ -419,18 +419,18 @@ function EntryEditor({
               ))}
             </select>
           </label>
-          <label className="text-xs text-muted">
-            {t("ওয়ালেট", "Wallet")}
-            <select value={wallet} onChange={(e) => setWallet(e.target.value as WalletId)} className={`${field} mt-1 text-[15px] text-foreground`}>
-              {WALLETS.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {walletLabel(w, lang)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
+        )}
+        <label className="text-xs text-muted">
+          {t("ওয়ালেট", "Wallet")}
+          <select value={wallet} onChange={(e) => setWallet(e.target.value as WalletId)} className={`${field} mt-1 text-[15px] text-foreground`}>
+            {WALLETS.map((w) => (
+              <option key={w.id} value={w.id}>
+                {walletLabel(w, lang)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <label className="text-xs text-muted">
         {t("নোট", "Note")}
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t("যেমন: রিকশা ভাড়া", "e.g. Rickshaw fare")} className={`${field} mt-1 text-[15px] text-foreground`} />

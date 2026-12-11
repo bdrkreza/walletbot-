@@ -103,7 +103,10 @@ export default function SplitClient({ today, known }: { today: string; known: st
       </Link>
       <div>
         <h2 className="text-lg font-bold text-slate-900">{t("বিল ভাগ করুন", "Split a bill")}</h2>
-        <p className="text-xs text-slate-500">{t("আপনি পুরো বিল দিয়েছেন: আপনার ভাগ খরচে, বাকিদের ভাগ পাওনায় যাবে", "You paid the whole bill: your part goes to expenses, everyone else's to money owed to you")}</p>
+        <p className="text-xs text-slate-500">{t(
+            "আপনি পুরো বিল দিয়েছেন: পুরো টাকা ওয়ালেট থেকে কাটবে। আপনার ভাগ খরচে, বাকিদের ভাগ পাওনায় যাবে; ফেরত পেলে ওয়ালেটে ফিরবে।",
+            "You paid the whole bill from the wallet: your part goes to expenses, everyone else's to money owed to you, back in a wallet when they pay.",
+          )}</p>
       </div>
 
       <form onSubmit={submit} className="space-y-4">
@@ -143,7 +146,7 @@ export default function SplitClient({ today, known }: { today: string; known: st
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
           </button>
-          <WalletChoice label={t("ওয়ালেট", "Wallet")} value={wallet} open={walletOpen} onOpen={setWalletOpen} onChange={setWallet} />
+          <WalletChoice label={t("দিলাম", "Paid from")} value={wallet} open={walletOpen} onOpen={setWalletOpen} onChange={setWallet} />
           <label className={row}>
             <span className={rowLabel}>{t("তারিখ", "Date")}</span>
             <input

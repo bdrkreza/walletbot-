@@ -61,7 +61,7 @@ ${CATEGORY_LIST}
 - note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
   Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
-- wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts use "cash".
+- wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts: the wallet the lent money left or the borrowed money came into, "cash" when not said.
 - date: YYYY-MM-DD. Resolve "আজ", "কাল" (yesterday when it is past tense, e.g. কাল খরচ করেছি), "গতকাল", "পরশু" relative to today's date given in the message. Default to today.
 - A forwarded bKash, Nagad or bank SMS: make an entry for the transaction it reports, with wallet set to that account ("bkash", "nagad" or "bank").
   Money that came in ("received", "Cash In", "credited", "জমা", "পেয়েছেন") is income; money that went out to someone else ("Send Money", "Payment", "Merchant Pay", "bill", "Recharge", "debited", "পাঠিয়েছেন") is an expense, with the category that fits the receiver or the bill.

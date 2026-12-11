@@ -7,6 +7,7 @@ import { parseAmountInput } from "@/lib/budget";
 import { isDate } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
 import { missingColumn } from "@/lib/queries";
+import { isWallet } from "@/lib/wallets";
 
 export interface DebtEditState {
   message: string;
@@ -30,6 +31,7 @@ export async function updateDebt(
   const note = text(formData, "note").trim().slice(0, 100);
   const date = text(formData, "date");
   const dueOn = text(formData, "dueOn");
+  const wallet = text(formData, "wallet");
   const amount = parseAmountInput(text(formData, "amount"));
 
   if (!UUID.test(id)) return { message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
@@ -50,14 +52,15 @@ export async function updateDebt(
   // RLS limits this to the signed-in user's own rows; .select() lets us detect "no such row".
   const row = { direction, person, amount, note, occurred_on: date };
   const update = (values: Record<string, unknown>) => supabase.from("debts").update(values).eq("id", id).select("id");
-  let { data, error } = await update({ ...row, due_on: dueOn || null });
-  // The due date's migration has not run yet: save the rest.
+  let { data, error } = await update({ ...row, due_on: dueOn || null, wallet: isWallet(wallet) ? wallet : null });
+  // A later column's migration has not run yet: save without the columns it adds.
+  if (missingColumn(error, "wallet")) ({ data, error } = await update({ ...row, due_on: dueOn || null }));
   if (missingColumn(error, "due_on")) ({ data, error } = await update(row));
 
   if (error) return { message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
   if (!data || data.length === 0) return { message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
 
-  revalidatePath("/[lang]", "page");
-  revalidatePath("/[lang]/dashboard", "page");
+  // Balances and the header's notices change with a due's wallet: refresh every page.
+  revalidatePath("/[lang]", "layout");
   redirect("/dues");
 }

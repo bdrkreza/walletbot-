@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
-import { getTransactionsBetween, getTransfersBetween, getWalletTotals } from "@/lib/queries";
+import { getDebtMovesBetween, getTransactionsBetween, getTransfersBetween, getWalletTotals } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { WalletId } from "@/lib/wallets";
 import BalanceClient from "./BalanceClient";
@@ -37,9 +37,10 @@ async function Balance({ searchParams }: { searchParams: Promise<{ d?: string }>
   const tracked = Object.keys(totals) as WalletId[];
   if (tracked.length === 0) return <BalanceClient days={days} points={[]} tracked={false} />;
 
-  const [rows, moves] = await Promise.all([
+  const [rows, moves, dues] = await Promise.all([
     getTransactionsBetween(supabase, addDays(from, 1), addDays(today, 1)),
     getTransfersBetween(supabase, addDays(from, 1), addDays(today, 1)),
+    getDebtMovesBetween(supabase, addDays(from, 1), addDays(today, 1)),
   ]);
   const isTracked = (w: WalletId) => tracked.includes(w);
   const net = new Map<string, number>();
@@ -49,6 +50,7 @@ async function Balance({ searchParams }: { searchParams: Promise<{ d?: string }>
     if (isTracked(x.to)) add(x.occurred_on, x.amount);
     if (isTracked(x.from)) add(x.occurred_on, -x.amount);
   }
+  for (const m of dues) if (isTracked(m.wallet)) add(m.date, m.amount);
 
   let balance = tracked.reduce((a, w) => a + (totals[w] ?? 0), 0);
   const points: { date: string; balance: number }[] = [];
