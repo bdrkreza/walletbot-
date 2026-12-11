@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Hind_Siliguri, Plus_Jakarta_Sans } from "next/font/google";
+import AppSplash from "@/components/AppSplash";
 import { LangProvider } from "@/components/LangProvider";
 import { LANGS } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + LOCK_SCRIPT }} />
       </head>
       <body className="min-h-full">
+        <AppSplash />
         <LangProvider lang={lang}>{children}</LangProvider>
       </body>
     </html>
