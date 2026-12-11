@@ -3,11 +3,15 @@
 // Registered by components/OfflineSync (production only).
 //
 //   /_next/static/*, icons   cache first: their names change whenever their content does
-//   pages                    network first, the last copy from this phone when offline
+//   pages                    network first, the last copy from this phone when offline; kept
+//                            by path, and never a page whose address has a query string (a
+//                            shared SMS arrives as /chat?text=…, which must not stay on the phone)
 //   everything else          straight to the network (API calls, Server Actions, data)
 
-const STATIC = "static-v1";
-const PAGES = "pages-v1";
+const STATIC = "static-v2";
+const PAGES = "pages-v2";
+/** Files kept in STATIC at most: each deploy adds new ones, the oldest go first. */
+const STATIC_MAX = 400;
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -42,25 +46,35 @@ async function cacheFirst(req) {
   const hit = await caches.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) (await caches.open(STATIC)).put(req, res.clone());
+  if (res.ok) {
+    const cache = await caches.open(STATIC);
+    await cache.put(req, res.clone());
+    const keys = await cache.keys();
+    for (const old of keys.slice(0, Math.max(0, keys.length - STATIC_MAX))) await cache.delete(old);
+  }
   return res;
 }
 
 async function networkFirst(req) {
   const cache = await caches.open(PAGES);
+  const url = new URL(req.url);
+  const key = url.origin + url.pathname;
   try {
     const res = await fetch(req);
     const path = new URL(res.url).pathname;
     if (path === "/login") {
       // Signed out: forget every page kept for this account.
       await caches.delete(PAGES);
-    } else if (res.ok && !res.redirected) {
-      await cache.put(req, res.clone());
+    } else if (res.ok && !res.redirected && !url.search) {
+      await cache.put(key, res.clone());
     }
     return res;
   } catch (error) {
-    const hit = (await cache.match(req, { ignoreSearch: false })) || (await cache.match("/"));
+    const hit = await cache.match(key);
     if (hit) return hit;
+    // A page never opened on this phone: go to the home page (kept or not), rather than showing
+    // the home page's copy under this page's address.
+    if (url.pathname !== "/" && (await cache.match(url.origin + "/"))) return Response.redirect("/", 302);
     throw error;
   }
 }

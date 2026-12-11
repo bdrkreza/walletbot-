@@ -223,7 +223,8 @@ function EntrySheet({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const value = parseAmountInput(amount);
-    if (value === null || !Number.isFinite(value) || value <= 0) {
+    // Less than half a paisa rounds to 0.00, which can't be saved.
+    if (value === null || !Number.isFinite(value) || value < 0.005) {
       setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
       return;
     }

@@ -6,7 +6,7 @@ import { todayDhaka } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
 import { missingTable } from "@/lib/queries";
 import { addRecurringIfDue } from "@/lib/recurring";
-import { salaryDate } from "@/lib/salary";
+import { resumeFrom, salaryDate } from "@/lib/salary";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
@@ -78,7 +78,13 @@ export async function setRecurringActive(id: string, active: boolean): Promise<A
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Not found.") };
   const supabase = await createClient();
-  const { error } = await supabase.from("recurring").update({ active }).eq("id", id);
+  let values: Record<string, unknown> = { active };
+  if (active) {
+    // Turned back on: the months it was paused are skipped, not all added at once.
+    const { data: row } = await supabase.from("recurring").select("last_month, active").eq("id", id).maybeSingle();
+    if (row && !row.active) values = { active, last_month: resumeFrom(row.last_month as string | null) };
+  }
+  const { error } = await supabase.from("recurring").update(values).eq("id", id);
   if (error) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
   revalidatePath("/[lang]/recurring", "page");
   return { ok: true, message: active ? t("আবার চালু হয়েছে", "Turned on") : t("বন্ধ করা হয়েছে", "Paused") };

@@ -32,6 +32,16 @@ export function monthsDue(last: string | null, day: number, today = todayDhaka()
 }
 
 /**
+ * The "last added" month to store when something monthly is turned back on: last month, unless a
+ * later one was already added. Only this month's entry (once its day comes) is added then, not the
+ * months it was off for.
+ */
+export function resumeFrom(last: string | null, today = todayDhaka()): string {
+  const prev = shiftMonth(today.slice(0, 7), -1);
+  return last && last > prev ? last : prev;
+}
+
+/**
  * Adds the salary as income for each month it is due and not added yet: this month once its day
  * has come, and any month missed because the app wasn't opened between its day and the month's end.
  * Safe to call often: each month is claimed with a conditional update first, so two calls at

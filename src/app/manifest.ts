@@ -18,12 +18,13 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
-    // Long-press the app icon: straight to adding an entry.
+    // Long-press the app icon: straight to adding an entry. In both languages: the manifest is one
+    // file for everyone, made before the app knows which language a user picked.
     shortcuts: [
-      { name: "খরচ যোগ", short_name: "খরচ", description: "নতুন খরচ লিখুন", url: "/?add=expense", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "আয় যোগ", short_name: "আয়", description: "নতুন আয় লিখুন", url: "/?add=income", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "বলে হিসাব", short_name: "ভয়েস", description: "কথা বলে হিসাব যোগ করুন", url: "/voice", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "AI চ্যাট", short_name: "চ্যাট", description: "লিখে হিসাব যোগ করুন", url: "/chat?write=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "খরচ যোগ · Add expense", short_name: "খরচ · Expense", description: "নতুন খরচ লিখুন · Add an expense", url: "/?add=expense", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "আয় যোগ · Add income", short_name: "আয় · Income", description: "নতুন আয় লিখুন · Add income", url: "/?add=income", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "বলে হিসাব · Voice", short_name: "ভয়েস · Voice", description: "কথা বলে হিসাব যোগ করুন · Add by voice", url: "/voice", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "AI চ্যাট · AI chat", short_name: "চ্যাট · Chat", description: "লিখে হিসাব যোগ করুন · Add by typing", url: "/chat?write=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
     // Share a bKash/Nagad/bank SMS (or any text) into the app: the AI chat reads it as entries.
     share_target: {

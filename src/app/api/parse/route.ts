@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   const guard = await guardAi(supabase, user, "parse");
   if (guard === "denied") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (guard === "limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (guard === "failed") return NextResponse.json({ error: "unavailable" }, { status: 503 });
 
   try {
     const result = await parseEntries(text, todayInDhaka(), await getCatalog(), await actionLang());

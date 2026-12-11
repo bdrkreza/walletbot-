@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isLang } from "@/lib/i18n";
+import { isPushEndpoint } from "@/lib/push-hosts";
 import { createClient } from "@/lib/supabase/server";
 
 const text = (value: unknown, max: number) => typeof value === "string" && value.length > 0 && value.length <= max;
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
   const endpoint = sub?.endpoint;
   const p256dh = sub?.keys?.p256dh;
   const auth = sub?.keys?.auth;
-  if (!text(endpoint, 1000) || !String(endpoint).startsWith("https://") || !text(p256dh, 200) || !text(auth, 100)) {
+  if (!isPushEndpoint(endpoint) || !text(p256dh, 200) || !text(auth, 100)) {
     return NextResponse.json({ error: "bad subscription" }, { status: 400 });
   }
   const lang = isLang(body?.lang) ? body.lang : "bn";

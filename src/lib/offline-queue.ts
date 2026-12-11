@@ -38,16 +38,37 @@ function write(items: QueuedItem[]) {
   listeners.forEach((l) => l());
 }
 
+const ME_KEY = "walletbot:me";
+
 /**
  * The signed-in account's id, read from the session this browser already holds, so it works
- * without a connection too. Null when signed out.
+ * without a connection too. An access token older than an hour can't be refreshed offline, and
+ * then the session reads as empty: the id last seen in this browser stands in for it, until
+ * logout clears it (forgetSessionUser). Null when signed out.
  */
 export async function sessionUserId(): Promise<string | null> {
+  let id: string | null = null;
   try {
     const { data } = await createClient().auth.getSession();
-    return data.session?.user.id ?? null;
+    id = data.session?.user.id ?? null;
   } catch {
-    return null;
+    // Read below.
+  }
+  try {
+    if (id) localStorage.setItem(ME_KEY, id);
+    else id = localStorage.getItem(ME_KEY);
+  } catch {
+    // Storage blocked: only the live session counts.
+  }
+  return id;
+}
+
+/** On logout: this browser no longer belongs to that account. */
+export function forgetSessionUser() {
+  try {
+    localStorage.removeItem(ME_KEY);
+  } catch {
+    // Nothing kept.
   }
 }
 
@@ -61,8 +82,8 @@ export function dequeue(id: string) {
   write(readQueue().filter((x) => x.id !== id));
 }
 
-/** The items for this account (and any kept before items carried an account). */
-export const ownItems = (items: QueuedItem[], me: string | null) => items.filter((x) => !x.owner || x.owner === me);
+/** The items made in this account. One with no account known is never sent to whoever signs in. */
+export const ownItems = (items: QueuedItem[], me: string | null) => items.filter((x) => !!me && x.owner === me);
 
 export function subscribeQueue(onChange: () => void) {
   listeners.add(onChange);

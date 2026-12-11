@@ -4,6 +4,7 @@ import webpush from "web-push";
 import { todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
 import { reminderEvent } from "@/lib/notifications";
+import { isPushEndpoint } from "@/lib/push-hosts";
 
 /**
  * The nightly reminder (Vercel Cron, 22:00 Dhaka): a push to every phone whose owner has written
@@ -45,9 +46,9 @@ export async function GET(request: Request) {
 
   const { data: all, error } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth, lang");
   if (error) return NextResponse.json({ error: "could not read subscriptions" }, { status: 500 });
-  // Only https endpoints, and only accounts the allowlist lets in.
+  // Only the browsers' push services, and only accounts the allowlist lets in.
   const allowed = await allowedUsers(admin, [...new Set((all ?? []).map((s) => s.user_id as string))]);
-  const subs = (all ?? []).filter((s) => String(s.endpoint).startsWith("https://") && allowed.has(s.user_id));
+  const subs = (all ?? []).filter((s) => isPushEndpoint(s.endpoint) && allowed.has(s.user_id));
   if (!subs.length) return NextResponse.json({ sent: 0 });
 
   // Who already wrote something down today (Dhaka day): they need no nudge. If this can't be

@@ -7,7 +7,7 @@ import { bn, taka, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { actionT } from "@/lib/i18n-action";
 import { getSettings, getTransactions } from "@/lib/queries";
-import { addSalaryIfDue, SALARY_CATEGORY, salaryDate } from "@/lib/salary";
+import { addSalaryIfDue, resumeFrom, SALARY_CATEGORY, salaryDate } from "@/lib/salary";
 
 export interface SaveBudgetResult {
   ok: boolean;
@@ -92,7 +92,8 @@ export async function saveSalary(amount: number | null, day: number): Promise<Sa
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: t("আবার লগইন করুন।", "Please log in again.") };
-  if ((await getSettings(supabase)).missing) return { ok: false, message: NEED_SQL(t) };
+  const settings = await getSettings(supabase);
+  if (settings.missing) return { ok: false, message: NEED_SQL(t) };
 
   if (!on) {
     const { error } = await supabase
@@ -116,7 +117,14 @@ export async function saveSalary(amount: number | null, day: number): Promise<Sa
     {
       salary_amount: money(amount),
       salary_day: day,
-      ...(alreadyIn ? { salary_last_month: month } : {}),
+      // This month's salary is in already: start from next month. Turned back on after being off:
+      // start from this month, not adding the months it was off for. Only changed (amount or
+      // day): carry on as before.
+      ...(alreadyIn
+        ? { salary_last_month: month }
+        : !settings.salaryAmount
+          ? { salary_last_month: resumeFrom(settings.salaryLastMonth, today) }
+          : {}),
       updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id" },

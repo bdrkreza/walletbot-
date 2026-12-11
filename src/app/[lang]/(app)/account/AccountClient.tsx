@@ -43,6 +43,7 @@ import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
+import { forgetSessionUser } from "@/lib/offline-queue";
 import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
 import { askNotifyPermission, notifySupported } from "@/lib/notify";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
@@ -210,7 +211,15 @@ export default function AccountClient({
 
       <LanguagePicker />
 
-      <form action="/auth/signout" method="post" onSubmit={() => removeLock()} className={CARD}>
+      <form
+        action="/auth/signout"
+        method="post"
+        onSubmit={() => {
+          removeLock();
+          forgetSessionUser();
+        }}
+        className={CARD}
+      >
         <button className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-rose-50">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
             <LogOut className="h-4 w-4" />

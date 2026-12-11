@@ -192,9 +192,9 @@ function LoginCard() {
     setView("form");
   }
 
-  const googleError = denied ? (
+  const loginError = denied ? (
     <p role="alert" className="text-center text-sm text-[#c2432b]">
-      {t("এই Google অ্যাকাউন্টের অনুমতি নেই। অন্য অ্যাকাউন্ট দিয়ে চেষ্টা করুন।", "This Google account isn't allowed. Try another account.")}
+      {t("এই অ্যাকাউন্ট দিয়ে অ্যাপটি ব্যবহারের অনুমতি নেই। অন্য অ্যাকাউন্ট দিয়ে চেষ্টা করুন।", "This account isn't allowed to use the app. Try another account.")}
     </p>
   ) : (
     failed && (
@@ -228,7 +228,7 @@ function LoginCard() {
         </p>
 
         <div className="mt-auto flex w-full flex-col gap-3 pt-10">
-          {googleError}
+          {loginError}
           <button
             type="button"
             onClick={signInWithGoogle}
@@ -448,7 +448,7 @@ function LoginCard() {
       </form>
 
       <div className="mt-auto flex flex-col items-center gap-4 pt-10">
-        {googleError}
+        {loginError}
         <div className="flex w-full items-center gap-3 text-sm text-muted">
           <span className="h-px flex-1 bg-[#e3e8e5]" />
           {t("অথবা চালিয়ে যান", "Or continue with")}

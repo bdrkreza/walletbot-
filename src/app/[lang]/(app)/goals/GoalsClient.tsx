@@ -111,6 +111,8 @@ export default function GoalsClient({ goals, missing, today }: { goals: Goal[]; 
                   ? t("লক্ষ্য পূরণ হয়েছে 🎉", "Goal reached 🎉")
                   : days !== null && days < 0
                     ? t(`তারিখ পার হয়েছে · আরও ${money(left)} বাকি`, `Past the date · ${money(left)} to go`)
+                    : days === 0
+                      ? t(`আজই শেষ দিন · আরও ${money(left)} বাকি`, `Today is the last day · ${money(left)} to go`)
                     : perMonth !== null
                       ? t(`আরও ${money(left)} · মাসে ${money(Math.ceil(perMonth))} করে জমালে সময়মতো হবে`, `${money(left)} to go · save ${money(Math.ceil(perMonth))} a month to make it`)
                       : t(`আরও ${money(left)} বাকি`, `${money(left)} to go`)}

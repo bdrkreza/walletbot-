@@ -75,7 +75,9 @@ export async function summarizePeriod(start: string, end: string): Promise<{ ok:
       text:
         guard === "limited"
           ? t("আজ অনেকবার সারাংশ নেওয়া হয়েছে। একটু পরে আবার চেষ্টা করুন।", "You've asked for many summaries lately. Try again in a while.")
-          : t("এই অ্যাকাউন্টে AI চালু নেই।", "AI isn't available for this account."),
+          : guard === "failed"
+            ? t("এখন হয়নি। আবার লগইন করে বা একটু পরে চেষ্টা করুন।", "That didn't work. Log in again or try a little later.")
+            : t("এই অ্যাকাউন্টে AI চালু নেই।", "AI isn't available for this account."),
     };
   }
 

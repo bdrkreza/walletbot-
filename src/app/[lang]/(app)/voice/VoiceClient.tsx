@@ -361,7 +361,7 @@ function EntryEditor({
   const [wallet, setWallet] = useState<WalletId | "">(entry.wallet ?? (isDebt(entry.type) ? "" : "cash"));
 
   const amount = parseAmountInput(amountText);
-  const amountOk = amount !== null && Number.isFinite(amount) && amount > 0 && amount < 1e9;
+  const amountOk = amount !== null && Number.isFinite(amount) && amount >= 0.005 && amount < 1e9;
   const list: readonly string[] =
     type === "expense" || type === "income" ? catalog.names(type) : [];
   // Keep a category the parser chose even if it is not one of the usual ones.

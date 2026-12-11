@@ -7,6 +7,7 @@ import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
 import { dequeue, ownItems, readQueue, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import { createClient } from "@/lib/supabase/client";
 import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
 import { useT } from "./LangProvider";
@@ -46,8 +47,14 @@ export default function OfflineSync() {
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
 
+  // Read again when the connection comes back (the session may have been refreshed only now) and
+  // whenever the signed-in account changes.
   useEffect(() => {
     void sessionUserId().then(setMe);
+  }, [offline]);
+  useEffect(() => {
+    const { data } = createClient().auth.onAuthStateChange(() => void sessionUserId().then(setMe));
+    return () => data.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {

@@ -2,6 +2,7 @@
 
 import { Delete, Fingerprint, Lock } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { forgetSessionUser } from "@/lib/offline-queue";
 import { checkPin, lockState, markLocked, markUnlocked, pinLength, removeLock, RELOCK_MS, subscribeLock, unlockWithBio } from "@/lib/app-lock";
 import { useT } from "./LangProvider";
 
@@ -117,7 +118,15 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
         </button>
       </div>
 
-      <form action="/auth/signout" method="post" onSubmit={() => removeLock()} className="mt-8">
+      <form
+        action="/auth/signout"
+        method="post"
+        onSubmit={() => {
+          removeLock();
+          forgetSessionUser();
+        }}
+        className="mt-8"
+      >
         <button className="text-xs font-semibold text-slate-500 underline underline-offset-2">
           {t("PIN ভুলে গেছেন? লগআউট করে আবার লগইন করুন", "Forgot the PIN? Log out and sign in again")}
         </button>
