@@ -1022,7 +1022,14 @@ function CodeBoxes({
   label: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
+
+  // The keyboard takes half the screen as it opens: bring the boxes (and what's under them) up
+  // into the part still showing, once it has opened.
+  function showBoxes() {
+    setTimeout(() => wrap.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 350);
+  }
 
   // Opened on the code step, or cleared after a wrong code: ready to type.
   useEffect(() => {
@@ -1036,8 +1043,9 @@ function CodeBoxes({
   }
 
   return (
-    <div className="relative mx-auto w-fit">
-      <div aria-hidden="true" className="flex gap-2">
+    <div ref={wrap} className="relative mx-auto w-fit scroll-my-24">
+      {/* Never selectable: a long press would paint a selection over a digit. */}
+      <div aria-hidden="true" className="flex gap-2 select-none">
         {Array.from({ length: 6 }, (_, i) => {
           const digit = value[i] ?? "";
           const current = focused && !disabled && !invalid && i === Math.min(value.length, 5);
@@ -1072,11 +1080,12 @@ function CodeBoxes({
         onFocus={(e) => {
           setFocused(true);
           caretToEnd(e.target);
+          showBoxes();
         }}
         onBlur={() => setFocused(false)}
         onSelect={(e) => caretToEnd(e.currentTarget)}
         // 16px text: iPhone doesn't zoom in on it. Invisible, but it takes every tap on the boxes.
-        className="absolute inset-0 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent opacity-0 outline-hidden"
+        className="absolute inset-0 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent opacity-0 outline-hidden select-none [-webkit-tap-highlight-color:transparent]"
       />
     </div>
   );
@@ -1266,8 +1275,9 @@ function RecoverySheet({ info, onClose, onDone }: { info: RecoveryInfo; onClose:
           </button>
         </form>
       ) : (
-        <div className="space-y-5 p-5">
-          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+        <div className="space-y-5 p-5 [@media(max-height:640px)]:space-y-3 [@media(max-height:640px)]:pt-3">
+          {/* Left out when the keyboard leaves little room, so the boxes and the button still show. */}
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 [@media(max-height:640px)]:hidden">
             <MailCheck className="h-8 w-8" />
           </span>
           <div className="space-y-1 text-center">
