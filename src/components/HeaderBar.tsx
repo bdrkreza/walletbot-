@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, BellRing, ChartPie, ChevronDown, Clock, HandCoins, UserRound, WalletMinimal, type LucideIcon } from "lucide-react";
+import { Bell, BellOff, ChartPie, CheckCheck, ChevronDown, Clock, HandCoins, UserRound, WalletMinimal, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -118,16 +118,21 @@ export default function HeaderBar({
       </header>
       {open && (
         <Modal label={t("নোটিফিকেশন", "Notifications")} onClose={() => setOpen(false)}>
-          <div className="mb-3 flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-              <BellRing className="h-4 w-4" />
-            </div>
-            <h3 className="flex-1 text-base font-bold text-slate-900">{t("নোটিফিকেশন", "Notifications")}</h3>
+          <div className="mb-2 flex items-center gap-2">
+            <h3 className="flex-1 text-[17px] font-bold text-slate-900">{t("নোটিফিকেশন", "Notifications")}</h3>
             {fresh.size > 0 && (
               <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600">
                 {t(`${bn(fresh.size)}টি নতুন`, `${fresh.size} new`)}
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label={t("বন্ধ করুন", "Close")}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200/80"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
           {notices.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-50 px-4 py-8 text-center">
@@ -138,34 +143,41 @@ export default function HeaderBar({
               </p>
             </div>
           ) : (
-            <ul className="no-scrollbar -mx-1 max-h-[60vh] space-y-1 overflow-y-auto px-1">
-              {notices.map((n) => {
-                const v = noticeView(n, lang);
-                const Icon = KIND_ICON[n.kind] ?? Bell;
-                const isNew = fresh.has(n.id);
-                return (
-                  <li key={n.id}>
-                    <Link
-                      href={v.href}
-                      onClick={() => setOpen(false)}
-                      className={`flex items-start gap-3 rounded-2xl p-2.5 transition hover:bg-slate-50 ${isNew ? "bg-emerald-50/70" : ""}`}
-                    >
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${TONE[v.tone]}`}>
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className={`block text-[13px] leading-snug text-slate-900 ${isNew ? "font-bold" : "font-semibold"}`}>{v.title}</span>
-                        <span className="mt-0.5 block text-xs leading-snug text-slate-500">{v.body}</span>
-                        <span className="mt-1 block text-[11px] text-slate-400">{noticeTime(n.at, lang, shownAt)}</span>
-                      </span>
-                      {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-label={t("নতুন", "New")} />}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="no-scrollbar -mx-1 max-h-[60vh] overflow-y-auto px-1">
+              {/* New first, then the ones seen before; each part keeps newest first. */}
+              {(
+                [
+                  [t("নতুন", "New"), notices.filter((n) => fresh.has(n.id))],
+                  [t("আগের", "Earlier"), notices.filter((n) => !fresh.has(n.id))],
+                ] as const
+              ).map(([label, list]) =>
+                list.length === 0 ? null : (
+                  <section key={label} aria-label={label} className="mb-1">
+                    <h4 className="px-1 pb-0.5 pt-1 text-[11px] font-bold text-slate-500">{label}</h4>
+                    <ul className="space-y-0.5">
+                      {list.map((n) => (
+                        <NoticeItem key={n.id} notice={n} isNew={fresh.has(n.id)} now={shownAt} onOpen={() => setOpen(false)} />
+                      ))}
+                    </ul>
+                  </section>
+                ),
+              )}
+            </div>
           )}
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            {fresh.size > 0 ? (
+              // Opening the bell already marked them seen; this moves them down to "Earlier" too.
+              <button
+                type="button"
+                onClick={() => setFresh(new Set())}
+                className="flex min-h-9 items-center gap-1 rounded-xl px-1 text-xs font-semibold text-emerald-700 transition hover:text-emerald-800"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                {t("সব পড়া হয়েছে", "Mark all as read")}
+              </button>
+            ) : (
+              <span />
+            )}
             <button type="button" onClick={() => setOpen(false)} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
               {t("ঠিক আছে", "OK")}
             </button>
@@ -173,6 +185,33 @@ export default function HeaderBar({
         </Modal>
       )}
     </>
+  );
+}
+
+/** One notification: its icon, what it says and when; tapping it goes where it points. */
+function NoticeItem({ notice, isNew, now, onOpen }: { notice: Notice; isNew: boolean; now: number; onOpen: () => void }) {
+  const t = useT();
+  const lang = useLang();
+  const v = noticeView(notice, lang);
+  const Icon = KIND_ICON[notice.kind] ?? Bell;
+  return (
+    <li>
+      <Link
+        href={v.href}
+        onClick={onOpen}
+        className={`flex items-start gap-3 rounded-2xl p-2.5 transition ${isNew ? "bg-emerald-50 hover:bg-emerald-100/70" : "hover:bg-slate-50"}`}
+      >
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${TONE[v.tone]}`}>
+          <Icon className="h-4.5 w-4.5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block text-[13px] leading-snug text-slate-900 ${isNew ? "font-bold" : "font-semibold"}`}>{v.title}</span>
+          <span className="mt-0.5 block text-xs leading-snug text-slate-600">{v.body}</span>
+          <span className="mt-1 block text-[11px] text-slate-500">{noticeTime(notice.at, lang, now)}</span>
+        </span>
+        {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-label={t("নতুন", "New")} />}
+      </Link>
+    </li>
   );
 }
 
