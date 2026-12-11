@@ -39,6 +39,8 @@ import { cancelChatMessage, clearChatHistory } from "../chat-actions";
 export interface ChatContext {
   income: number;
   expense: number;
+  /** Spent today (Dhaka date). */
+  todayExpense: number;
   toReceive: number;
   toPay: number;
 }
@@ -167,12 +169,10 @@ export default function ChatClient({
   name,
   history,
   context,
-  dateLine,
 }: {
   name: string;
   history: HistoryMsg[];
   context: ChatContext;
-  dateLine: string;
 }) {
   const catalog = useCatalog();
   const t = useT();
@@ -395,23 +395,23 @@ export default function ChatClient({
           <Search className="h-5 w-5" />
         </Link>
         <div className="min-w-0 flex-1 text-center">
-          {!empty && (
-            <>
-              <p className="truncate text-[15px] font-bold leading-tight">{t("AI চ্যাট", "AI chat")}</p>
-              <p className="truncate text-[12px] text-muted">
-                {t("ব্যালেন্স", "Balance")}{" "}
-                <span className={`font-num ${context.income - context.expense < 0 ? "font-semibold text-rose-600" : ""}`}>
-                  {signedTaka(context.income - context.expense, lang)}
-                </span>
-              </p>
-            </>
-          )}
+          <p className="truncate text-[17px] font-bold leading-tight">{t("AI চ্যাট", "AI chat")}</p>
+          <p className="mt-0.5 truncate text-[13px] text-muted">
+            {t("ব্যালেন্স", "Balance")}{" "}
+            <span className={`font-num ${context.income - context.expense < 0 ? "font-semibold text-rose-600" : ""}`}>
+              {signedTaka(context.income - context.expense, lang)}
+            </span>
+          </p>
         </div>
-        {!empty && (
-          <button type="button" onClick={askClear} aria-label={t("চ্যাট মুছে নতুন শুরু", "Clear chat and start over")} className={TOP_BTN}>
-            <SquarePen className="h-5 w-5" />
-          </button>
-        )}
+        {/* On an empty chat there is nothing to clear: the button just opens the text box. */}
+        <button
+          type="button"
+          onClick={empty ? () => boxRef.current?.focus() : askClear}
+          aria-label={empty ? t("নতুন মেসেজ লিখুন", "Write a new message") : t("চ্যাট মুছে নতুন শুরু", "Clear chat and start over")}
+          className={TOP_BTN}
+        >
+          <SquarePen className="h-5 w-5" />
+        </button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col rounded-t-[32px] border-t border-line bg-ai">
@@ -423,7 +423,8 @@ export default function ChatClient({
                 {greeting(name, t)}
               </h1>
               <p className="text-sm text-muted">
-                {dateLine} · {t("এই মাসে খরচ", "Spent this month")} <span className="font-num">{taka(context.expense, lang)}</span>
+                {t("আজ খরচ", "Spent today")} <span className="font-num">{taka(context.todayExpense, lang)}</span> ·{" "}
+                {t("এই মাসে", "This month")} <span className="font-num">{taka(context.expense, lang)}</span>
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 pb-3">
