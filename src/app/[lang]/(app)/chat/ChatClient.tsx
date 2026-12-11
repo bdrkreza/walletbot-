@@ -73,17 +73,14 @@ type Msg =
       at: number | null;
     };
 
-function welcome(name: string, t: T): Msg {
-  const hello = name
-    ? t(`আসসালামু আলাইকুম, ${name}!`, `Hello, ${name}!`)
-    : t("আসসালামু আলাইকুম!", "Hello!");
+function welcome(t: T): Msg {
   return {
     id: 0,
     kind: "bot",
     at: null,
     text: t(
-      `${hello} আজকের হিসাব লিখুন বা মাইকে বলুন, আমি ক্যাটাগরি অনুযায়ী সাজিয়ে দেব। যেমন: “বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা”।`,
-      `${hello} Type or say today's spending and I'll sort it into categories. For example: "Groceries 500, rickshaw 60".`,
+      `আজকের হিসাব লিখুন বা মাইকে বলুন, আমি ক্যাটাগরি অনুযায়ী সাজিয়ে দেব। যেমন: “বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা”।`,
+      `Type or say today's spending and I'll sort it into categories. For example: "Groceries 500, rickshaw 60".`,
     ),
   };
 }
@@ -294,7 +291,7 @@ export default function ChatClient({
   const lang = useLang();
   const { openEntry, confirm, toast } = useAppUI();
   const [msgs, setMsgs] = useState<Msg[]>(() => [
-    welcome(name, t),
+    welcome(t),
     ...history.map((h, i) => fromHistory(h, i + 1)),
   ]);
   const [busy, setBusy] = useState(false);
@@ -524,7 +521,7 @@ export default function ChatClient({
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, clear"),
       onConfirm: async () => {
         const { ok } = await clearChatHistory().catch(() => ({ ok: false }));
-        if (ok) setMsgs([welcome(name, t)]);
+        if (ok) setMsgs([welcome(t)]);
         toast(
           ok
             ? t("চ্যাট মুছে নতুন শুরু হয়েছে", "Chat cleared")

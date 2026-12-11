@@ -249,7 +249,34 @@
   to { background-position: -50% 0; }
 }
 
+/* The installed app's opening screen (components/AppSplash): Android's own splash, continued with a
+ * turning ring. The manifest's background in light and dark alike, as Android's is. Shown only in the
+ * installed app; it hides itself after 8 s even if the app never starts, so it can't cover it. */
+.app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #f4f7f6;
+  transition: opacity 0.25s ease-out;
+  animation: app-splash-giveup 0s 8s forwards;
+}
+@media (display-mode: standalone) {
+  .app-splash { display: flex; }
+}
+.app-splash-out { opacity: 0; pointer-events: none; }
+.app-splash-ring { animation: app-splash-turn 1.1s linear infinite; }
+@keyframes app-splash-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes app-splash-giveup {
+  to { visibility: hidden; pointer-events: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .app-splash-ring,
   .skeleton,
   .listening .wave i,
   .listening .mic-ring,
