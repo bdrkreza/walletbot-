@@ -4,11 +4,12 @@ import { bn, money } from "@/lib/format";
 import { getLang } from "@/lib/i18n-server";
 import { tFor } from "@/lib/i18n";
 import { phoneFromEmail } from "@/lib/phone";
+import { recoveryView, type RecoveryRow } from "@/lib/recovery";
 import { getSettings } from "@/lib/queries";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { userContact, userName } from "@/lib/user";
-import AccountClient from "./AccountClient";
+import AccountClient, { type RecoveryInfo } from "./AccountClient";
 
 export default function AccountPage() {
   return (
@@ -28,14 +29,19 @@ async function Account() {
   const settings = await getSettings(supabase).catch(() => null);
 
   const phone = phoneFromEmail(user?.email ?? "");
-  // A phone account's recovery email: null for other accounts (they reset by their own email).
-  let recovery: { email: string | null } | null = null;
+  // A phone account's recovery email and any code waiting to be entered; null for other accounts
+  // (they reset by their own email).
+  let recovery: RecoveryInfo | null = null;
   if (phone && user) {
     const admin = createAdminClient();
     const { data } = admin
-      ? await admin.from("account_recovery").select("email, verified_at").eq("user_id", user.id).maybeSingle()
+      ? await admin
+          .from("account_recovery")
+          .select("email, verified_at, pending_email, code_hash, code_expires_at, code_tries, code_sent_at")
+          .eq("user_id", user.id)
+          .maybeSingle()
       : { data: null };
-    recovery = { email: data?.verified_at ? (data.email as string) : null };
+    recovery = recoveryView(data as RecoveryRow | null);
   }
 
   return (

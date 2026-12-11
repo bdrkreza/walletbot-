@@ -26,8 +26,8 @@ export async function requestPhoneReset(rawPhone: string): Promise<PhoneResetRes
   const sent: PhoneResetResult = {
     ok: true,
     message: t(
-      "এই নম্বরের অ্যাকাউন্টে রিকভারি ইমেইল যোগ করা থাকলে সেখানে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইল (Spam-ও) দেখুন।",
-      "If this number's account has a recovery email, a link to set a new password has been sent there. Check your email (and Spam).",
+      "এই নম্বরের অ্যাকাউন্টে রিকভারি ইমেইল যোগ করা থাকলে সেখানে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। না পেলে Spam দেখুন। রিকভারি ইমেইল যোগ করা না থাকলে কোনো মেইল যাবে না।",
+      "If this number's account has a recovery email, a link to set a new password has been sent there. Check Spam if you don't see it. Without a recovery email, no mail is sent.",
     ),
   };
 

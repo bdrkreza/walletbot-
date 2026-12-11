@@ -17,6 +17,9 @@ import {
   Search,
   Check,
   ChevronRight,
+  CircleAlert,
+  Clock,
+  ShieldAlert,
   Download,
   Upload,
   Languages,
@@ -52,6 +55,7 @@ import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "@/lib/push";
 import { createClient } from "@/lib/supabase/client";
 import { bn, dayLabel } from "@/lib/format";
+import { maskEmail } from "@/lib/mask-email";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -59,6 +63,39 @@ import { removeRecoveryEmail, sendRecoveryCode, verifyRecoveryCode } from "./rec
 import type { Lang } from "@/lib/i18n";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
+
+/** A phone account's recovery email, as the Account page shows it. */
+export interface RecoveryInfo {
+  /** The proven email that gets reset links (null: none yet). */
+  email: string | null;
+  /** An email whose code was sent and can still be entered. */
+  pending: string | null;
+  /** Seconds until another code may be sent. */
+  resendIn: number;
+  triesLeft: number;
+}
+
+/** "Later" on the reminder to add a recovery email hides it for this long. */
+const NUDGE_KEY = "walletbot:recovery-nudge";
+const NUDGE_DAYS = 14;
+const nudgeHidden = () => {
+  try {
+    return Date.now() - Number(localStorage.getItem(NUDGE_KEY) || 0) < NUDGE_DAYS * 86_400_000;
+  } catch {
+    return false;
+  }
+};
+const nudgeListeners = new Set<() => void>();
+const subscribeNudge = (fn: () => void) => {
+  nudgeListeners.add(fn);
+  return () => nudgeListeners.delete(fn);
+};
+function hideNudge() {
+  try {
+    localStorage.setItem(NUDGE_KEY, String(Date.now()));
+  } catch {}
+  nudgeListeners.forEach((fn) => fn());
+}
 
 function Row({
   icon: Icon,
@@ -69,6 +106,7 @@ function Row({
   file = false,
   onClick,
   danger = false,
+  badge,
 }: {
   icon: LucideIcon;
   tile: string;
@@ -79,6 +117,8 @@ function Row({
   file?: boolean;
   onClick?: () => void;
   danger?: boolean;
+  /** A short status pill before the arrow, with its colours. */
+  badge?: { text: string; className: string };
 }) {
   const body: ReactNode = (
     <>
@@ -89,6 +129,7 @@ function Row({
         <span className={`block text-sm font-bold ${danger ? "text-rose-600" : "text-slate-900"}`}>{title}</span>
         {sub && <span className="font-num block truncate text-[11px] text-slate-500">{sub}</span>}
       </span>
+      {badge && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${badge.className}`}>{badge.text}</span>}
       {!danger && <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />}
     </>
   );
@@ -119,8 +160,8 @@ export default function AccountClient({
   budgetText,
   salaryText,
 }: {
-  /** A phone account's recovery email (null: none yet); null for other accounts. */
-  recovery: { email: string | null } | null;
+  /** A phone account's recovery email; null for other accounts. */
+  recovery: RecoveryInfo | null;
   name: string;
   contact: string;
   method: string;
@@ -130,6 +171,10 @@ export default function AccountClient({
   const { confirm, toast } = useAppUI();
   const t = useT();
   const [editingName, setEditingName] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const router = useRouter();
+  // Hidden until read on the phone, so it never flashes up and away.
+  const nudgeOff = useSyncExternalStore(subscribeNudge, nudgeHidden, () => true);
   const initials = name ? [...name].slice(0, 2).join("") : null;
 
   function askClearChat() {
@@ -176,6 +221,34 @@ export default function AccountClient({
         </div>
       </section>
 
+      {recovery && !recovery.email && !nudgeOff && (
+        <section aria-labelledby="recoveryNudge" className="rounded-3xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <ShieldAlert className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 id="recoveryNudge" className="text-sm font-bold text-amber-900">
+                {t("পাসওয়ার্ড ভুলে গেলে কী হবে?", "What if you forget your password?")}
+              </h3>
+              <p className="text-xs text-amber-800">
+                {recovery.pending
+                  ? t("রিকভারি ইমেইলের কোড এখনো দেওয়া হয়নি। কোডটি লিখলে চালু হবে।", "The recovery email's code hasn't been entered yet. Enter it to turn it on.")
+                  : t("ফোন নম্বরের অ্যাকাউন্টে রিকভারি ইমেইল ছাড়া পাসওয়ার্ড ফেরত পাওয়া যায় না।", "A phone account can't get its password back without a recovery email.")}
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => setRecoveryOpen(true)} className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700">
+              {recovery.pending ? t("কোড লিখুন", "Enter the code") : t("ইমেইল যোগ করুন", "Add an email")}
+            </button>
+            <button type="button" onClick={hideNudge} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-100">
+              {t("পরে", "Later")}
+            </button>
+          </div>
+        </section>
+      )}
+
       <div>
         <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">{t("হিসাবের সেটিং", "Account settings")}</h3>
         <div className={`${CARD} divide-y divide-slate-100`}>
@@ -211,7 +284,24 @@ export default function AccountClient({
 
       <InstallApp />
 
-      <SecuritySettings recovery={recovery} />
+      <SecuritySettings recovery={recovery} onRecovery={() => setRecoveryOpen(true)} />
+
+      {recoveryOpen && recovery && (
+        <RecoverySheet
+          info={recovery}
+          onClose={() => {
+            setRecoveryOpen(false);
+            // A code sent meanwhile shows as waiting in the row.
+            router.refresh();
+          }}
+          onDone={(m) => {
+            setRecoveryOpen(false);
+            if (m) toast(m);
+            // Show the saved (or removed) email in the row now.
+            router.refresh();
+          }}
+        />
+      )}
 
       <ThemePicker />
 
@@ -308,14 +398,12 @@ function InstallApp() {
 }
 
 /** App lock (PIN, fingerprint) and reminder notifications: both kept on this phone only. */
-function SecuritySettings({ recovery }: { recovery: { email: string | null } | null }) {
+function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | null; onRecovery: () => void }) {
   const t = useT();
   const { toast } = useAppUI();
   const lock = useSyncExternalStore(subscribeLock, lockState, () => "none" as const);
   const [lockOpen, setLockOpen] = useState(false);
   const [passkeysOpen, setPasskeysOpen] = useState(false);
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const router = useRouter();
   const canPasskey = useSyncExternalStore(
     () => () => {},
     passkeySupported,
@@ -407,10 +495,23 @@ function SecuritySettings({ recovery }: { recovery: { email: string | null } | n
         {recovery && (
           <Row
             icon={MailCheck}
-            tile="bg-sky-50 text-sky-700"
+            tile={recovery.email ? "bg-emerald-50 text-emerald-700" : recovery.pending ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-500"}
             title={t("রিকভারি ইমেইল", "Recovery email")}
-            sub={recovery.email ?? t("নেই: পাসওয়ার্ড ভুলে গেলে কাজে লাগবে", "None: helps if you forget your password")}
-            onClick={() => setRecoveryOpen(true)}
+            sub={
+              recovery.email
+                ? maskEmail(recovery.email)
+                : recovery.pending
+                  ? t(`${maskEmail(recovery.pending)} · কোড দেওয়া বাকি`, `${maskEmail(recovery.pending)} · code not entered yet`)
+                  : t("যোগ করা নেই: পাসওয়ার্ড ভুলে গেলে কাজে লাগবে", "Not added: helps if you forget your password")
+            }
+            badge={
+              recovery.email
+                ? { text: t("✓ যাচাই করা", "✓ Verified"), className: "bg-emerald-100 text-emerald-800" }
+                : recovery.pending
+                  ? { text: t("অপেক্ষায়", "Waiting"), className: "bg-sky-50 text-sky-700" }
+                  : { text: t("যোগ করুন", "Add"), className: "bg-amber-100 text-amber-800" }
+            }
+            onClick={onRecovery}
           />
         )}
         {canPasskey && (
@@ -454,18 +555,6 @@ function SecuritySettings({ recovery }: { recovery: { email: string | null } | n
         )}
       </div>
       {passkeysOpen && <PasskeySheet onClose={() => setPasskeysOpen(false)} />}
-      {recoveryOpen && recovery && (
-        <RecoverySheet
-          current={recovery.email}
-          onClose={() => setRecoveryOpen(false)}
-          onDone={(m) => {
-            setRecoveryOpen(false);
-            toast(m);
-            // Show the saved (or removed) email in the row now.
-            router.refresh();
-          }}
-        />
-      )}
       {lockOpen && <LockSheet state={lock} onClose={() => setLockOpen(false)} onDone={(m) => { setLockOpen(false); toast(m); }} />}
     </div>
   );
@@ -911,19 +1000,134 @@ function NameSheet({ name, onClose, onSaved }: { name: string; onClose: () => vo
   );
 }
 
+/** Bangla digits typed on a Bangla keyboard count as the same digits. */
+const toLatinDigits = (v: string) => v.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6)).replace(/\D/g, "");
+
+/**
+ * Six boxes for a 6-digit code. Typing moves to the next box, Backspace to the one before, and
+ * a pasted (or autofilled) code fills them all at once.
+ */
+function CodeBoxes({
+  value,
+  onChange,
+  invalid,
+  disabled,
+  label,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+  invalid: boolean;
+  disabled: boolean;
+  label: string;
+}) {
+  const t = useT();
+  const boxes = useRef<(HTMLInputElement | null)[]>([]);
+  const focus = (i: number) => boxes.current[Math.max(0, Math.min(5, i))]?.focus();
+
+  // Opened on the code step, or cleared after a wrong code: the first empty box is ready to type.
+  useEffect(() => {
+    if (!disabled && value === "") focus(0);
+  }, [disabled, value]);
+
+  function put(i: number, typed: string) {
+    const digits = toLatinDigits(typed);
+    if (!digits) return;
+    // Several digits at once (paste, SMS-style autofill): fill from this box on.
+    const next = (value.slice(0, i) + digits).slice(0, 6);
+    onChange(next);
+    focus(next.length);
+  }
+
+  function key(i: number, e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      if (value[i]) onChange(value.slice(0, i) + value.slice(i + 1));
+      else if (i > 0) {
+        onChange(value.slice(0, i - 1) + value.slice(i));
+        focus(i - 1);
+      }
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      focus(i - 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      focus(i + 1);
+    }
+  }
+
+  return (
+    <div role="group" aria-label={label} className="flex justify-center gap-2">
+      {Array.from({ length: 6 }, (_, i) => {
+        const digit = value[i] ?? "";
+        const current = !disabled && i === Math.min(value.length, 5) && !invalid;
+        return (
+          <input
+            key={i}
+            ref={(el) => {
+              boxes.current[i] = el;
+            }}
+            value={digit}
+            disabled={disabled}
+            inputMode="numeric"
+            autoComplete={i === 0 ? "one-time-code" : "off"}
+            aria-label={t(`${i + 1} নম্বর সংখ্যা`, `Digit ${i + 1}`)}
+            aria-invalid={invalid || undefined}
+            onFocus={(e) => {
+              // Never type past a gap: the first empty box takes the digit.
+              if (i > value.length) focus(value.length);
+              else e.target.select();
+            }}
+            onChange={(e) => put(i, e.target.value.replace(digit, "") || e.target.value)}
+            onKeyDown={(e) => key(i, e)}
+            onPaste={(e) => {
+              e.preventDefault();
+              put(i, e.clipboardData.getData("text"));
+            }}
+            className={`font-num h-14 w-11 rounded-2xl border-2 text-center text-2xl font-bold caret-emerald-600 transition focus:outline-hidden disabled:opacity-60 ${
+              invalid
+                ? "border-rose-300 bg-rose-50 text-rose-700"
+                : digit
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : current
+                    ? "border-emerald-500 bg-white ring-4 ring-emerald-100"
+                    : "border-slate-200 bg-slate-50"
+            }`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * A phone account's recovery email: type it, get a 6-digit code there, enter the code. Until the
- * code is entered the old one (if any) stays in use.
+ * code is entered the old one (if any) stays in use. A code sent earlier and still good opens
+ * straight on the code step.
  */
-function RecoverySheet({ current, onClose, onDone }: { current: string | null; onClose: () => void; onDone: (message: string) => void }) {
+function RecoverySheet({ info, onClose, onDone }: { info: RecoveryInfo; onClose: () => void; onDone: (message: string) => void }) {
   const t = useT();
+  const lang = useLang();
   const { confirm } = useAppUI();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(info.pending ?? "");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [step, setStep] = useState<"email" | "code" | "done">(info.pending ? "code" : "email");
   const [error, setError] = useState("");
+  const [wrong, setWrong] = useState<number | null>(null);
+  const [dead, setDead] = useState(false);
   const [note, setNote] = useState("");
+  const [savedEmail, setSavedEmail] = useState("");
+  const [resendAt, setResendAt] = useState(() => (info.resendIn ? Date.now() + info.resendIn * 1000 : 0));
+  const [now, setNow] = useState(() => Date.now());
   const [busy, start] = useTransition();
+  const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  useEffect(() => {
+    if (!resendIn) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [resendIn]);
+
+  const clock = (s: number) => `${bn(Math.floor(s / 60), lang)}:${bn(s % 60, lang).padStart(2, bn(0, lang))}`;
 
   function send(e?: React.FormEvent) {
     e?.preventDefault();
@@ -931,21 +1135,46 @@ function RecoverySheet({ current, onClose, onDone }: { current: string | null; o
     start(async () => {
       const res = await sendRecoveryCode(email).catch(() => null);
       if (!res) return setError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
+      if (res.resendIn) {
+        setResendAt(Date.now() + res.resendIn * 1000);
+        setNow(Date.now());
+      }
       if (!res.ok) return setError(res.message);
       setNote(res.message);
+      setCode("");
+      setWrong(null);
+      setDead(false);
       setStep("code");
     });
   }
 
-  function verify(e: React.FormEvent) {
-    e.preventDefault();
+  function verify(full: string) {
+    if (busy || full.length !== 6) return;
     setError("");
     start(async () => {
-      const res = await verifyRecoveryCode(code).catch(() => null);
+      const res = await verifyRecoveryCode(full).catch(() => null);
       if (!res) return setError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
-      if (!res.ok) return setError(res.message);
-      onDone(res.message);
+      if (!res.ok) {
+        setError(res.message);
+        setNote("");
+        setWrong(res.triesLeft ?? null);
+        setDead(!!res.dead);
+        setCode("");
+        return;
+      }
+      setSavedEmail(res.email ?? email);
+      setStep("done");
     });
+  }
+
+  function typeCode(next: string) {
+    setCode(next);
+    if (wrong !== null || error) {
+      setWrong(null);
+      setError("");
+    }
+    // The last digit sends it: no extra tap needed.
+    if (next.length === 6) verify(next);
   }
 
   function remove() {
@@ -962,86 +1191,170 @@ function RecoverySheet({ current, onClose, onDone }: { current: string | null; o
 
   const field =
     "w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
+  const primary = "w-full rounded-2xl bg-emerald-600 py-3.5 text-base font-bold text-white transition hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500";
+
+  if (step === "done") {
+    return (
+      <Sheet title={t("রিকভারি ইমেইল", "Recovery email")} onClose={() => onDone("")} tall={false}>
+        <div className="space-y-5 p-5 text-center">
+          <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white">
+              <Check className="h-8 w-8" strokeWidth={3} />
+            </span>
+          </span>
+          <div className="space-y-1.5">
+            <p role="status" className="text-xl font-bold text-slate-900">
+              {t("রিকভারি ইমেইল চালু হয়েছে", "Recovery email is on")}
+            </p>
+            <p className="text-sm text-slate-600">
+              {t(
+                "পাসওয়ার্ড ভুলে গেলে লগইন পেজে \"পাসওয়ার্ড ভুলে গেছেন?\" চাপুন। রিসেট লিংক এই ইমেইলে যাবে।",
+                "If you forget your password, tap \"Forgot password?\" on the login page. The reset link will come to this email.",
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left">
+            <MailCheck className="h-5 w-5 shrink-0 text-emerald-700" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-bold text-slate-900">{savedEmail}</span>
+              <span className="block text-xs text-emerald-700">{t("যাচাই করা হয়েছে · আজ", "Verified · today")}</span>
+            </span>
+          </div>
+          <ul className="space-y-2 text-left text-sm text-slate-700">
+            <li className="flex gap-2">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              {t("এই ইমেইলে একটা নিশ্চিত করার মেইলও যাচ্ছে", "A confirmation mail is on its way to this email too")}
+            </li>
+            <li className="flex gap-2">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              {t("অ্যাকাউন্ট পেজে সবসময় দেখা যাবে", "You'll always see it on the Account page")}
+            </li>
+          </ul>
+          <button type="button" onClick={() => onDone("")} className={primary}>
+            {t("ঠিক আছে", "Done")}
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet title={t("রিকভারি ইমেইল", "Recovery email")} onClose={onClose} tall={false}>
-      <div className="space-y-3 p-5">
-        <p className="text-xs text-slate-500">
-          {t(
-            "পাসওয়ার্ড ভুলে গেলে লগইন পেজে \"পাসওয়ার্ড ভুলে গেছেন?\" চাপলে এই ইমেইলে নতুন পাসওয়ার্ড দেওয়ার লিংক যাবে।",
-            "If you forget your password, \"Forgot password?\" on the login page mails a link to this email to set a new one.",
-          )}
-        </p>
-        {current && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
-            <span className="min-w-0 truncate text-sm font-bold text-slate-800">{current}</span>
-            <button type="button" onClick={remove} disabled={busy} className="shrink-0 text-xs font-bold text-rose-600 disabled:opacity-60">
-              {t("মুছুন", "Remove")}
-            </button>
-          </div>
-        )}
-
-        {step === "email" ? (
-          <form onSubmit={send} className="space-y-3">
-            <label htmlFor="recoveryEmail" className="block text-sm font-bold text-slate-700">
-              {current ? t("নতুন ইমেইল", "New email") : t("আপনার ইমেইল", "Your email")}
-            </label>
-            <input
-              id="recoveryEmail"
-              type="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              className={field}
-            />
-            {error && (
-              <p role="alert" className="text-xs font-semibold text-rose-600">
-                {error}
-              </p>
+      {step === "email" ? (
+        <form onSubmit={send} className="space-y-3 p-5">
+          <p className="text-xs text-slate-500">
+            {t(
+              "পাসওয়ার্ড ভুলে গেলে লগইন পেজে \"পাসওয়ার্ড ভুলে গেছেন?\" চাপলে এই ইমেইলে নতুন পাসওয়ার্ড দেওয়ার লিংক যাবে।",
+              "If you forget your password, \"Forgot password?\" on the login page mails a link to this email to set a new one.",
             )}
-            <button type="submit" disabled={busy || !email.trim()} className="w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">
-              {busy ? t("পাঠানো হচ্ছে…", "Sending…") : t("কোড পাঠান", "Send code")}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={verify} className="space-y-3">
-            <p role="status" className="text-xs text-emerald-700">
-              {note}
-            </p>
-            <label htmlFor="recoveryCode" className="block text-sm font-bold text-slate-700">
-              {t(`${email}-এ পাঠানো ৬ অঙ্কের কোড`, `The 6-digit code sent to ${email}`)}
-            </label>
-            <input
-              id="recoveryCode"
-              autoFocus
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              className={`${field} font-num text-center text-2xl tracking-[0.4em]`}
-            />
-            {error && (
-              <p role="alert" className="text-xs font-semibold text-rose-600">
-                {error}
-              </p>
-            )}
-            <button type="submit" disabled={busy || code.length !== 6} className="w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">
-              {busy ? t("যাচাই হচ্ছে…", "Checking…") : t("যাচাই করুন", "Verify")}
-            </button>
-            <div className="flex justify-between text-xs font-semibold">
-              <button type="button" onClick={() => { setStep("email"); setCode(""); setError(""); }} className="text-slate-500">
-                {t("ইমেইল বদলান", "Change email")}
-              </button>
-              <button type="button" onClick={() => send()} disabled={busy} className="text-emerald-700 disabled:opacity-60">
-                {t("আবার কোড পাঠান", "Send again")}
+          </p>
+          {info.email && (
+            <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+              <MailCheck className="h-4 w-4 shrink-0 text-emerald-700" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-slate-800">{info.email}</span>
+                <span className="block text-[11px] font-semibold text-emerald-700">{t("✓ যাচাই করা, এখন চালু", "✓ Verified, in use")}</span>
+              </span>
+              <button type="button" onClick={remove} disabled={busy} className="shrink-0 px-1 py-2 text-xs font-bold text-rose-600 disabled:opacity-60">
+                {t("মুছুন", "Remove")}
               </button>
             </div>
-          </form>
-        )}
-      </div>
+          )}
+          <label htmlFor="recoveryEmail" className="block text-sm font-bold text-slate-700">
+            {info.email ? t("নতুন ইমেইল", "New email") : t("আপনার ইমেইল", "Your email")}
+          </label>
+          <input
+            id="recoveryEmail"
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@example.com"
+            className={field}
+          />
+          {error && (
+            <p role="alert" className="text-xs font-semibold text-rose-600">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={busy || !email.trim()} className={primary}>
+            {busy ? t("পাঠানো হচ্ছে…", "Sending…") : t("কোড পাঠান", "Send code")}
+          </button>
+        </form>
+      ) : (
+        <div className="space-y-5 p-5">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+            <MailCheck className="h-8 w-8" />
+          </span>
+          <div className="space-y-1 text-center">
+            <p className="text-xl font-bold text-slate-900">{t("ইমেইলে কোড পাঠানো হয়েছে", "We emailed you a code")}</p>
+            <p className="text-sm text-slate-600">
+              {t("৬ সংখ্যার কোডটি লিখুন। পাঠানো হয়েছে", "Enter the 6-digit code sent to")}
+              <span className="block truncate font-bold text-slate-900">{maskEmail(email)}</span>
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <CodeBoxes value={code} onChange={typeCode} invalid={wrong !== null || dead} disabled={busy || dead} label={t("যাচাই কোড", "Verification code")} />
+            {error ? (
+              <div role="alert" className="flex gap-2.5 rounded-2xl bg-rose-50 px-3.5 py-3">
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-rose-700">{error}</span>
+                  {wrong !== null && !dead && (
+                    <span className="block text-xs text-rose-700">
+                      {t(`আর ${bn(wrong, lang)} বার চেষ্টা করা যাবে। আবার লিখুন।`, `${wrong} ${wrong === 1 ? "try" : "tries"} left. Type it again.`)}
+                    </span>
+                  )}
+                </span>
+              </div>
+            ) : (
+              <p role="status" className="text-center text-xs text-slate-500">
+                {busy ? t("যাচাই হচ্ছে…", "Checking…") : note || t("কপি করা কোড পেস্ট করলে সব ঘর একসাথে ভরে যাবে", "Paste a copied code to fill every box at once")}
+              </p>
+            )}
+          </div>
+
+          {dead ? (
+            <button type="button" onClick={() => send()} disabled={busy || resendIn > 0} className={primary}>
+              {resendIn > 0 ? t(`নতুন কোড পাঠানো যাবে ${clock(resendIn)} পরে`, `New code in ${clock(resendIn)}`) : t("নতুন কোড পাঠান", "Send a new code")}
+            </button>
+          ) : (
+            <button type="button" onClick={() => verify(code)} disabled={busy || code.length !== 6} className={primary}>
+              {busy ? t("যাচাই হচ্ছে…", "Checking…") : t("যাচাই করুন", "Verify")}
+            </button>
+          )}
+
+          <div className="space-y-1 text-center">
+            {!dead &&
+              (resendIn > 0 ? (
+                <p className="flex items-center justify-center gap-1.5 text-sm text-slate-600">
+                  <Clock className="h-4 w-4 text-slate-400" />
+                  {t("আবার পাঠানো যাবে", "Send again in")} <span className="font-num font-bold text-slate-900">{clock(resendIn)}</span> {t("পরে", "")}
+                </p>
+              ) : (
+                <button type="button" onClick={() => send()} disabled={busy} className="px-2 py-2.5 text-sm font-bold text-emerald-700 disabled:opacity-60">
+                  {t("আবার কোড পাঠান", "Send the code again")}
+                </button>
+              ))}
+            <button
+              type="button"
+              onClick={() => {
+                setStep("email");
+                setCode("");
+                setError("");
+                setWrong(null);
+                setDead(false);
+              }}
+              className="block w-full px-2 py-2.5 text-sm font-semibold text-slate-500"
+            >
+              {t("ইমেইল বদলান", "Change email")}
+            </button>
+            <p className="text-[11px] text-slate-500">{t("কোড ১০ মিনিট কাজ করবে · Spam ফোল্ডারও দেখুন", "The code works for 10 minutes · check Spam too")}</p>
+          </div>
+        </div>
+      )}
     </Sheet>
   );
 }

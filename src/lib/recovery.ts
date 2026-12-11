@@ -7,7 +7,7 @@ import { LEGACY_PHONE_EMAIL_DOMAIN, phoneFromEmail, phoneToEmail } from "./phone
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
 /** Sends allowed: at most one per GAP seconds, PER_DAY in a Dhaka day. */
-const CODE_GAP = 60;
+export const CODE_GAP = 60;
 const RESET_GAP = 120;
 const PER_DAY = 5;
 
@@ -25,11 +25,7 @@ export function sameHash(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** "r•••@gmail.com", to show which inbox without spelling it out. */
-export const maskEmail = (email: string) => {
-  const [name, domain] = email.split("@");
-  return `${name.slice(0, 1)}•••@${domain}`;
-};
+export { maskEmail } from "./mask-email";
 
 export interface RecoveryRow {
   user_id: string;
@@ -74,3 +70,20 @@ export async function recoveryForPhone(admin: SupabaseClient, phone: string): Pr
 
 /** The app's own address, for links in mail. Never taken from the request: its Host can be forged. */
 export const appUrl = () => (process.env.APP_URL || "https://bdwallet.vercel.app").replace(/\/$/, "");
+
+/**
+ * What the Account page shows of a recovery row: the proven email, and an email whose code can
+ * still be entered (not expired, tries left), with the seconds until another code may be sent.
+ */
+export function recoveryView(
+  row: Pick<RecoveryRow, "email" | "verified_at" | "pending_email" | "code_hash" | "code_expires_at" | "code_tries" | "code_sent_at"> | null,
+) {
+  const now = Date.now();
+  const live = !!(row?.pending_email && row.code_hash && row.code_expires_at && new Date(row.code_expires_at).getTime() > now && row.code_tries < CODE_TRIES);
+  return {
+    email: row?.verified_at ? row.email : null,
+    pending: live ? row!.pending_email : null,
+    resendIn: live && row?.code_sent_at ? Math.max(0, Math.ceil(CODE_GAP - (now - new Date(row.code_sent_at).getTime()) / 1000)) : 0,
+    triesLeft: live ? CODE_TRIES - row!.code_tries : CODE_TRIES,
+  };
+}
