@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
 import { useT } from "@/components/LangProvider";
+import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
@@ -66,6 +67,8 @@ function LoginCard() {
   const resetExpired = params.get("error") === "reset";
   // A password-reset email was asked for (shown instead of the form's error).
   const [resetSent, setResetSent] = useState(false);
+  // For a phone number: what the server said (the same whether or not it has a recovery email).
+  const [resetNote, setResetNote] = useState("");
 
   // "choose" is the first screen (Google first); "form" is phone/email with a password.
   // A reset link that failed opens straight on the email form, to ask for a new one.
@@ -201,13 +204,20 @@ function LoginCard() {
   async function forgotPassword() {
     setFormError("");
     setResetSent(false);
+    setResetNote("");
     if (method === "phone") {
-      setFormError(
-        t(
-          "মোবাইল নম্বরের অ্যাকাউন্টে SMS ছাড়া পাসওয়ার্ড রিসেট করা যায় না। কোনো ফোনে লগইন করা থাকলে সেখানে অ্যাকাউন্ট পেজ থেকে পাসওয়ার্ড বদলান। ইমেইল দিয়ে খোলা অ্যাকাউন্ট হলে নিচ থেকে ইমেইল বেছে নিন।",
-          "A mobile-number account can't reset its password without SMS. If you're still logged in on a phone, change it on the Account page there. For an email account, switch to email below.",
-        ),
-      );
+      // A phone account's reset link goes to its recovery email, if one was added.
+      if (!normalizedPhone) {
+        setFormError(t("সঠিক মোবাইল নম্বর দিন (যেমন 1712345678)।", "Enter a valid mobile number (e.g. 1712345678)."));
+        return;
+      }
+      setLoading(true);
+      const res = await requestPhoneReset(normalizedPhone).catch(() => null);
+      setLoading(false);
+      if (!res) return setFormError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
+      if (!res.ok) return setFormError(res.message);
+      setResetNote(res.message);
+      setResetSent(true);
       return;
     }
     const email = phone.trim().toLowerCase();
@@ -484,10 +494,11 @@ function LoginCard() {
 
         {resetSent && (
           <p role="status" className="-mb-2 rounded-2xl bg-[#e3f1ea] px-4 py-3 text-sm text-[#0b6b4a]">
-            {t(
-              "এই ইমেইলে অ্যাকাউন্ট থাকলে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি এই ফোনের এই ব্রাউজারেই খুলুন। না পেলে Spam দেখুন।",
-              "If there's an account with this email, a link to set a new password is on its way. Open it in this browser on this phone. Check Spam if you don't see it.",
-            )}
+            {resetNote ||
+              t(
+                "এই ইমেইলে অ্যাকাউন্ট থাকলে পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি এই ফোনের এই ব্রাউজারেই খুলুন। না পেলে Spam দেখুন।",
+                "If there's an account with this email, a link to set a new password is on its way. Open it in this browser on this phone. Check Spam if you don't see it.",
+              )}
           </p>
         )}
 
