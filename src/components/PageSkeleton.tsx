@@ -24,7 +24,12 @@ export type SkeletonVariant =
   | "split"
   | "year"
   | "zakat"
-  | "form";
+  | "form"
+  | "chat"
+  | "voice";
+
+/** Screens that fill the height themselves, with their controls pinned to the bottom. */
+const FULL_HEIGHT: SkeletonVariant[] = ["chat", "voice"];
 
 /** One grey shape. */
 function Bone({ className }: { className: string }) {
@@ -456,12 +461,78 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
       </div>
     </div>
   ),
+
+  // AI chat: two round buttons around the title, a few messages, the box to type in.
+  chat: () => (
+    <div className="flex h-full flex-col bg-shell">
+      <div className="flex shrink-0 items-center gap-1.5 px-4 pb-3 pt-4">
+        <Bone className="h-11 w-11 shrink-0 rounded-full" />
+        <div className="flex flex-1 flex-col items-center gap-1.5">
+          <Bone className="h-4 w-28 rounded-md" />
+          <Bone className="h-3 w-40 rounded-md" />
+        </div>
+        <Bone className="h-11 w-11 shrink-0 rounded-full" />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-4xl border-t border-line bg-ai">
+        <div className="flex flex-1 flex-col gap-3.5 px-4 py-4">
+          <Bone className="h-10 w-3/5 self-end rounded-[18px] rounded-br-md" />
+          <div className="flex items-end gap-2.5">
+            <Bone className="h-5 w-5 shrink-0 rounded-full" />
+            <Bone className="h-16 w-4/5 rounded-[18px]" />
+          </div>
+          <Bone className="h-10 w-1/2 self-end rounded-[18px] rounded-br-md" />
+          <div className="flex items-end gap-2.5">
+            <Bone className="h-5 w-5 shrink-0 rounded-full" />
+            <Bone className="h-10 w-2/3 rounded-[18px]" />
+          </div>
+        </div>
+        <div className="shrink-0 px-4 pb-9 pt-1">
+          <div className="card-shadow flex flex-col gap-3 rounded-2xl border border-line bg-card px-3 pb-3 pt-3.5">
+            <Bone className="mx-1.5 h-4 w-40 rounded-md" />
+            <div className="flex justify-between">
+              <Bone className="h-10 w-10 rounded-full" />
+              <Bone className="h-10 w-10 rounded-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  ),
+
+  // Voice: back button and title, today's entries, then the big mic between two small buttons.
+  voice: () => (
+    <div className="flex h-full flex-col bg-ai">
+      <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4">
+        <Bone className="h-11 w-11 shrink-0 rounded-full" />
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Bone className="h-3 w-24 rounded-md" />
+          <Bone className="h-5 w-36 rounded-lg" />
+        </div>
+        <Bone className="h-11 w-11 shrink-0 rounded-full" />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col justify-end px-4">
+        <div className="divide-y divide-slate-100 rounded-[22px] border border-line bg-white px-4">
+          {[0, 1, 2].map((i) => (
+            <Row key={i} i={i} icon="h-2.5 w-2.5 rounded-full" className="py-3.5" />
+          ))}
+        </div>
+      </div>
+      <div className="grid shrink-0 grid-cols-3 items-end px-6 pb-6 pt-6">
+        {["h-12 w-12", "h-23.5 w-23.5", "h-12 w-12"].map((size, i) => (
+          <div key={i} className="flex flex-col items-center gap-2">
+            <Bone className={`rounded-full ${size}`} />
+            <Bone className="h-2.5 w-14 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  ),
 };
 
 export default async function PageSkeleton({ variant }: { variant: SkeletonVariant }) {
   const t = await getT();
   return (
-    <div aria-busy="true" className="pb-6">
+    <div aria-busy="true" className={FULL_HEIGHT.includes(variant) ? "h-full" : "pb-6"}>
       {SCREENS[variant]()}
       <span className="sr-only">{t("লোড হচ্ছে…", "Loading…")}</span>
     </div>
