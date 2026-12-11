@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, RotateCcw, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
@@ -10,8 +10,8 @@ import { useLang, useT } from "./LangProvider";
 import { nameIn } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
 import { bn, dayLabel, isDate, todayDhaka } from "@/lib/format";
-import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
-import { enqueue } from "@/lib/offline-queue";
+import { isWallet, WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
+import { dequeue, enqueue, restoreQueued, updateQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import CategoryPicker from "./CategoryPicker";
 import { useIsOffline } from "@/lib/use-offline";
@@ -41,10 +41,18 @@ interface Confirm {
   kind?: "delete" | "reopen";
 }
 
+/** A button in a toast, such as "ফেরান" after a delete. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface AppUI {
   /** Opens the "নতুন হিসাব" sheet, or the edit sheet when a transaction is given. */
   openEntry: (mode?: Mode, tx?: EditableTx) => void;
-  toast: (message: string) => void;
+  /** Opens the entry sheet on an entry still waiting offline, to change it before it is sent. */
+  editQueued: (item: QueuedItem) => void;
+  toast: (message: string, action?: ToastAction) => void;
   confirm: (c: Confirm) => void;
 }
 
@@ -58,22 +66,24 @@ export function useAppUI() {
 
 export default function AppUIProvider({ children }: { children: ReactNode }) {
   const t = useT();
-  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; key: number } | null>(null);
-  const [toastText, setToastText] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; queued?: QueuedItem; key: number } | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ text: string; action?: ToastAction } | null>(null);
   const [ask, setAsk] = useState<Confirm | null>(null);
   const [asking, startAsk] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toast = useCallback((message: string) => {
-    setToastText(message);
+  const toast = useCallback((message: string, action?: ToastAction) => {
+    setToastMsg({ text: message, action });
     if (timer.current) clearTimeout(timer.current);
-    // Longer messages (budget warnings) stay up longer.
-    timer.current = setTimeout(() => setToastText(null), message.length > 40 ? 5000 : 2400);
+    // Longer messages (budget warnings), and ones with a button to reach, stay up longer.
+    timer.current = setTimeout(() => setToastMsg(null), action ? 6000 : message.length > 40 ? 5000 : 2400);
   }, []);
 
   const ui = useMemo<AppUI>(
     () => ({
       openEntry: (mode = "expense", tx) => setSheet({ mode: tx ? tx.kind : mode, tx, key: Date.now() }),
+      editQueued: (queued) =>
+        setSheet({ mode: queued.kind === "transfer" ? "transfer" : queued.input.mode, queued, key: Date.now() }),
       toast,
       confirm: setAsk,
     }),
@@ -86,7 +96,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
 
       {/* The sheet reads the category catalog, which may still be on its way. */}
       <Suspense fallback={null}>
-        {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} onClose={() => setSheet(null)} toast={toast} />}
+        {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} queued={sheet.queued} onClose={() => setSheet(null)} toast={toast} />}
       </Suspense>
 
       {ask && (
@@ -132,13 +142,25 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
         role="status"
         aria-live="polite"
         className={`pointer-events-none absolute bottom-24 left-1/2 z-60 -translate-x-1/2 transition-all duration-300 ${
-          toastText ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
+          toastMsg ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
         }`}
       >
-        {toastText && (
+        {toastMsg && (
           <div className="flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:max-w-88">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            {toastText}
+            <span>{toastMsg.text}</span>
+            {toastMsg.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toastMsg.action?.run();
+                  setToastMsg(null);
+                }}
+                className="pointer-events-auto -my-1 shrink-0 rounded-lg px-2 py-1 font-bold text-emerald-300 hover:bg-white/10"
+              >
+                {toastMsg.action.label}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -156,35 +178,42 @@ const MODE_TEXT: Record<Mode, string> = {
 function EntrySheet({
   mode: initialMode,
   tx,
+  queued,
   onClose,
   toast,
 }: {
   mode: Mode;
   tx?: EditableTx;
+  /** An entry still waiting offline: the sheet then changes it in the queue, not on the server. */
+  queued?: QueuedItem;
   onClose: () => void;
-  toast: (m: string) => void;
+  toast: (m: string, action?: ToastAction) => void;
 }) {
   const router = useRouter();
   const catalog = useCatalog();
   const t = useT();
   const lang = useLang();
+  // A waiting entry's own values, to start from.
+  const qe = queued?.kind === "entry" ? queued.input : undefined;
+  const qt = queued?.kind === "transfer" ? queued.input : undefined;
+  const qWallet = (w: string | undefined) => (isWallet(w) ? w : undefined);
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
-  const [category, setCategory] = useState(tx?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
-  const [sub, setSub] = useState<string | null>(tx?.sub ?? null);
+  const [amount, setAmount] = useState(tx ? String(tx.amount) : queued ? String(queued.input.amount) : "");
+  const [category, setCategory] = useState(tx?.category ?? qe?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
+  const [sub, setSub] = useState<string | null>(tx?.sub ?? qe?.sub ?? null);
   const [picking, setPicking] = useState(false);
-  const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? "cash");
+  const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? qWallet(qe?.wallet ?? qt?.from) ?? "cash");
   const [walletOpen, setWalletOpen] = useState(false);
-  const [toWallet, setToWallet] = useState<WalletId>("bkash");
+  const [toWallet, setToWallet] = useState<WalletId>(qWallet(qt?.to) ?? "bkash");
   const [toOpen, setToOpen] = useState(false);
-  const [fee, setFee] = useState("");
-  const [direction, setDirection] = useState<"lent" | "borrowed">("lent");
-  const [person, setPerson] = useState("");
-  const [dueOn, setDueOn] = useState("");
+  const [fee, setFee] = useState(qt?.fee ? String(qt.fee) : "");
+  const [direction, setDirection] = useState<"lent" | "borrowed">(qe?.direction ?? "lent");
+  const [person, setPerson] = useState(qe?.person ?? "");
+  const [dueOn, setDueOn] = useState(qe?.dueOn ?? "");
   // A due's wallet; "none" for one that never touched a wallet (an old due written down now).
-  const [dueWallet, setDueWallet] = useState<WalletId | "none">("cash");
-  const [date, setDate] = useState(tx?.date ?? todayDhaka());
-  const [note, setNote] = useState(tx?.note ?? "");
+  const [dueWallet, setDueWallet] = useState<WalletId | "none">(qe?.mode === "due" ? (qWallet(qe.wallet) ?? "none") : "cash");
+  const [date, setDate] = useState(tx?.date ?? queued?.input.date ?? todayDhaka());
+  const [note, setNote] = useState(tx?.note ?? queued?.input.note ?? "");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const offline = useIsOffline();
@@ -213,6 +242,26 @@ function EntrySheet({
     void enqueue(item);
     onClose();
     toast(t("অফলাইনে রাখা হলো, নেট এলে নিজে থেকে সেভ হবে", "Kept offline; it will save when you're back online"));
+  }
+
+  /** A waiting entry: its new values replace the old in the queue, to be sent as they are now. */
+  function keepEdited(content: QueuedContent) {
+    if (!queued) return;
+    if (!updateQueued(queued.id, content)) {
+      setError(t("এটি এর মধ্যেই সেভ হয়ে গেছে। এখন হিসাবের তালিকা থেকে এডিট করুন।", "This was saved meanwhile. Edit it from your entries now."));
+      return;
+    }
+    onClose();
+    toast(t("বদল রাখা হলো, নেট এলে এভাবেই সেভ হবে", "Changed; it will save like this when you're back online"));
+  }
+
+  /** Deletes a waiting entry, with a moment to take it back. */
+  function dropQueued() {
+    if (!queued) return;
+    const item = queued;
+    dequeue(item.id);
+    onClose();
+    toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
   }
 
   function addQuick(n: number) {
@@ -253,6 +302,7 @@ function EntrySheet({
         return;
       }
       const transfer = { from: wallet, to: toW, amount: value, fee: charge ?? 0, date, note };
+      if (queued) return keepEdited({ kind: "transfer", input: transfer });
       if (offline) return keepOffline({ kind: "transfer", input: transfer });
       // One id for this save, kept if it has to wait offline, so it is never saved twice.
       const clientId = crypto.randomUUID();
@@ -283,6 +333,7 @@ function EntrySheet({
       direction,
       dueOn,
     };
+    if (queued) return keepEdited({ kind: "entry", input });
     // An edit is never kept to send later: sent after a newer edit, it would undo that one.
     if (offline && tx) {
       setError(t("এডিট করতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Editing needs a connection. Please try again when you're back online."));
@@ -327,7 +378,9 @@ function EntrySheet({
 
   return (
     <Sheet
-      title={tx ? t("হিসাব সম্পাদনা করুন", "Edit entry") : t("নতুন হিসাব যোগ করুন", "Add an entry")}
+      title={
+        tx ? t("হিসাব সম্পাদনা করুন", "Edit entry") : queued ? t("অফলাইন হিসাব এডিট", "Edit offline entry") : t("নতুন হিসাব যোগ করুন", "Add an entry")
+      }
       onClose={onClose}
       header={
         <div className="flex items-center justify-between gap-2">
@@ -375,6 +428,12 @@ function EntrySheet({
       }
     >
       <form onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-5">
+        {queued && (
+          <p className="flex items-center gap-2 rounded-xl bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">
+            <CloudOff className="h-4 w-4 shrink-0" />
+            {t("অফলাইনে রাখা হিসাব · নেট এলে এভাবেই সেভ হবে", "Kept offline · it will save like this when you're back online")}
+          </p>
+        )}
         <div className="text-center">
           <label htmlFor="entryAmount" className="sr-only">
             {t("টাকার পরিমাণ", "Amount")}
@@ -384,7 +443,7 @@ function EntrySheet({
             <input
               id="entryAmount"
               inputMode="decimal"
-              autoFocus={!tx}
+              autoFocus={!tx && !queued}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0"
@@ -554,13 +613,25 @@ function EntrySheet({
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
-        >
-          {pending ? t("সংরক্ষণ হচ্ছে…", "Saving…") : t("সংরক্ষণ করুন", "Save")}
-        </button>
+        <div className="flex gap-2">
+          {queued && (
+            <button
+              type="button"
+              onClick={dropQueued}
+              aria-label={t("এই অফলাইন হিসাব মুছুন", "Delete this offline entry")}
+              className="flex w-13 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 transition hover:bg-rose-100"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={pending}
+            className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
+          >
+            {pending ? t("সংরক্ষণ হচ্ছে…", "Saving…") : queued ? t("বদল রাখুন", "Keep changes") : t("সংরক্ষণ করুন", "Save")}
+          </button>
+        </div>
       </form>
     </Sheet>
   );
