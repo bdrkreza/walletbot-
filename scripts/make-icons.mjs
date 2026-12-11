@@ -1,4 +1,4 @@
-// Draws the app icon (stacked cards on a green gradient) into every file browsers and phones ask for.
+// Draws the app icon (a wallet with a sound wave, on a green gradient) into every file browsers and phones ask for.
 // Run after changing the drawing: node scripts/make-icons.mjs
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -8,20 +8,19 @@ const root = new URL("../", import.meta.url);
 
 const GRADIENT = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#064e3b"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs>`;
 
-const CARDS = `<rect x="24" y="20" width="52" height="34" rx="7" fill="#fff" fill-opacity="0.22"/>
-<rect x="20" y="32" width="60" height="38" rx="8" fill="#fff" fill-opacity="0.45"/>
-<rect x="16" y="45" width="68" height="40" rx="9" fill="#fff"/>
-<rect x="24" y="54" width="12" height="9" rx="2" fill="#fbbf24"/>
-<rect x="24" y="74" width="30" height="4" rx="2" fill="#cbd5e1"/>`;
+/** A wallet with a sound wave in it: "keep your accounts just by talking". */
+const VOICE = `<path d="M24 38l34-9v9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22" y="38" width="56" height="38" rx="9" fill="#fff"/>
+<g stroke="#12805a" stroke-width="4.5" stroke-linecap="round"><path d="M36 52v10"/><path d="M44 47v20"/><path d="M52 50v14"/><path d="M60 54v6"/></g>`;
 
 const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${GRADIENT}${body}</svg>`;
 
 /** Rounded tile, transparent corners: browser tab and the manifest's ordinary icons. */
-const rounded = svg(`<rect width="100" height="100" rx="22" fill="url(#g)"/>${CARDS}`);
+const rounded = svg(`<rect width="100" height="100" rx="22" fill="url(#g)"/>${VOICE}`);
 /** Square tile: iOS and Android round the corners themselves. */
-const square = svg(`<rect width="100" height="100" fill="url(#g)"/>${CARDS}`);
-/** Square tile with the cards shrunk into the circle Android may crop a maskable icon to. */
-const maskable = svg(`<rect width="100" height="100" fill="url(#g)"/><g transform="translate(11 11) scale(0.78)">${CARDS}</g>`);
+const square = svg(`<rect width="100" height="100" fill="url(#g)"/>${VOICE}`);
+/** For Android to crop (a circle on the splash screen): the square tile, as the wallet already sits inside the safe circle. */
+const maskable = square;
 
 const png = (source, size, path) =>
   sharp(Buffer.from(source), { density: (72 * size) / 100 })

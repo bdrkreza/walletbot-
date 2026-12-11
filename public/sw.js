@@ -17,7 +17,8 @@
 // after something was saved (any POST from the app), at most every CORE_EVERY. Every kept page
 // carries the time it was saved (SAVED_AT), shown in the offline bar.
 
-const STATIC = "static-v2";
+// Raised when a file keeps its name but changes (the app icon): phones then drop the old copies.
+const STATIC = "static-v3";
 const PAGES = "pages-v3";
 /** Files kept in STATIC at most: each deploy adds new ones, the oldest go first. */
 const STATIC_MAX = 400;
