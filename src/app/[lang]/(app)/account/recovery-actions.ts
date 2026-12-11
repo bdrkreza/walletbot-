@@ -70,7 +70,11 @@ export async function sendRecoveryCode(rawEmail: string): Promise<RecoveryResult
     },
     { onConflict: "user_id" },
   );
-  if (error) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  if (error) {
+    // Shown in the Vercel logs, to see why without guessing.
+    console.error("recovery code save failed", error.code, error.message);
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
 
   try {
     await sendMail({
