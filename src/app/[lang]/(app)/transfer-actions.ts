@@ -18,6 +18,8 @@ export interface TransferInput {
   fee: number;
   date: string;
   note: string;
+  /** An id made on the phone for the new transfer: a second send of it saves nothing new. */
+  clientId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,6 +48,14 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
   const failed = { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
 
   const supabase = await createClient();
+  const clientId = typeof input.clientId === "string" && UUID.test(input.clientId) ? input.clientId : null;
+  const saved = { ok: true, message: t("ট্রান্সফার সংরক্ষিত হয়েছে", "Transfer saved") };
+
+  // Sent before (a retry, or another tab): it is there already, charge and all.
+  if (clientId) {
+    const { data: known } = await supabase.from("transfers").select("id").eq("id", clientId).maybeSingle();
+    if (known) return saved;
+  }
 
   // The charge first, so the transfer can point at it.
   let feeTxId: string | null = null;
@@ -75,6 +85,7 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
   }
 
   const { error } = await supabase.from("transfers").insert({
+    ...(clientId ? { id: clientId } : {}),
     from_wallet: input.from,
     to_wallet: input.to,
     amount,
@@ -85,6 +96,8 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
   });
   if (error) {
     if (feeTxId) await supabase.from("transactions").delete().eq("id", feeTxId);
+    // Saved meanwhile by another send of the same transfer: this one's charge is gone again.
+    if (error.code === "23505" && clientId) return saved;
     if (missingTable(error)) {
       return { ok: false, message: t("ট্রান্সফার এখনো চালু হয়নি (ডাটাবেস আপডেট দরকার)।", "Transfers aren't set up yet (the database needs updating).") };
     }

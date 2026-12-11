@@ -732,7 +732,8 @@ export default function ChatClient({
                   lastDay = day;
                   separator = (
                     <div className="text-center">
-                      <span className="rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-semibold text-muted">
+                      {/* "Today" can turn into "Yesterday" between the server's render and the phone's, around midnight. */}
+                      <span suppressHydrationWarning className="rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-semibold text-muted">
                         {dayLabel(day, now, lang)}
                       </span>
                     </div>

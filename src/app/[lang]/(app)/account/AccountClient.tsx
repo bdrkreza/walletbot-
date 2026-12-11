@@ -210,7 +210,7 @@ export default function AccountClient({
 
       <LanguagePicker />
 
-      <form action="/auth/signout" method="post" className={CARD}>
+      <form action="/auth/signout" method="post" onSubmit={() => removeLock()} className={CARD}>
         <button className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-rose-50">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
             <LogOut className="h-4 w-4" />
@@ -332,23 +332,29 @@ function SecuritySettings() {
   async function togglePush() {
     if (pushBusy) return;
     setPushBusy(true);
-    if (pushOn) {
-      await disablePush();
-      setPushOn(false);
-      toast(t("রাতের রিমাইন্ডার বন্ধ হয়েছে", "Nightly reminder is off"));
-    } else {
-      const res = await enablePush(lang);
-      setPushOn(res === "on");
-      if (res === "on") setNotifyNow("granted");
-      toast(
-        res === "on"
-          ? t("প্রতি রাত ১০টায় মনে করিয়ে দেবে, যদি সেদিন কিছু না লেখেন", "You'll get a nudge at 10 pm on days you haven't added anything")
-          : res === "denied"
-            ? t("ব্রাউজারের সেটিং থেকে নোটিফিকেশন চালু করুন", "Allow notifications in your browser settings")
-            : t("চালু করা গেল না, পরে আবার চেষ্টা করুন", "Couldn't turn it on, try again later"),
-      );
+    try {
+      if (pushOn) {
+        await disablePush();
+        setPushOn(false);
+        toast(t("রাতের রিমাইন্ডার বন্ধ হয়েছে", "Nightly reminder is off"));
+      } else {
+        const res = await enablePush(lang);
+        setPushOn(res === "on");
+        if (res === "on") setNotifyNow("granted");
+        toast(
+          res === "on"
+            ? t("প্রতি রাত ১০টায় মনে করিয়ে দেবে, যদি সেদিন কিছু না লেখেন", "You'll get a nudge at 10 pm on days you haven't added anything")
+            : res === "denied"
+              ? t("ব্রাউজারের সেটিং থেকে নোটিফিকেশন চালু করুন", "Allow notifications in your browser settings")
+              : t("চালু করা গেল না, পরে আবার চেষ্টা করুন", "Couldn't turn it on, try again later"),
+        );
+      }
+    } catch {
+      toast(t("নেট সংযোগ নেই, পরে আবার চেষ্টা করুন", "No connection, try again later"));
+    } finally {
+      // Never left spinning after a failure.
+      setPushBusy(false);
     }
-    setPushBusy(false);
   }
 
   async function turnOnNotify() {

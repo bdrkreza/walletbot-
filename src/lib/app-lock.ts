@@ -17,6 +17,8 @@ interface StoredLock {
   hash: string;
   /** WebAuthn credential id (base64url) for fingerprint / face unlock, if set up. */
   bio?: string;
+  /** How many digits the PIN has (locks set up before this was kept: unknown). */
+  len?: number;
 }
 
 /** Adds the "locked" class before the first paint, so nothing shows before the PIN. */
@@ -69,7 +71,7 @@ export function subscribeLock(onChange: () => void) {
 export async function setPin(pin: string) {
   if (!isValidPin(pin)) throw new Error("invalid pin");
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  write({ salt: b64(salt), hash: await hashPin(pin, salt), bio: read()?.bio });
+  write({ salt: b64(salt), hash: await hashPin(pin, salt), bio: read()?.bio, len: pin.length });
   markUnlocked();
 }
 
@@ -78,6 +80,9 @@ export async function checkPin(pin: string): Promise<boolean> {
   if (!lock) return true;
   return (await hashPin(pin, unb64(lock.salt))) === lock.hash;
 }
+
+/** The PIN's number of digits, or null when not known. */
+export const pinLength = () => read()?.len ?? null;
 
 export function removeLock() {
   write(null);

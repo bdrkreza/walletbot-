@@ -32,6 +32,11 @@ export interface EntryInput {
   direction?: "lent" | "borrowed";
   /** For a due: when it is to be paid back (YYYY-MM-DD), or empty. */
   dueOn?: string;
+  /**
+   * For a new entry: an id made on the phone, used as the new row's id. Sending the same entry
+   * again (a retry after a lost answer, two tabs sending the offline queue) then saves it once.
+   */
+  clientId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,6 +47,11 @@ const validDate = (d: string) =>
 
 /** Every page shows money, so refresh them all. */
 const refreshAll = () => revalidatePath("/[lang]", "layout");
+
+/** The new row's id from the phone, when it sent a valid one. */
+const newId = (clientId: unknown) => (typeof clientId === "string" && UUID.test(clientId) ? { id: clientId } : {});
+/** The row is already there: the same entry was sent before. */
+const alreadySaved = (error: { code?: string } | null) => error?.code === "23505";
 
 /** Adds or edits a transaction, or adds a debt, from the "নতুন হিসাব" sheet. */
 export async function saveEntry(input: EntryInput): Promise<ActionResult> {
@@ -67,10 +77,11 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
       note: note || (direction === "lent" ? t("ধার দেওয়া হয়েছে", "Lent") : t("ধার নেওয়া হয়েছে", "Borrowed")),
       occurred_on: input.date,
     };
+    Object.assign(debt, newId(input.clientId));
     let { error } = await supabase.from("debts").insert(dueOn ? { ...debt, due_on: dueOn } : debt);
     // The due date's migration has not run yet: save the due without it.
     if (dueOn && missingColumn(error, "due_on")) ({ error } = await supabase.from("debts").insert(debt));
-    if (error) return failed(t);
+    if (error && !alreadySaved(error)) return failed(t);
     refreshAll();
     return { ok: true, message: t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added") };
   }
@@ -117,7 +128,8 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated"), warning: await warn() };
   }
 
-  const { error } = await writeTx({ ...row, source: "text" }, (v) => supabase.from("transactions").insert(v));
+  const { error } = await writeTx({ ...row, ...newId(input.clientId), source: "text" }, (v) => supabase.from("transactions").insert(v));
+  if (alreadySaved(error)) return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved") };
   if (error) return failed(t);
   refreshAll();
   return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"), warning: await warn() };

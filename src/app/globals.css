@@ -256,7 +256,8 @@
 }
 
 /* App lock: the screens stay hidden until the PIN is given (components/AppLock covers them). */
-.locked main, .locked nav, .locked header { visibility: hidden; }
+.locked main, .locked nav, .locked header, .locked [data-app-shell] { visibility: hidden; }
+.locked [data-app-lock] { visibility: visible; }
 
 /* ---------- Dark mode ----------
  * The screens are written with light-theme utilities (bg-white, text-slate-900, ...). In dark mode

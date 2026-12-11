@@ -137,8 +137,14 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
   async function undo() {
     if (!saved) return;
     setUndoing(true);
-    const res = await undoSaved(saved.ids);
-    setUndoing(false);
+    let res;
+    try {
+      res = await undoSaved(saved.ids);
+    } catch {
+      res = { ok: false, message: t("নেট সংযোগ নেই, ফেরানো যায়নি। আবার চেষ্টা করুন।", "No connection, couldn't undo. Please try again.") };
+    } finally {
+      setUndoing(false);
+    }
     toast(res.message);
     if (res.ok) {
       setSaved(null);

@@ -2,7 +2,7 @@
 
 import { Delete, Fingerprint, Lock } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { checkPin, lockState, markLocked, markUnlocked, removeLock, RELOCK_MS, subscribeLock, unlockWithBio } from "@/lib/app-lock";
+import { checkPin, lockState, markLocked, markUnlocked, pinLength, removeLock, RELOCK_MS, subscribeLock, unlockWithBio } from "@/lib/app-lock";
 import { useT } from "./LangProvider";
 
 /** Whether the <html> element carries the "locked" class (set before paint by the lock script). */
@@ -15,15 +15,22 @@ const lockedNow = () => document.documentElement.classList.contains("locked");
 
 /**
  * The PIN screen over the app while it is locked, and the relock after the app has been in the
- * background for a minute. Renders nothing when no lock is set up.
+ * background for a minute. Renders nothing when no lock is set up. `fullPage` covers the whole
+ * window, for pages outside the app's frame such as the printable report.
  */
-export default function AppLock() {
+export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
   const t = useT();
   const state = useSyncExternalStore(subscribeLock, lockState, () => "none" as const);
   const locked = useSyncExternalStore(subscribeLockedClass, lockedNow, () => false);
   const [pin, setPin] = useState("");
   const [wrong, setWrong] = useState(false);
   const checking = useRef(0);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // The PIN pad takes focus, so the keyboard and screen readers start here, not behind it.
+  useEffect(() => {
+    if (state !== "none" && locked) panel.current?.focus();
+  }, [state, locked]);
 
   // Hidden for a while: ask again when it comes back.
   useEffect(() => {
@@ -51,7 +58,7 @@ export default function AppLock() {
     if (ok) {
       setPin("");
       markUnlocked();
-    } else if (next.length === 6) {
+    } else if (next.length >= (pinLength() ?? 6)) {
       setWrong(true);
       setPin("");
     }
@@ -67,7 +74,15 @@ export default function AppLock() {
   const key = "flex h-16 items-center justify-center rounded-2xl text-2xl font-bold text-slate-900 transition active:scale-95 active:bg-slate-200 hover:bg-slate-100";
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t("অ্যাপ লক", "App lock")} className="absolute inset-0 z-80 flex flex-col items-center justify-center bg-shell px-8">
+    <div
+      ref={panel}
+      tabIndex={-1}
+      data-app-lock
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("অ্যাপ লক", "App lock")}
+      className={`${fullPage ? "fixed" : "absolute"} inset-0 z-80 flex flex-col items-center justify-center bg-shell px-8 outline-none`}
+    >
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg">
         <Lock className="h-7 w-7" />
       </span>

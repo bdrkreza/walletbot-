@@ -5,25 +5,50 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
-import { bn } from "@/lib/format";
-import { dequeue, readQueue, serverQueue, subscribeQueue } from "@/lib/offline-queue";
+import { bn, money } from "@/lib/format";
+import { dequeue, ownItems, readQueue, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
 import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
 import { useT } from "./LangProvider";
 
+/** Sends at most one tab's worth at a time: other tabs leave it to the one sending. */
+const SYNC_LOCK = "walletbot:offline-sync";
+
+async function oneTabAtATime(run: () => Promise<void>) {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    await navigator.locks.request(SYNC_LOCK, { ifAvailable: true }, async (lock) => {
+      if (lock) await run();
+    });
+  } else {
+    await run();
+  }
+}
+
+/** "৳ 500 · খাবার", so a refused entry can be recognised and written again. */
+const describe = (item: QueuedItem) =>
+  item.kind === "entry"
+    ? [money(item.input.amount), item.input.category || item.input.person, item.input.note].filter(Boolean).join(" · ")
+    : `${money(item.input.amount)} · ${item.input.from} → ${item.input.to}`;
+
 /**
  * The offline bar, and the sender for entries saved without a connection: once the app is back
- * online they go to the server one by one, oldest first. Also registers the service worker that
- * lets the app open without a connection.
+ * online they go to the server one by one, oldest first, only into the account they were made in.
+ * Also registers the service worker that lets the app open without a connection.
  */
 export default function OfflineSync() {
   const t = useT();
   const router = useRouter();
   const { toast } = useAppUI();
   const offline = useIsOffline();
-  const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
+  const allQueued = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
+  const [me, setMe] = useState<string | null>(null);
+  const queue = ownItems(allQueued, me);
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
+
+  useEffect(() => {
+    void sessionUserId().then(setMe);
+  }, []);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
@@ -31,32 +56,42 @@ export default function OfflineSync() {
   }, []);
 
   useEffect(() => {
-    if (offline || queue.length === 0 || busy.current) return;
+    if (offline || !me || queue.length === 0 || busy.current) return;
     busy.current = true;
     setSending(true);
     void (async () => {
       let sent = 0;
-      let failed = 0;
-      for (const item of readQueue()) {
-        try {
-          const res = item.kind === "entry" ? await saveEntry(item.input) : await saveTransfer(item.input);
-          // A rejected entry (e.g. its category was deleted) would never go through: drop it and say so.
-          dequeue(item.id);
-          if (res.ok) sent++;
-          else failed++;
-        } catch {
-          break; // Still no connection: try again next time.
+      const refused: string[] = [];
+      await oneTabAtATime(async () => {
+        // Read again inside the lock: another tab may have sent some meanwhile.
+        for (const item of ownItems(readQueue(), me)) {
+          try {
+            // The item's id becomes the row's id, so a second send of it saves nothing new.
+            const res =
+              item.kind === "entry"
+                ? await saveEntry({ ...item.input, clientId: item.id })
+                : await saveTransfer({ ...item.input, clientId: item.id });
+            dequeue(item.id);
+            if (res.ok) sent++;
+            // Refused (say, its category was deleted since): it can never go through as it is, so
+            // say exactly which one, for it to be written again.
+            else refused.push(`${describe(item)}: ${res.message}`);
+          } catch {
+            break; // Still no connection: try again next time.
+          }
         }
-      }
+      });
       busy.current = false;
       setSending(false);
       if (sent) {
         toast(t(`অফলাইনের ${bn(sent)}টি হিসাব সেভ হয়েছে`, `${sent} offline ${sent === 1 ? "entry" : "entries"} saved`));
         router.refresh();
       }
-      if (failed) toast(t(`${bn(failed)}টি অফলাইন হিসাব সেভ করা যায়নি`, `${failed} offline ${failed === 1 ? "entry" : "entries"} couldn't be saved`));
+      if (refused.length) {
+        toast(t(`এই অফলাইন হিসাব সেভ হয়নি, আবার লিখুন: ${refused.join("; ")}`, `Not saved, please add again: ${refused.join("; ")}`));
+      }
     })();
-  }, [offline, queue.length, router, t, toast]);
+  }, [offline, me, queue.length, router, t, toast]);
 
   if (!offline && !sending) return null;
   return (

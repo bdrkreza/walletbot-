@@ -9,6 +9,7 @@ import { tFor } from "@/lib/i18n";
 import { getTransactions, getTransfersBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
+import AppLock from "@/components/AppLock";
 import PrintBar from "./PrintButton";
 
 type Params = Promise<{ m?: string }>;
@@ -18,9 +19,12 @@ export const metadata: Metadata = { title: "My Wallet · Report" };
 /** A month's statement laid out for paper: the browser's print dialog saves it as a PDF. */
 export default function ReportPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={null}>
-      <Report searchParams={searchParams} />
-    </Suspense>
+    <>
+      <Suspense fallback={null}>
+        <Report searchParams={searchParams} />
+      </Suspense>
+      <AppLock fullPage />
+    </>
   );
 }
 

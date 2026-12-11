@@ -108,7 +108,11 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
                 disabled={asking}
                 onClick={() =>
                   startAsk(async () => {
-                    await ask.onConfirm();
+                    try {
+                      await ask.onConfirm();
+                    } catch {
+                      toast(t("নেট সংযোগ নেই, হয়নি। আবার চেষ্টা করুন।", "No connection, nothing changed. Please try again."));
+                    }
                     setAsk(null);
                   })
                 }
@@ -201,7 +205,7 @@ function EntrySheet({
 
   /** No connection: keep it in this browser; OfflineSync sends it once the app is back online. */
   function keepOffline(item: Parameters<typeof enqueue>[0]) {
-    enqueue(item);
+    void enqueue(item);
     onClose();
     toast(t("অফলাইনে রাখা হলো, নেট এলে নিজে থেকে সেভ হবে", "Kept offline; it will save when you're back online"));
   }
@@ -218,6 +222,19 @@ function EntrySheet({
       setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
       return;
     }
+    // The server's limits, checked here too: an entry kept offline is only checked when sent.
+    if (value >= 1e9) {
+      setError(t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount."));
+      return;
+    }
+    if (!isDate(date)) {
+      setError(t("তারিখটি ঠিক নয়।", "Enter a valid date."));
+      return;
+    }
+    if (mode === "due" && !person.trim()) {
+      setError(t("ব্যক্তির নাম দিন।", "Enter the person's name."));
+      return;
+    }
     setError("");
     if (mode === "transfer") {
       const charge = parseAmountInput(fee);
@@ -225,10 +242,22 @@ function EntrySheet({
         setError(t("চার্জের অঙ্কটি ঠিক নয়।", "Enter a valid charge."));
         return;
       }
+      if (charge !== null && charge >= 1e9) {
+        setError(t("চার্জের অঙ্কটি ঠিক নয়।", "Enter a valid charge."));
+        return;
+      }
       const transfer = { from: wallet, to: toW, amount: value, fee: charge ?? 0, date, note };
       if (offline) return keepOffline({ kind: "transfer", input: transfer });
+      // One id for this save, kept if it has to wait offline, so it is never saved twice.
+      const clientId = crypto.randomUUID();
       start(async () => {
-        const res = await saveTransfer(transfer);
+        let res;
+        try {
+          res = await saveTransfer({ ...transfer, clientId });
+        } catch {
+          // No answer (a weak connection the phone still calls online): keep it, don't lose it.
+          return keepOffline({ kind: "transfer", input: transfer, id: clientId });
+        }
         if (!res.ok) return setError(res.message);
         onClose();
         toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
@@ -237,8 +266,17 @@ function EntrySheet({
     }
     const input: EntryInput = { id: tx?.id, mode, amount: value, date, note, category, sub, wallet, person, direction, dueOn };
     if (offline) return keepOffline({ kind: "entry", input });
+    const clientId = tx?.id ? undefined : crypto.randomUUID();
     start(async () => {
-      const res = await saveEntry(input);
+      let res;
+      try {
+        res = await saveEntry({ ...input, clientId });
+      } catch {
+        // No answer: a new entry waits offline (same id, so it saves once); an edit can't wait.
+        if (clientId) return keepOffline({ kind: "entry", input, id: clientId });
+        setError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
+        return;
+      }
       if (!res.ok) {
         setError(res.message);
         return;
