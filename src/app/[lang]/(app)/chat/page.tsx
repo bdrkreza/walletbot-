@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { currentMonth, todayDhaka } from "@/lib/format";
 import { getChatHistory, getOpenDebts, getTransactions, type HistoryMsg } from "@/lib/queries";
@@ -7,7 +8,7 @@ import ChatClient, { type ChatContext } from "./ChatClient";
 
 export default function ChatPage() {
   return (
-    <Suspense fallback={<div className="h-full bg-ai" />}>
+    <Suspense fallback={<PageSkeleton variant="chat" />}>
       <Chat />
     </Suspense>
   );

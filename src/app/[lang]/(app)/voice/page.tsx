@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { getLang } from "@/lib/i18n-server";
 import { currentMonth, todayDhaka, weekdayLine } from "@/lib/format";
@@ -7,7 +8,7 @@ import VoiceClient from "./VoiceClient";
 
 export default function VoicePage() {
   return (
-    <Suspense fallback={<div className="h-full bg-ai" />}>
+    <Suspense fallback={<PageSkeleton variant="voice" />}>
       <Voice />
     </Suspense>
   );
