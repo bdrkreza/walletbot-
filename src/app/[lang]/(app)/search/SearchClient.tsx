@@ -107,12 +107,6 @@ export default function SearchClient({
     if (v) exportQuery.set(k, v);
   }
 
-  const ranges = [
-    { label: t("৩০ দিন", "30 days"), from: addDays(today, -29) },
-    { label: t("৯০ দিন", "90 days"), from: addDays(today, -89) },
-    { label: t("এ বছর", "This year"), from: `${today.slice(0, 4)}-01-01` },
-    { label: t("১ বছর", "1 year"), from: addDays(today, -364) },
-  ];
 
   /** Shows a whole month; this month keeps the address clean. */
   const goMonth = (m: string) => setParams(m === thisMonth ? { from: null, to: null } : { from: `${m}-01`, to: monthEnd(m) });
@@ -269,7 +263,6 @@ export default function SearchClient({
           cat={cat}
           minText={minText}
           maxText={maxText}
-          ranges={ranges}
           onApply={(change) => {
             setFiltersOpen(false);
             setParams(change);
@@ -366,7 +359,6 @@ function FilterSheet({
   cat,
   minText,
   maxText,
-  ranges,
   onApply,
   onClose,
 }: {
@@ -376,7 +368,6 @@ function FilterSheet({
   cat: string;
   minText: string;
   maxText: string;
-  ranges: { label: string; from: string }[];
   onApply: (change: Record<string, string | null>) => void;
   onClose: () => void;
 }) {
@@ -406,46 +397,151 @@ function FilterSheet({
   function reset() {
     setFrom(start);
     setTo(end);
+    setPicking(false);
+    setView(thisMonth);
     setCat("");
     setMin("");
     setMax("");
   }
 
+  // Four usual periods as chips; any other is tapped on the calendar: first the start, then the end.
+  const lastMonth = shiftMonth(thisMonth, -1);
+  const presets: { id: string; label: string; from: string; to: string }[] = [
+    { id: "today", label: t("আজ", "Today"), from: today, to: today },
+    { id: "week", label: t("৭ দিন", "7 days"), from: addDays(today, -6), to: today },
+    { id: "month", label: t("এই মাস", "This month"), from: start, to: end },
+    { id: "last", label: t("গত মাস", "Last month"), from: `${lastMonth}-01`, to: monthEnd(lastMonth) },
+  ];
+  const [lo, hi] = dFrom <= dTo ? [dFrom, dTo] : [dTo, dFrom];
+  const preset = presets.find((x) => x.from === lo && x.to === hi)?.id ?? null;
+  const [view, setView] = useState((hi > today ? today : hi).slice(0, 7));
+  /** True after the first tap on the calendar, until the end day is tapped. */
+  const [picking, setPicking] = useState(false);
+
+  function tapDay(day: string) {
+    if (!picking) {
+      setFrom(day);
+      setTo(day);
+      setPicking(true);
+    } else {
+      if (day < dFrom) setFrom(day);
+      else setTo(day);
+      setPicking(false);
+    }
+  }
+
+  // "১৩ ডিসে", "১ – ৩১ ডিসে" or "২৮ নভে – ৫ ডিসে".
+  const rangeText =
+    lo === hi
+      ? shortDate(lo, lang)
+      : lo.slice(0, 7) === hi.slice(0, 7)
+        ? `${bn(Number(lo.slice(8, 10)), lang)} – ${shortDate(hi, lang)}`
+        : `${shortDate(lo, lang)} – ${shortDate(hi, lang)}`;
+  const dayCount = Math.round((Date.parse(`${hi}T12:00:00Z`) - Date.parse(`${lo}T12:00:00Z`)) / 86_400_000) + 1;
+
+  const blanks = new Date(`${view}-01T12:00:00Z`).getUTCDay();
+  const monthDays = Number(monthEnd(view).slice(8, 10));
+  const weekdays = lang === "en" ? ["S", "M", "T", "W", "T", "F", "S"] : ["র", "সো", "ম", "বু", "বৃ", "শু", "শ"];
+  const prevView = shiftMonth(view, -1);
+  const nextView = shiftMonth(view, 1);
+
   const chip = (on: boolean) =>
-    `shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ring-1 transition ${
-      on ? "bg-emerald-600 text-white ring-emerald-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-emerald-300"
+    `inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-bold transition ${
+      on ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
     }`;
+  const navBtn =
+    "flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition hover:text-emerald-700 disabled:opacity-40 disabled:hover:text-slate-600";
 
   return (
     <Sheet title={t("ফিল্টার", "Filters")} onClose={onClose} tall={false}>
       <div className="space-y-4 px-5 pb-4 pt-3.5">
         <div>
-          <span className="mb-1.5 block text-xs font-bold text-slate-500">{t("সময়", "Period")}</span>
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" aria-pressed={dFrom === start && dTo === end} onClick={() => { setFrom(start); setTo(end); }} className={chip(dFrom === start && dTo === end)}>
-              {t("এই মাস", "This month")}
-            </button>
-            {ranges.map((r) => {
-              const on = dFrom === r.from && dTo === today;
-              return (
-                <button key={r.label} type="button" aria-pressed={on} onClick={() => { setFrom(r.from); setTo(today); }} className={chip(on)}>
-                  {r.label}
-                </button>
-              );
-            })}
+          <span className="mb-2 block text-xs font-bold text-slate-500">{t("সময়", "Period")}</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t("সময় বাছাই", "Pick a period")}>
+            {presets.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={preset === x.id && !picking}
+                onClick={() => {
+                  setFrom(x.from);
+                  setTo(x.to);
+                  setPicking(false);
+                  setView(x.to > today ? thisMonth : x.to.slice(0, 7));
+                }}
+                className={chip(preset === x.id && !picking)}
+              >
+                {x.label}
+              </button>
+            ))}
           </div>
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <label className="text-xs font-semibold text-slate-500">
-              {t("শুরু", "From")}
-              <input type="date" value={dFrom} max={dTo} onChange={(e) => e.target.value && setFrom(e.target.value)} className={field} />
-            </label>
-            <label className="text-xs font-semibold text-slate-500">
-              {t("শেষ", "To")}
-              <input type="date" value={dTo} min={dFrom} onChange={(e) => e.target.value && setTo(e.target.value)} className={field} />
-            </label>
+
+          <div className="mt-3 rounded-2xl border border-slate-200 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setView(prevView)}
+                aria-label={t(`আগের মাস: ${monthLabel(prevView)}`, `Previous month: ${monthLabel(prevView, "en")}`)}
+                className={navBtn}
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="text-sm font-bold text-slate-900" aria-live="polite">
+                {monthLabel(view, lang)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setView(nextView)}
+                disabled={nextView > thisMonth}
+                aria-label={t(`পরের মাস: ${monthLabel(nextView)}`, `Next month: ${monthLabel(nextView, "en")}`)}
+                className={navBtn}
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-y-0.5 text-center" role="group" aria-label={t("তারিখ বাছুন: প্রথমে শুরু, তারপর শেষ", "Pick dates: the start, then the end")}>
+              {weekdays.map((w, i) => (
+                <span key={i} className="py-1 text-[11px] font-bold text-slate-400" aria-hidden="true">
+                  {w}
+                </span>
+              ))}
+              {Array.from({ length: blanks }, (_, i) => (
+                <span key={`b${i}`} />
+              ))}
+              {Array.from({ length: monthDays }, (_, i) => {
+                const day = `${view}-${String(i + 1).padStart(2, "0")}`;
+                const isEnd = day === lo || day === hi;
+                const inside = day > lo && day < hi;
+                const future = day > today;
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    disabled={future}
+                    aria-pressed={isEnd || inside}
+                    aria-label={shortDate(day, lang)}
+                    onClick={() => tapDay(day)}
+                    className={`font-num h-9 text-[13px] font-semibold transition ${
+                      isEnd
+                        ? "rounded-xl bg-emerald-700 text-white"
+                        : inside
+                          ? "bg-emerald-50 text-emerald-700"
+                          : future
+                            ? "text-slate-300"
+                            : `rounded-xl text-slate-800 hover:bg-slate-100 ${day === today ? "ring-[1.5px] ring-inset ring-emerald-600" : ""}`
+                    }`}
+                  >
+                    {bn(i + 1, lang)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-400">
-            {shortDate(dFrom <= dTo ? dFrom : dTo, lang)} – {shortDate(dFrom <= dTo ? dTo : dFrom, lang)}
+          <p className="mt-2 flex items-center justify-between text-xs text-slate-500" aria-live="polite">
+            <span>{picking ? t("এবার শেষের দিনে চাপুন", "Now tap the last day") : t("বাছা হয়েছে", "Picked")}</span>
+            <span className="font-num font-bold text-slate-900">
+              {rangeText} · {t(`${bn(dayCount)} দিন`, `${dayCount} ${dayCount === 1 ? "day" : "days"}`)}
+            </span>
           </p>
         </div>
         <label className="block text-xs font-semibold text-slate-500">
