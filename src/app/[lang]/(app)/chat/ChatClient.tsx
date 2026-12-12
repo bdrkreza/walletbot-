@@ -26,6 +26,7 @@ import {
   EllipsisVertical,
   FileUp,
   HandCoins,
+  Images,
   Keyboard,
   Languages,
   LayoutGrid,
@@ -299,6 +300,8 @@ export default function ChatClient({
   const nextId = useRef(history.length + 1);
   const endRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
+  // No `capture` on this one: it opens the gallery, for a photo taken earlier or a payment screenshot.
+  const galleryRef = useRef<HTMLInputElement>(null);
   const speech = useSpeech((text) => void send(text, "voice"));
   // The AI needs the server: offline, what is typed stays in the box until it can be sent, and
   // entries go in by the + button's form, which keeps them for later (the offline bar says so).
@@ -624,6 +627,11 @@ export default function ChatClient({
       onClick: () => photoRef.current?.click(),
     },
     {
+      label: t("গ্যালারি থেকে ছবি", "Photo from gallery"),
+      icon: Images,
+      onClick: () => galleryRef.current?.click(),
+    },
+    {
       label: t("ফর্মে যোগ", "Add with form"),
       icon: PenLine,
       onClick: () => openEntry(),
@@ -648,6 +656,17 @@ export default function ChatClient({
         type="file"
         accept="image/*"
         capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void sendPhoto(file);
+        }}
+      />
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
