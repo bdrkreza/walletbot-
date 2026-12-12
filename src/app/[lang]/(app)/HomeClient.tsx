@@ -384,12 +384,12 @@ export default function HomeClient({
                 onClick={tapMain}
                 aria-pressed={mainShown}
                 aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
-                className="relative block h-12 w-62 overflow-hidden rounded-full bg-white text-left text-slate-900 shadow-sm transition-transform active:scale-[0.98]"
+                className="relative block h-10 w-62 overflow-hidden rounded-full bg-white text-left text-slate-900 shadow-sm transition-transform active:scale-[0.98]"
               >
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-y-0 left-0 right-12 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
-                    mainValue.length > 11 ? "text-xl" : "text-2xl"
+                  className={`absolute inset-y-0 left-0 right-10 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
+                    mainValue.length > 11 ? "text-lg" : "text-xl"
                   }`}
                   style={{ clipPath: mainShown ? "inset(0)" : "inset(0 100% 0 0)" }}
                 >
@@ -397,14 +397,14 @@ export default function HomeClient({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-y-0 left-12 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
+                  className={`absolute inset-y-0 left-10 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
                 >
                   {t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
                 </span>
                 <span
                   aria-hidden="true"
-                  className="absolute left-1 top-1 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
-                  style={{ transform: mainShown ? "translateX(12.5rem) rotate(360deg)" : "none" }}
+                  className="absolute left-1 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-base font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
+                  style={{ transform: mainShown ? "translateX(13rem) rotate(360deg)" : "none" }}
                 >
                   ৳
                 </span>
@@ -914,26 +914,28 @@ function FoldToggle({ open, onToggle }: { open: boolean; onToggle: () => void })
 
 function HeroPill({ label, value, tone, href }: { label: string; value: string; tone: "income" | "expense"; href: string }) {
   const Icon = tone === "income" ? ArrowDownLeft : ArrowUpRight;
+  // Longer amounts step down in size, so the whole number still fits the tile.
+  const size = value.length > 13 ? "text-[13px]" : value.length > 10 ? "text-[15px]" : "text-lg";
   return (
     <Link
       href={href}
-      className="flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/12 p-2.5 backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
+      className="relative flex flex-col items-start rounded-2xl border border-white/15 bg-white/12 px-2.5 py-2 backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
     >
-      <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+      {/* The icon sits in the corner beside the label row only, so the amount keeps the tile's
+          whole width. */}
+      <span
+        className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg ${
           tone === "income" ? "bg-emerald-400/25 text-emerald-200" : "bg-rose-400/25 text-rose-200"
         }`}
+        aria-hidden="true"
       >
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="min-w-0">
-        {/* The arrow sits by the label, so the amount keeps the tile's full width. */}
-        <span className="flex items-center gap-0.5 text-[11px] leading-tight text-emerald-100">
-          {label}
-          <ChevronRight className="h-3 w-3 shrink-0 text-white/60" aria-hidden="true" />
-        </span>
-        <span className="font-num block truncate text-sm font-bold text-white">{value}</span>
-      </div>
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className="flex min-h-6 items-center gap-0.5 pr-8 text-[11px] leading-tight text-emerald-100">
+        {label}
+        <ChevronRight className="h-3 w-3 shrink-0 text-white/60" aria-hidden="true" />
+      </span>
+      <span className={`font-num block max-w-full truncate font-extrabold leading-tight text-white ${size}`}>{value}</span>
     </Link>
   );
 }
