@@ -914,26 +914,28 @@ function FoldToggle({ open, onToggle }: { open: boolean; onToggle: () => void })
 
 function HeroPill({ label, value, tone, href }: { label: string; value: string; tone: "income" | "expense"; href: string }) {
   const Icon = tone === "income" ? ArrowDownLeft : ArrowUpRight;
+  // Longer amounts step down in size, so the whole number still fits the tile.
+  const size = value.length > 13 ? "text-[13px]" : value.length > 10 ? "text-[15px]" : "text-lg";
   return (
     <Link
       href={href}
-      className="flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/12 p-2.5 backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
+      className="relative flex flex-col items-start rounded-2xl border border-white/15 bg-white/12 px-2.5 py-2 backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
     >
-      <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+      {/* The icon sits in the corner beside the label row only, so the amount keeps the tile's
+          whole width. */}
+      <span
+        className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg ${
           tone === "income" ? "bg-emerald-400/25 text-emerald-200" : "bg-rose-400/25 text-rose-200"
         }`}
+        aria-hidden="true"
       >
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="min-w-0">
-        {/* The arrow sits by the label, so the amount keeps the tile's full width. */}
-        <span className="flex items-center gap-0.5 text-[11px] leading-tight text-emerald-100">
-          {label}
-          <ChevronRight className="h-3 w-3 shrink-0 text-white/60" aria-hidden="true" />
-        </span>
-        <span className="font-num block truncate text-sm font-bold text-white">{value}</span>
-      </div>
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className="flex min-h-6 items-center gap-0.5 pr-8 text-[11px] leading-tight text-emerald-100">
+        {label}
+        <ChevronRight className="h-3 w-3 shrink-0 text-white/60" aria-hidden="true" />
+      </span>
+      <span className={`font-num block max-w-full truncate font-extrabold leading-tight text-white ${size}`}>{value}</span>
     </Link>
   );
 }
