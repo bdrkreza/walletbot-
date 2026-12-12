@@ -325,7 +325,8 @@ export default function ChatClient({
   }, [draft]);
 
   // A message handed over from another page arrives here once; so does text shared into the
-  // installed app from another app (a bKash/Nagad SMS), sent to /chat?text=… by the manifest.
+  // installed app from another app (a bKash/Nagad SMS), sent on to /chat?text=… by the service
+  // worker (manifest share_target, public/sw.js), and a shared photo, as /chat?shared=photo.
   // Places where the person chose to type (the voice screen's "Type" button, the app icon's
   // chat shortcut) open /chat?write=1: the text box takes focus, so the keyboard comes up.
   // Safari on iPhone only opens the keyboard for a tap on the box itself, so there the cursor
@@ -338,7 +339,15 @@ export default function ChatClient({
       boxRef.current?.focus();
       return;
     }
-    const shared = [params.get("title"), params.get("text")]
+    // A photo shared from another app: the service worker kept it (public/sw.js, receiveShare).
+    // Taken once and deleted, so a reload does not send it again.
+    const sharedPhoto = params.get("shared");
+    if (sharedPhoto) {
+      window.history.replaceState(null, "", window.location.pathname);
+      void takeSharedPhoto(sharedPhoto === "photo");
+      return;
+    }
+    const shared =[params.get("title"), params.get("text")]
       .filter((s) => s?.trim())
       .join("\n")
       .trim()
@@ -444,6 +453,37 @@ export default function ChatClient({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The photo shared into the app, from where the service worker left it; or why there is none. */
+  async function takeSharedPhoto(kept: boolean) {
+    let file: File | null = null;
+    if (kept && "caches" in window) {
+      try {
+        const cache = await caches.open("share-v1");
+        const res = await cache.match("/__shared-photo");
+        if (res) {
+          await cache.delete("/__shared-photo");
+          const blob = await res.blob();
+          file = new File([blob], "shared", { type: blob.type || "image/jpeg" });
+        }
+      } catch {
+        file = null;
+      }
+    }
+    if (file) return sendPhoto(file);
+    setMsgs((all) => [
+      ...all,
+      {
+        id: id(),
+        kind: "bot",
+        text: t(
+          "শেয়ার করা ছবিটি পাওয়া গেল না। আবার শেয়ার করুন, অথবা + চেপে \"গ্যালারি থেকে ছবি\" বেছে নিন।",
+          "The shared photo didn't arrive. Share it again, or tap + and choose \"Photo from gallery\".",
+        ),
+        at: Date.now(),
+      },
+    ]);
   }
 
   /** The bot's reply and the entries card for an answer from /api/parse or /api/receipt. */
