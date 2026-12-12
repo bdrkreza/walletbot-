@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
+import { Sheet } from "@/components/Sheet";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -57,7 +58,7 @@ export default function SearchClient({
   const month = to.slice(0, 7);
   const wholeMonth = from === `${month}-01` && to === monthEnd(month);
   const thisMonth = today.slice(0, 7);
-  const [filtersOpen, setFiltersOpen] = useState(!!(cat || minText || maxText || !wholeMonth));
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const filterCount = [cat, minText, maxText].filter(Boolean).length + (wholeMonth ? 0 : 1);
 
   /** Writes filters into the address, so the search can be shared, reloaded and exported. */
@@ -122,8 +123,6 @@ export default function SearchClient({
     `shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ring-1 transition ${
       active ? "bg-emerald-600 text-white ring-emerald-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-emerald-300"
     }`;
-  const input =
-    "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
 
   return (
     <div className="space-y-3.5 px-4 pb-6 pt-3">
@@ -263,67 +262,20 @@ export default function SearchClient({
       )}
 
       {filtersOpen && (
-        <div className="card-shadow space-y-3 rounded-2xl border border-slate-900/6 bg-white p-3.5">
-          <div>
-            <span className="mb-1.5 block text-[11px] font-bold text-slate-500">{t("সময়", "Period")}</span>
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-              {ranges.map((r) => (
-                <button
-                  key={r.label}
-                  type="button"
-                  onClick={() => setParams({ from: r.from, to: null })}
-                  className={chip(from === r.from && to === today)}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <label className="text-[11px] font-semibold text-slate-500">
-                {t("শুরু", "From")}
-                <input type="date" value={from} max={to} onChange={(e) => e.target.value && setParams({ from: e.target.value })} className={input} />
-              </label>
-              <label className="text-[11px] font-semibold text-slate-500">
-                {t("শেষ", "To")}
-                <input type="date" value={to} min={from} onChange={(e) => e.target.value && setParams({ to: e.target.value })} className={input} />
-              </label>
-            </div>
-          </div>
-          <label className="block text-[11px] font-semibold text-slate-500">
-            {t("খাত", "Category")}
-            <select value={cat} onChange={(e) => setParams({ cat: e.target.value || null })} className={input}>
-              <option value="">{t("সব খাত", "All categories")}</option>
-              {(["expense", "income"] as const).map((k) => (
-                <optgroup key={k} label={k === "expense" ? t("ব্যয়", "Expense") : t("আয়", "Income")}>
-                  {catalog.names(k).map((n) => (
-                    <option key={n} value={n}>
-                      {nameIn(n, lang)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-[11px] font-semibold text-slate-500">
-              {t("কমপক্ষে ৳", "Min ৳")}
-              <input inputMode="decimal" defaultValue={minText} onBlur={(e) => setParams({ min: e.target.value.trim() || null })} className={input} />
-            </label>
-            <label className="text-[11px] font-semibold text-slate-500">
-              {t("সর্বোচ্চ ৳", "Max ৳")}
-              <input inputMode="decimal" defaultValue={maxText} onBlur={(e) => setParams({ max: e.target.value.trim() || null })} className={input} />
-            </label>
-          </div>
-          {filterCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setParams({ cat: null, min: null, max: null, from: null, to: null })}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600"
-            >
-              <X className="h-3.5 w-3.5" /> {t("ফিল্টার মুছুন", "Clear filters")}
-            </button>
-          )}
-        </div>
+        <FilterSheet
+          from={from}
+          to={to}
+          today={today}
+          cat={cat}
+          minText={minText}
+          maxText={maxText}
+          ranges={ranges}
+          onApply={(change) => {
+            setFiltersOpen(false);
+            setParams(change);
+          }}
+          onClose={() => setFiltersOpen(false)}
+        />
       )}
 
       <div className="flex items-center justify-between rounded-2xl bg-white px-3.5 py-2.5 text-[11px] ring-1 ring-slate-100">
@@ -397,5 +349,143 @@ export default function SearchClient({
         ))
       )}
     </div>
+  );
+}
+
+const field =
+  "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
+
+/**
+ * The other filters in a sheet. Choices are kept here until "দেখুন", because the results
+ * reload with every change of period: changing the dates one by one would close the sheet.
+ */
+function FilterSheet({
+  from,
+  to,
+  today,
+  cat,
+  minText,
+  maxText,
+  ranges,
+  onApply,
+  onClose,
+}: {
+  from: string;
+  to: string;
+  today: string;
+  cat: string;
+  minText: string;
+  maxText: string;
+  ranges: { label: string; from: string }[];
+  onApply: (change: Record<string, string | null>) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const catalog = useCatalog();
+  const thisMonth = today.slice(0, 7);
+  const [start, end] = [`${thisMonth}-01`, monthEnd(thisMonth)];
+  const [dFrom, setFrom] = useState(from);
+  const [dTo, setTo] = useState(to);
+  const [dCat, setCat] = useState(cat);
+  const [dMin, setMin] = useState(minText);
+  const [dMax, setMax] = useState(maxText);
+
+  function apply() {
+    const [a, b] = dFrom <= dTo ? [dFrom, dTo] : [dTo, dFrom];
+    const usual = a === start && b === end;
+    onApply({
+      from: usual ? null : a,
+      to: usual ? null : b,
+      cat: dCat || null,
+      min: dMin.trim() || null,
+      max: dMax.trim() || null,
+    });
+  }
+
+  function reset() {
+    setFrom(start);
+    setTo(end);
+    setCat("");
+    setMin("");
+    setMax("");
+  }
+
+  const chip = (on: boolean) =>
+    `shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ring-1 transition ${
+      on ? "bg-emerald-600 text-white ring-emerald-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-emerald-300"
+    }`;
+
+  return (
+    <Sheet title={t("ফিল্টার", "Filters")} onClose={onClose} tall={false}>
+      <div className="space-y-4 px-5 pb-4 pt-3.5">
+        <div>
+          <span className="mb-1.5 block text-xs font-bold text-slate-500">{t("সময়", "Period")}</span>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={dFrom === start && dTo === end} onClick={() => { setFrom(start); setTo(end); }} className={chip(dFrom === start && dTo === end)}>
+              {t("এই মাস", "This month")}
+            </button>
+            {ranges.map((r) => {
+              const on = dFrom === r.from && dTo === today;
+              return (
+                <button key={r.label} type="button" aria-pressed={on} onClick={() => { setFrom(r.from); setTo(today); }} className={chip(on)}>
+                  {r.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <label className="text-xs font-semibold text-slate-500">
+              {t("শুরু", "From")}
+              <input type="date" value={dFrom} max={dTo} onChange={(e) => e.target.value && setFrom(e.target.value)} className={field} />
+            </label>
+            <label className="text-xs font-semibold text-slate-500">
+              {t("শেষ", "To")}
+              <input type="date" value={dTo} min={dFrom} onChange={(e) => e.target.value && setTo(e.target.value)} className={field} />
+            </label>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-400">
+            {shortDate(dFrom <= dTo ? dFrom : dTo, lang)} – {shortDate(dFrom <= dTo ? dTo : dFrom, lang)}
+          </p>
+        </div>
+        <label className="block text-xs font-semibold text-slate-500">
+          {t("খাত", "Category")}
+          <select value={dCat} onChange={(e) => setCat(e.target.value)} className={field}>
+            <option value="">{t("সব খাত", "All categories")}</option>
+            {(["expense", "income"] as const).map((k) => (
+              <optgroup key={k} label={k === "expense" ? t("ব্যয়", "Expense") : t("আয়", "Income")}>
+                {catalog.names(k).map((n) => (
+                  <option key={n} value={n}>
+                    {nameIn(n, lang)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs font-semibold text-slate-500">
+            {t("কমপক্ষে ৳", "Min ৳")}
+            <input inputMode="decimal" value={dMin} onChange={(e) => setMin(e.target.value)} className={field} />
+          </label>
+          <label className="text-xs font-semibold text-slate-500">
+            {t("সর্বোচ্চ ৳", "Max ৳")}
+            <input inputMode="decimal" value={dMax} onChange={(e) => setMax(e.target.value)} className={field} />
+          </label>
+        </div>
+      </div>
+      <div className="sticky bottom-0 flex gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+        <button
+          type="button"
+          onClick={reset}
+          className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200 hover:text-rose-600"
+        >
+          {t("মুছুন", "Clear")}
+        </button>
+        <button type="button" onClick={apply} className="min-h-11 flex-1 rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700">
+          {t("দেখুন", "Show")}
+        </button>
+      </div>
+    </Sheet>
   );
 }
