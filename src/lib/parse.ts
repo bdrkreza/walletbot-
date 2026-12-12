@@ -58,7 +58,10 @@ Rules:
 - amount: a positive number in taka. Understand Bangla digits (০-৯), words (পাঁচশো = 500, দেড় হাজার = 1500, দশ টাকা = 10) and shorthand (5k = 5000).
 - category and subcategory: pick the category from the list below for the entry's type, and the subcategory id in [brackets] that fits best, or "" when none clearly fits. For debts use category "ধার" and subcategory "".
 ${CATEGORY_LIST}
-- note: a very short Bangla label for the entry (e.g. "রিকশা ভাড়া").
+- note: a short Bangla label for the entry (e.g. "রিকশা ভাড়া").
+  When the user names what they bought or paid for, the note lists those things in their own words, not a general word for them
+  (e.g. "পাঙ্গাশ মাছ, কচু শাক, ভাত ৮০ টাকা" -> note "পাঙ্গাশ মাছ, কচু শাক, ভাত", not "খাবার"). Fix spelling, keep it under 80 characters.
+  Several things with one amount for all of them are one entry for that amount, not one entry each.
   Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
 - wallet: where the money was paid from or received into: "bkash" (বিকাশ, bKash), "nagad" (the Nagad mobile wallet: "নগদ অ্যাপ", "নগদ একাউন্টে", "Nagad"), "bank" (ব্যাংক, card, কার্ড), otherwise "cash" (ক্যাশ, হাতে, নগদে = in cash, or not said). For debts: the wallet the lent money left or the borrowed money came into ("cash" when it was handed over just now and no wallet is said); "none" when the message only notes down a debt from before or who owes whom (e.g. "সাকিব আমার কাছে ৫০০ পায়", "গত মাসে রহিম ১০০০ নিয়েছিল"), since no money moved now. Never "none" for expense or income.
@@ -280,6 +283,7 @@ const RECEIPT_NOTE = `
 
 The message is a photo: a shop receipt, a bill, or a bKash / Nagad / bank message or app screenshot.
 Read it and make entries. Usually that is one expense for the total paid (not one per line item), unless it clearly shows several separate payments.
+For the note, name the shop or the main items on it (e.g. "স্বপ্ন: চাল, ডাল, তেল"), under 80 characters.
 Use the date printed on it when there is one, else today. For a bKash/Nagad/bank screenshot, set wallet to that account; money received is income.
 If no amount can be read, return no entries and say so in reply.`;
 
