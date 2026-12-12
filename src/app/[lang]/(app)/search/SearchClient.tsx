@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Download, Hash, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -10,7 +10,7 @@ import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
-import { bn, dayLabel, money, shortDate } from "@/lib/format";
+import { bn, dayLabel, monthLabel, monthRange, money, shiftMonth, shortDate } from "@/lib/format";
 import type { TransferRow, TxRow } from "@/lib/queries";
 import { tagQuery, tagTotals } from "@/lib/tags";
 import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx-match";
@@ -23,6 +23,9 @@ const addDays = (date: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
+
+/** Last day of a month (YYYY-MM). */
+const monthEnd = (month: string) => addDays(monthRange(month)[1], -1);
 
 export default function SearchClient({
   rows,
@@ -50,7 +53,12 @@ export default function SearchClient({
   const { kind, wallet, cat } = f;
   const minText = params.get("min") ?? "";
   const maxText = params.get("max") ?? "";
-  const [filtersOpen, setFiltersOpen] = useState(!!(cat || minText || maxText || params.get("from")));
+  // The period is a month by default, stepped with the arrows; other periods come from the filters.
+  const month = to.slice(0, 7);
+  const wholeMonth = from === `${month}-01` && to === monthEnd(month);
+  const thisMonth = today.slice(0, 7);
+  const [filtersOpen, setFiltersOpen] = useState(!!(cat || minText || maxText || !wholeMonth));
+  const filterCount = [cat, minText, maxText].filter(Boolean).length + (wholeMonth ? 0 : 1);
 
   /** Writes filters into the address, so the search can be shared, reloaded and exported. */
   function setParams(change: Record<string, string | null>) {
@@ -105,6 +113,11 @@ export default function SearchClient({
     { label: t("১ বছর", "1 year"), from: addDays(today, -364) },
   ];
 
+  /** Shows a whole month; this month keeps the address clean. */
+  const goMonth = (m: string) => setParams(m === thisMonth ? { from: null, to: null } : { from: `${m}-01`, to: monthEnd(m) });
+  const prevMonth = wholeMonth ? shiftMonth(month, -1) : month;
+  const nextMonth = shiftMonth(month, 1);
+
   const chip = (active: boolean) =>
     `shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ring-1 transition ${
       active ? "bg-emerald-600 text-white ring-emerald-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-emerald-300"
@@ -119,15 +132,33 @@ export default function SearchClient({
       </Link>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold text-slate-900">{t("হিসাব খুঁজুন", "Search entries")}</h2>
-        <a
-          href={`/api/export?${exportQuery}`}
-          className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
-        >
-          <Download className="h-3.5 w-3.5" /> CSV
-        </a>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-label={filterCount ? t(`আরও ফিল্টার, ${bn(filterCount)}টি চালু`, `More filters, ${filterCount} on`) : t("আরও ফিল্টার", "More filters")}
+            className={`relative flex h-9 w-9 items-center justify-center rounded-xl ring-1 transition ${
+              filtersOpen ? "bg-emerald-50 text-emerald-700 ring-emerald-300" : "bg-white text-slate-500 ring-slate-200"
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            {filterCount > 0 && (
+              <span className="font-num absolute -right-1.5 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white" aria-hidden="true">
+                {bn(filterCount)}
+              </span>
+            )}
+          </button>
+          <a
+            href={`/api/export?${exportQuery}`}
+            className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
+          >
+            <Download className="h-3.5 w-3.5" /> CSV
+          </a>
+        </div>
       </div>
 
-      <div className="relative flex gap-2">
+      <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
@@ -138,20 +169,9 @@ export default function SearchClient({
           placeholder={t("নোট, খাত বা টাকা (যেমন: ভাড়া, ৫০০)", "Note, category or amount (e.g. rent, 500)")}
           className="w-full rounded-xl border border-slate-200/90 bg-white py-2.5 pl-9 pr-3 text-sm transition focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
         />
-        <button
-          type="button"
-          aria-expanded={filtersOpen}
-          onClick={() => setFiltersOpen((v) => !v)}
-          aria-label={t("ফিল্টার", "Filters")}
-          className={`flex w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition ${
-            filtersOpen ? "bg-emerald-50 text-emerald-700 ring-emerald-300" : "bg-white text-slate-500 ring-slate-200"
-          }`}
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-        </button>
       </div>
 
-      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="group" aria-label={t("ধরন", "Type")}>
+      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-200/70 p-1" role="group" aria-label={t("ধরন", "Type")}>
         {(
           [
             ["all", t("সব", "All")],
@@ -160,11 +180,50 @@ export default function SearchClient({
             ["transfer", t("ট্রান্সফার", "Transfers")],
           ] as [Kind, string][]
         ).map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setParams({ kind: k === "all" ? null : k })} className={chip(kind === k)}>
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setParams({ kind: k === "all" ? null : k })}
+            className={`min-h-9 rounded-xl text-xs font-bold transition ${kind === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+          >
             {label}
           </button>
         ))}
-        <span className="w-px shrink-0 bg-slate-200" aria-hidden="true" />
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => goMonth(prevMonth)}
+          aria-label={t(`আগের মাস: ${monthLabel(prevMonth)}`, `Previous month: ${monthLabel(prevMonth, "en")}`)}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setFiltersOpen(true)}
+          aria-label={t("অন্য সময় বাছুন", "Pick another period")}
+          className="flex h-10 min-w-0 flex-1 items-center justify-center truncate rounded-xl bg-white px-2 text-sm font-bold text-slate-900 ring-1 ring-slate-200"
+        >
+          {wholeMonth ? monthLabel(month, lang) : `${shortDate(from, lang)} – ${shortDate(to, lang)}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => goMonth(nextMonth)}
+          disabled={nextMonth > thisMonth}
+          aria-label={t(`পরের মাস: ${monthLabel(nextMonth)}`, `Next month: ${monthLabel(nextMonth, "en")}`)}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300 disabled:opacity-40 disabled:hover:text-slate-600 disabled:hover:ring-slate-200"
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="group" aria-label={t("ওয়ালেট", "Wallet")}>
+        <button type="button" aria-pressed={wallet === "all"} onClick={() => setParams({ wallet: null })} className={chip(wallet === "all")}>
+          {t("সব ওয়ালেট", "All wallets")}
+        </button>
         {WALLETS.map((w) => (
           <button
             key={w.id}
@@ -255,10 +314,10 @@ export default function SearchClient({
               <input inputMode="decimal" defaultValue={maxText} onBlur={(e) => setParams({ max: e.target.value.trim() || null })} className={input} />
             </label>
           </div>
-          {(cat || minText || maxText) && (
+          {filterCount > 0 && (
             <button
               type="button"
-              onClick={() => setParams({ cat: null, min: null, max: null })}
+              onClick={() => setParams({ cat: null, min: null, max: null, from: null, to: null })}
               className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600"
             >
               <X className="h-3.5 w-3.5" /> {t("ফিল্টার মুছুন", "Clear filters")}
