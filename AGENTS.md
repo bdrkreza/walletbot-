@@ -15,3 +15,197 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+# My Wallet: project guide for AI agents
+
+Read this once and you should know what the app is, where everything lives, and the rules the
+code follows. Code comments are thorough: when this guide and a file disagree, the file wins.
+`README.md` is partly out of date (it mentions only Google login and Claude, and the `sin1`
+region; see the sections below for what is true now).
+
+## What it is
+
+A Bangla-first personal money app (package name `walletbot`, version in `package.json`). Users in
+Bangladesh type or speak ("বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা"), forward a bKash/Nagad/bank SMS, or
+photograph a receipt; an LLM turns it into entries, and the user confirms them before they are saved.
+It is an installable PWA that works offline, shown full screen on phones and inside a phone frame
+on wide screens. It is a personal app: an allowlist decides who may sign in.
+
+Features (route → what it does):
+
+| Route | Feature |
+| --- | --- |
+| `/` | Home: month's entries grouped by category, wallet balances, dues reminders, unusual spending, quick actions, add-entry sheet (`/?add=expense` / `/?add=income`) |
+| `/chat`, `/voice` | AI chat (type, voice, receipt photo, shared SMS via `share_target`); voice-only screen |
+| `/dashboard`, `/calendar`, `/year` | Analytics, a calendar of spending, the year at a glance |
+| `/budget`, `/events` | Monthly and category budgets; budgets for occasions (Eid, a wedding, a trip) |
+| `/balance` | Wallets (cash, bKash, Nagad, bank), transfers between them, low-balance alerts |
+| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet |
+| `/emi` | Installments (কিস্তি) |
+| `/split` | Split a bill: your share as an expense, the others' shares as dues |
+| `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
+| `/goals` | Savings goals |
+| `/zakat` | Zakat calculator |
+| `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
+| `/search` | Search and filters (text, kind, wallet, category, amount, dates, `#tags`), kept in the URL |
+| `/import` | CSV import from other apps or bank statements |
+| `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, backup/restore, export, install, version |
+| `/report` | Printable monthly report (outside the `(app)` shell) |
+| `/login`, `/reset-password` | Google, email + password, phone + password, passkey |
+| `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due |
+
+## Stack
+
+- Next.js 16.5 (App Router, `cacheComponents: true`, `partialPrefetching`, `experimental.useOffline`),
+  React 19.3, TypeScript, Tailwind CSS 4 (via the `@tailwindcss/turbopack` loader in `next.config.ts`).
+- Supabase: Postgres with row-level security, Auth. `@supabase/ssr` for cookies.
+- LLMs via `lib/parse.ts`, tried in order, first configured one that answers wins: Groq
+  (`GROQ_API_KEY`, default `openai/gpt-oss-120b`), Gemini (`GEMINI_API_KEY`), Claude
+  (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`, override with `ANTHROPIC_MODEL`). 9 s per provider.
+- `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
+- Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
+- Hosted on Vercel (`vercel.json`: region `syd1`, cron `/api/cron/reminder` at 16:00 UTC = 22:00 Dhaka).
+- No test suite. Check work with `npm run lint` and `npm run build` (type-checks too).
+
+## Layout
+
+```
+src/
+  proxy.ts                    Next 16 "proxy" (formerly middleware): auth, allowlist, language rewrite
+  app/
+    manifest.ts               PWA manifest: shortcuts, share_target → /chat
+    globals.css               Tailwind, theme variables, the dark-mode overrides, skeleton animation
+    api/                      Route handlers (not language-prefixed)
+      parse/  receipt/        text / photo → entries to confirm (AI, guarded)
+      entries/                bulk insert of confirmed entries
+      import/ export/ backup/ CSV import, CSV export, JSON backup and restore
+      push/                   save or remove this phone's push subscription
+      cron/reminder/          nightly push; needs CRON_SECRET, uses the service role
+      version/                deployed build, for the update notice
+    auth/                     callback (OAuth), confirm (email links), signout
+    [lang]/                   every page, built once per language (bn, en)
+      layout.tsx              html/body, fonts, theme + lock scripts in <head>, LangProvider
+      login/ reset-password/ report/
+      (app)/                  the signed-in app shell (header, bottom nav, sheets, lock)
+        layout.tsx
+        page.tsx + HomeClient.tsx
+        <feature>/page.tsx, <Feature>Client.tsx, actions.ts
+        *-actions.ts          shared Server Actions: entry, transfer, wallet, salary, chat, notification
+  components/                 shared client UI (see below)
+  lib/                        domain logic and data access (see below)
+supabase/migrations/          timestamped SQL, applied with `npm run db:migrate`
+scripts/migrate.mjs           runs the Supabase CLI against SUPABASE_DB_URL
+scripts/make-icons.mjs        draws the app icons into public/icons
+public/sw.js                  service worker (hand-written, not generated)
+```
+
+Key `lib/` modules:
+
+- `queries.ts`: reads and writes for transactions, debts, transfers, budgets, wallet totals, chat
+  history. Tolerates columns whose migration has not run yet (`missingColumn`, `OPTIONAL_COLS`).
+- `parse.ts`: the LLM prompt and provider chain; `ParsedEntry` is the shape cards and saves use.
+- `categories.ts`: the built-in catalog (groups → categories → sub-types). **Category names are
+  stored in the database, so renaming one orphans rows; sub-type ids are stored, so never change an id.**
+  `custom-categories.ts` merges the user's own (`getCatalog`), and `CatalogProvider` shares it with clients.
+- `wallets.ts`: `cash | bkash | nagad | bank`. `format.ts`: money, Bangla digits, dates in Dhaka time
+  (`todayDhaka`, `currentMonth`, `monthRange`). Always use these, never `new Date()` for "today".
+- `offline-queue.ts` + `components/OfflineSync.tsx`: entries saved offline, sent later with
+  client-made UUIDs so a resend saves once.
+- `ai-guard.ts`: per-account hourly and daily AI caps (`claim_ai_use` in the database).
+  `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
+- `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
+- `app-lock.ts`, `theme.ts`: browser-only settings, with inline scripts that run before first paint.
+- `notifications.ts`, `budget-alert.ts`, `low-balance.ts`, `dues.ts`, `unusual.ts`: the warnings
+  and the bell's notifications. `recurring.ts`, `salary.ts`, `installments.ts`, `events.ts`, `tags.ts`,
+  `csv-import.ts`, `backup.ts`: the features their names say.
+- `supabase/server.ts` (per request, with cookies), `client.ts` (browser), `admin.ts`
+  (service role, bypasses RLS: only after the code has checked who may do what), `proxy.ts`.
+
+Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picker; `useAppUI()`),
+`Sheet.tsx` (bottom sheet with focus trapping), `CategoryPicker.tsx`, `CategoryForm.tsx`,
+`AiScreen.tsx` (chat and voice frame), `HeaderBar.tsx`/`AppHeader.tsx` (header and notifications bell),
+`BottomNav.tsx`, `PageSkeleton.tsx` (one loading shape per screen), `ErrorScreen.tsx`,
+`UpdateNotice.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `AppSplash.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
+
+## Data model (Supabase, all tables RLS "own rows only")
+
+- `transactions`: kind `expense|income`, amount (> 0), note (may hold `#tags`), `occurred_on`
+  (date), `category_id`, `subcategory` (type id), `wallet`, `source` (`text|voice`), `raw_text`.
+- `categories`: per user, `name` unique per user, kind, color, `monthly_budget`, plus `custom`,
+  `icon`, `group_id`, `subs` (jsonb), `hidden`.
+- `debts`: person, direction `lent|borrowed`, amount, `settled`, `due_on`, `wallet`,
+  `settled_wallet`, `settled_at`.
+- `transfers` (between wallets, with an optional charge saved as an expense), `wallet_balances`
+  (set amounts + `low_at`) and the `wallet_totals()` function.
+- `user_settings` (monthly budget, salary), `recurring`, `goals`, `installments`, `event_budgets`.
+- `chat_messages` (chat history and pending entry cards), `notifications` (bell), `push_subscriptions`
+  (`claim_push_subscription()`; endpoints limited to known push hosts, `lib/push-hosts.ts`).
+- `ai_usage` (`claim_ai_use()`), `account_recovery`, `reset_lookups` (`claim_reset_lookup()`).
+
+Schema changes: add a new file `supabase/migrations/YYYYMMDDHHMMSS_name.sql`; never edit one that
+has been applied. Enable RLS with an own-rows policy and grant to `authenticated` on every new
+table (new Supabase projects do not grant automatically). Code should keep working before the
+migration has run, as `queries.ts` does for optional columns.
+
+## How a request flows
+
+1. `src/proxy.ts` → `lib/supabase/proxy.ts`: refreshes the session (`getClaims`), signs out accounts
+   not on the allowlist, sends signed-out users to `/login` (public: `/login`, `/auth`, `/api/cron/`,
+   `/api/version`), and rewrites `/budget` to `/bn/budget` or `/en/budget` by the `lang` cookie.
+   URLs never show the language; `/en/x` sets the cookie and redirects to `/x`.
+2. A page (`page.tsx`) is a Server Component that renders a `<Suspense fallback={<PageSkeleton variant=… />}>`
+   and inside it an async component that calls `await createClient()` first (that marks the rest as
+   request-time work under Cache Components; read the clock only after it), loads data in parallel
+   with `Promise.all`, and passes plain props to a `"use client"` `<Feature>Client.tsx`.
+3. Changes go through Server Actions (`actions.ts`, `*-actions.ts`) that return
+   `ActionResult { ok, message, warning?, retry? }` (`entry-actions.ts`), with the message already
+   in the user's language, then call `revalidatePath("/[lang]", "layout")` so every screen refreshes.
+   Validate every input on the server again; never trust the client's category, wallet or date.
+4. AI: client → `/api/parse` or `/api/receipt` → `guardAi` + allowlist → `parseEntries` → cards in
+   the chat → the user confirms → `/api/entries` saves them all in one statement.
+
+## Conventions (follow these)
+
+- **Two languages, written in place, Bangla first:** `t("আজ", "Today")`. Client: `useT()` /
+  `useLang()` from `components/LangProvider`; Server Components: `getT()` (`lib/i18n-server`);
+  Server Actions and Route Handlers: `actionT()` / `actionLang()` (`lib/i18n-action`). Every
+  user-visible string, aria-label included, needs both. Numbers and dates via `lib/format.ts`
+  (Bangla digits in `bn`).
+- **Dark mode has no `dark:` classes.** Screens use light utilities (`bg-white`, `text-slate-900`,
+  `bg-emerald-100`, ...); `globals.css` turns the slate scale around and maps white and light tints
+  to dark ones under `.dark`. A new light tint or arbitrary colour (`bg-[#...]`) needs a matching
+  `.dark` rule there, or it stays light in dark mode.
+- Mobile first: the shell is fixed to the visual viewport; screens scroll inside `<main>`. Mind the
+  bottom nav, the keyboard (`data-hide-nav`, `data-composer`) and safe areas.
+- Accessibility is taken seriously: real buttons and links, `aria-*`, focus handling in sheets,
+  `radioKeys` for button radio groups.
+- Every page has a loading skeleton in its own shape (`PageSkeleton`); failures show `ErrorScreen` through the `error.tsx` boundaries in `[lang]/` and `(app)/`.
+- Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
+  worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
+  names (`STATIC`, `PAGES`) when a file keeps its name but changes.
+- Security: RLS on every table; the service role only in server code after an explicit check;
+  AI endpoints check the allowlist and `guardAi`; length limits on text columns; CSV export
+  neutralises formula starts; push endpoints limited to known hosts.
+- Comments explain why, in plain sentences, from the user's point of view. Keep that style.
+- Commit messages: one short sentence in plain English saying what the user gets
+  ("See, change and delete entries waiting offline"), no `feat:` prefixes. Work happens on a branch
+  (currently `ai-chat`) and is merged into `main`. Raise `version` in `package.json` for a release
+  users should notice; every deploy changes the build id, which triggers the update notice.
+
+## Environment variables (`.env.local`, and Vercel)
+
+| Name | Needed for |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | everything |
+| `SUPABASE_SERVICE_ROLE_KEY` | cron reminder, recovery email, password-reset lookups (login, account) |
+| `SUPABASE_DB_URL` | `npm run db:migrate` only |
+| `GROQ_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` (+ `*_MODEL`) | AI parsing; at least one |
+| `ALLOWED_EMAILS`, `ALLOWED_PHONE` | who may sign in; set in production |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | push reminder |
+| `CRON_SECRET` | `/api/cron/reminder` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `APP_URL` | recovery email (`APP_URL` defaults to `https://bdwallet.vercel.app`) |
+
+## Commands
+
+`npm run dev` · `npm run build` · `npm run lint` · `npm run db:migrate` (`-- --dry` to preview) ·
+`npm run db:baseline` (once, for a database first set up by hand).
