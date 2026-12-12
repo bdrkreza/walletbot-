@@ -3,7 +3,7 @@
 import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, RotateCcw, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
+import { deleteTx, saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { useCatalog } from "./CatalogProvider";
 import { useLang, useT } from "./LangProvider";
@@ -262,6 +262,46 @@ function EntrySheet({
     dequeue(item.id);
     onClose();
     toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
+  }
+
+  /**
+   * Deletes the saved entry being edited, with a moment to take it back: "ফেরান" saves it again
+   * under its old id, with the values it had when the sheet opened (not the ones being typed).
+   */
+  function deleteSaved() {
+    if (!tx) return;
+    if (offline) {
+      setError(t("মুছতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Deleting needs a connection. Please try again when you're back online."));
+      return;
+    }
+    const old = tx;
+    start(async () => {
+      let res;
+      try {
+        res = await deleteTx(old.id);
+      } catch {
+        setError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
+        return;
+      }
+      if (!res.ok) return setError(res.message);
+      onClose();
+      toast(res.message, {
+        label: t("ফেরান", "Undo"),
+        run: async () => {
+          const back = await saveEntry({
+            mode: old.kind,
+            amount: old.amount,
+            date: old.date,
+            note: old.note,
+            category: old.category,
+            sub: old.sub,
+            wallet: old.wallet,
+            clientId: old.id,
+          }).catch(() => null);
+          toast(back?.ok ? t("হিসাব ফিরিয়ে আনা হয়েছে", "Entry restored") : t("ফেরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't undo. Please try again."));
+        },
+      });
+    });
   }
 
   function addQuick(n: number) {
@@ -620,6 +660,17 @@ function EntrySheet({
               onClick={dropQueued}
               aria-label={t("এই অফলাইন হিসাব মুছুন", "Delete this offline entry")}
               className="flex w-13 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 transition hover:bg-rose-100"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+          )}
+          {tx && (
+            <button
+              type="button"
+              onClick={deleteSaved}
+              disabled={pending}
+              aria-label={t("এই হিসাব মুছুন", "Delete this entry")}
+              className="flex w-13 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 transition hover:bg-rose-100 disabled:opacity-60"
             >
               <Trash2 className="h-5 w-5" />
             </button>
