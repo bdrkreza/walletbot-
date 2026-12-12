@@ -19,7 +19,8 @@ function when(date: string, lang: "bn" | "en") {
 
 /**
  * The entries kept on this phone while offline, not yet sent: each can be changed (in the entry
- * sheet) or deleted, with a moment to take a delete back. Nothing here is in the balance yet.
+ * sheet) or deleted, with a moment to take a delete back. Not on the server yet: the home list
+ * shows the expenses and income among it (marked waiting), nothing else counts them.
  * `locked` while they are being sent, so one is never changed half-way through its send.
  */
 export default function OfflineQueueSheet({ items, locked, onClose }: { items: QueuedItem[]; locked: boolean; onClose: () => void }) {
@@ -38,8 +39,8 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
         <p className="flex gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" />
           {t(
-            "এগুলো এই ফোনেই রাখা আছে, এখনো ব্যালেন্স বা রিপোর্টে যোগ হয়নি। নেট এলে নিজে থেকেই সেভ হবে।",
-            "These are kept on this phone and aren't in your balance or reports yet. They save on their own when you're back online.",
+            "এগুলো এই ফোনেই রাখা আছে। খরচ আর আয় হোমের তালিকায় \"অপেক্ষায়\" চিহ্ন দিয়ে দেখায়, কিন্তু রিপোর্ট আর ওয়ালেটের আসল ব্যালেন্সে এখনো যোগ হয়নি। নেট এলে নিজে থেকেই সেভ হবে।",
+            "These are kept on this phone. Expenses and income show on the home list marked \"Waiting\", but aren't in your reports or wallets' real balances yet. They save on their own when you're back online.",
           )}
         </p>
 
