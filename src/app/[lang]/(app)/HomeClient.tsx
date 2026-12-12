@@ -927,10 +927,13 @@ function HeroPill({ label, value, tone, href }: { label: string; value: string; 
         <Icon className="h-4 w-4" />
       </div>
       <div className="min-w-0">
-        <span className="block text-[11px] leading-tight text-emerald-100">{label}</span>
+        {/* The arrow sits by the label, so the amount keeps the tile's full width. */}
+        <span className="flex items-center gap-0.5 text-[11px] leading-tight text-emerald-100">
+          {label}
+          <ChevronRight className="h-3 w-3 shrink-0 text-white/60" aria-hidden="true" />
+        </span>
         <span className="font-num block truncate text-sm font-bold text-white">{value}</span>
       </div>
-      <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-white/60" aria-hidden="true" />
     </Link>
   );
 }
