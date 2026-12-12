@@ -59,6 +59,12 @@ export function monthRange(month: string): [string, string] {
   return [`${month}-01`, `${shiftMonth(month, 1)}-01`];
 }
 
+/** Last day of a month, YYYY-MM-DD. */
+export function monthEnd(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+}
+
 export function monthLabel(month: string, lang: Lang = "bn") {
   return new Date(`${month}-01T12:00:00Z`).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD", {
     month: "long",
