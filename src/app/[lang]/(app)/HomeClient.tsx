@@ -13,6 +13,7 @@ import {
   CalendarClock,
   ChevronDown,
   ChevronRight,
+  CloudOff,
   Eye,
   EyeOff,
   FileText,
@@ -36,7 +37,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletBalanceSheet from "@/components/WalletBalanceSheet";
@@ -46,10 +47,11 @@ import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import type { DueState } from "@/lib/dues";
-import { bn, money, shortDate, todayDhaka } from "@/lib/format";
+import { bn, currentMonth, money, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { notifyOnce } from "@/lib/notify";
+import { dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
 import { matchesQuery } from "@/lib/tx-match";
 import type { Unusual } from "@/lib/unusual";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
@@ -106,7 +108,7 @@ export interface DuesSummary {
 }
 
 export default function HomeClient({
-  rows,
+  rows: savedRows,
   transfers,
   totals,
   lows,
@@ -130,7 +132,7 @@ export default function HomeClient({
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
-  const { openEntry, toast, confirm } = useAppUI();
+  const { openEntry, editQueued, toast, confirm } = useAppUI();
   const t = useT();
   const lang = useLang();
   const actions = ACTIONS(t);
@@ -175,6 +177,49 @@ export default function HomeClient({
   }, []);
 
   const catalog = useCatalog();
+
+  // Entries added without a connection, still waiting on this phone (lib/offline-queue): shown
+  // and counted with the saved ones, marked as waiting. Once sent, the saved row has the same id,
+  // so it is never shown twice. Transfers and dues aren't in this list, so they stay in the
+  // offline list only.
+  const allQueued = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    void sessionUserId().then(setMe);
+  }, []);
+  const waiting = useMemo(() => {
+    const viewed = month ?? currentMonth();
+    const saved = new Set(savedRows.map((r) => r.id));
+    const out = new Map<string, { row: TxRow; item: QueuedItem }>();
+    for (const item of ownItems(allQueued, me)) {
+      if (item.kind !== "entry" || saved.has(item.id)) continue;
+      const e = item.input;
+      if ((e.mode !== "expense" && e.mode !== "income") || e.id || !e.date.startsWith(viewed)) continue;
+      const name = e.category || "অন্যান্য";
+      out.set(item.id, {
+        item,
+        row: {
+          id: item.id,
+          kind: e.mode,
+          amount: e.amount,
+          note: e.note.trim() || null,
+          source: "text",
+          occurred_on: e.date,
+          wallet: walletMeta(e.wallet).id,
+          sub: e.sub ?? null,
+          category: { name, color: catalog.colorFor(name) },
+        },
+      });
+    }
+    return out;
+  }, [allQueued, me, month, savedRows, catalog]);
+  const rows = useMemo(() => (waiting.size ? [...savedRows, ...[...waiting.values()].map((w) => w.row)] : savedRows), [savedRows, waiting]);
+
+  function dropWaiting(item: QueuedItem) {
+    dequeue(item.id);
+    toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
+  }
+
   const scoped = wallet === "all" ? rows : rows.filter((r) => r.wallet === wallet);
   let income = 0;
   let expense = 0;
@@ -613,6 +658,7 @@ export default function HomeClient({
                         const w = walletMeta(r.wallet);
                         const sub = catalog.subName(g.name, r.sub, lang);
                         const title = entryTitle(r, label);
+                        const queued = waiting.get(r.id)?.item;
                         return (
                           <li key={r.id} className="relative flex items-center gap-2 border-t border-slate-100">
                             <span className="h-2 w-2 shrink-0 rounded-xs" style={{ background: shade(i) }} aria-hidden="true" />
@@ -620,6 +666,12 @@ export default function HomeClient({
                               <p className="truncate text-[13px] font-semibold text-slate-900">{title}</p>
                               <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
                                 <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
+                                {queued && (
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
+                                    <CloudOff className="h-3 w-3" aria-hidden="true" />
+                                    {t("অপেক্ষায়", "Waiting")}
+                                  </span>
+                                )}
                                 {r.note && sub && <span className="truncate">{sub}</span>}
                               </p>
                             </div>
@@ -654,6 +706,7 @@ export default function HomeClient({
                                     autoFocus
                                     onClick={() => {
                                       setMenuFor(null);
+                                      if (queued) return editQueued(queued);
                                       openEntry(r.kind, {
                                         id: r.id,
                                         kind: r.kind,
@@ -675,6 +728,7 @@ export default function HomeClient({
                                     role="menuitem"
                                     onClick={() => {
                                       setMenuFor(null);
+                                      if (queued) return dropWaiting(queued);
                                       askDelete(r);
                                     }}
                                     className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50"
