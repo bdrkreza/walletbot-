@@ -37,7 +37,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletBalanceSheet from "@/components/WalletBalanceSheet";
@@ -91,6 +91,9 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("যাকাত", "Zakat"), icon: HandCoins, tone: "bg-emerald-50 text-emerald-700", href: "/zakat" },
 ];
 
+/** How long a tap shows the main balance. */
+const MAIN_SHOW_MS = 5000;
+
 /** Categories shown before "আরও দেখুন". */
 const CATS_FOLDED = 8;
 
@@ -142,10 +145,28 @@ export default function HomeClient({
   const hideByDefault = useSyncExternalStore(subscribeHideMoney, hideMoney, () => true);
   const [toggled, setToggled] = useState<boolean | null>(null);
   const hidden = toggled ?? hideByDefault;
+  // The main balance is never left showing, whatever the eye says: a tap shows it for a few
+  // seconds (MAIN_SHOW_MS), then it hides again; leaving the app hides it at once.
+  const [mainShown, setMainShown] = useState(false);
+  const mainTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function tapMain() {
+    clearTimeout(mainTimer.current);
+    if (mainShown) return setMainShown(false);
+    setMainShown(true);
+    mainTimer.current = setTimeout(() => setMainShown(false), MAIN_SHOW_MS);
+  }
   useEffect(() => {
-    const left = () => document.visibilityState === "hidden" && setToggled(null);
+    const left = () => {
+      if (document.visibilityState !== "hidden") return;
+      setToggled(null);
+      clearTimeout(mainTimer.current);
+      setMainShown(false);
+    };
     document.addEventListener("visibilitychange", left);
-    return () => document.removeEventListener("visibilitychange", left);
+    return () => {
+      document.removeEventListener("visibilitychange", left);
+      clearTimeout(mainTimer.current);
+    };
   }, []);
   const [wallet, setWallet] = useState<WalletId | "all">("all");
   const [balanceOpen, setBalanceOpen] = useState(false);
@@ -258,6 +279,13 @@ export default function HomeClient({
     return tracked ? "—" : shown(balances.get(w) ?? 0);
   };
   const low = lowWallets({ totals, lows });
+  // The main balance as it is, for the tap-to-see pill (the eye doesn't hide it: the pill does).
+  const mainValue = (() => {
+    if (wallet === "all") return money(tracked ? Object.values(totals).reduce((a, n) => a + (n ?? 0), 0) : income - expense);
+    const real = totals[wallet];
+    if (real !== undefined) return money(real);
+    return tracked ? "—" : money(balances.get(wallet) ?? 0);
+  })();
 
   // Every expense category, busiest first.
   const cats = categoryStats(catalog, scoped, "expense");
@@ -340,15 +368,32 @@ export default function HomeClient({
             <button
               type="button"
               onClick={() => setToggled(!hidden)}
-              aria-label={hidden ? t("ব্যালেন্স দেখুন", "Show balance") : t("ব্যালেন্স লুকান", "Hide balance")}
+              aria-label={hidden ? t("আয়-ব্যয়, ওয়ালেট আর হিসাবের অঙ্ক দেখুন", "Show income, expense, wallet and entry amounts") : t("আয়-ব্যয়, ওয়ালেট আর হিসাবের অঙ্ক লুকান", "Hide income, expense, wallet and entry amounts")}
               aria-pressed={hidden}
               className="rounded-xl bg-white/15 p-1.5 text-white transition hover:bg-white/25"
             >
               {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <h2 className="font-num text-3xl font-extrabold tracking-tight">{wallet === "all" ? shown(tracked ? Object.values(totals).reduce((a, n) => a + (n ?? 0), 0) : income - expense) : walletValue(wallet)}</h2>
+          <div className="mt-2 flex items-center gap-2">
+            <h2 className="m-0">
+              <button
+                type="button"
+                onClick={tapMain}
+                aria-pressed={mainShown}
+                aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
+                className="flex min-h-12 items-center gap-2.5 rounded-full bg-white py-1 pl-1 pr-4 text-slate-900 shadow-sm transition active:scale-[0.98]"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white" aria-hidden="true">
+                  ৳
+                </span>
+                {mainShown ? (
+                  <span className="font-num text-2xl font-extrabold tracking-tight" aria-live="polite">{mainValue}</span>
+                ) : (
+                  <span className="text-sm font-semibold">{t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}</span>
+                )}
+              </button>
+            </h2>
             {wallet !== "all" && (
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{walletLabel(walletMeta(wallet), lang)}</span>
             )}
