@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { isDate, todayDhaka } from "@/lib/format";
+import { isDate, monthRange, todayDhaka } from "@/lib/format";
 import { getTransactionsBetween, getTransfersBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import SearchClient from "./SearchClient";
@@ -9,8 +9,6 @@ type Params = Promise<Record<string, string | undefined>>;
 
 /** Longest range searched at once, in days. */
 const MAX_DAYS = 400;
-/** Range searched when none is chosen. */
-const DEFAULT_DAYS = 90;
 
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -31,8 +29,9 @@ async function Search({ searchParams }: { searchParams: Params }) {
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
   const today = todayDhaka();
-  let to = isDate(params.to) ? params.to : today;
-  let from = isDate(params.from) ? params.from : addDays(to, -(DEFAULT_DAYS - 1));
+  // No period chosen: this month. A start without an end runs to today (the "30 days" presets).
+  let to = isDate(params.to) ? params.to : isDate(params.from) ? today : addDays(monthRange(today.slice(0, 7))[1], -1);
+  let from = isDate(params.from) ? params.from : `${to.slice(0, 7)}-01`;
   if (from > to) [from, to] = [to, from];
   if (from < addDays(to, -(MAX_DAYS - 1))) from = addDays(to, -(MAX_DAYS - 1));
 
