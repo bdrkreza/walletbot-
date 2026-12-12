@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCatalog } from "@/lib/custom-categories";
-import { isDate } from "@/lib/format";
+import { bn, isDate } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
 import { missingColumn, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -100,6 +100,6 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   revalidatePath("/[lang]", "layout");
   return {
     ok: true,
-    message: t(`বিল ভাগ হয়েছে: ${people.length} জনের কাছে পাওনা যোগ হয়েছে`, `Bill split: ${people.length} ${people.length === 1 ? "person owes" : "people owe"} you`),
+    message: t(`বিল ভাগ হয়েছে: ${bn(people.length)} জনের কাছে পাওনা যোগ হয়েছে`, `Bill split: ${people.length} ${people.length === 1 ? "person owes" : "people owe"} you`),
   };
 }

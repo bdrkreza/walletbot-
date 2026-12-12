@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Minus, Plus, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -12,6 +12,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
 import { bn, money } from "@/lib/format";
+import { isStandIn, standInName } from "@/lib/split-names";
 import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
 
@@ -60,6 +61,18 @@ export default function SplitClient({ today, known }: { today: string; known: st
     return { mine: rest, others };
   })();
 
+  // People without a name: "বন্ধু ১", "বন্ধু ২" in the list, owed like anyone else.
+  const standIns = people.filter(isStandIn).length;
+  function addStandIn() {
+    let n = 1;
+    while (people.includes(standInName(n, lang))) n++;
+    setPeople([...people, standInName(n, lang)]);
+  }
+  function removeStandIn() {
+    const last = people.findLast(isStandIn);
+    if (last) setPeople(people.filter((p) => p !== last));
+  }
+
   function add(raw: string) {
     const n = raw.trim().slice(0, 60);
     if (!n || people.includes(n)) return setName("");
@@ -71,7 +84,7 @@ export default function SplitClient({ today, known }: { today: string; known: st
     e.preventDefault();
     if (name.trim()) add(name);
     if (!hasTotal) return setError(t("মোট বিলের অঙ্ক দিন।", "Enter the bill total."));
-    if (people.length === 0) return setError(t("যাদের সাথে ভাগ করবেন, তাদের নাম দিন।", "Add the people you're splitting with."));
+    if (people.length === 0) return setError(t("যাদের সাথে ভাগ করবেন, তাদের নাম দিন, বা কতজন তা দিন।", "Add the people you're splitting with, or how many they are."));
     if (shares.mine < 0) return setError(t("অন্যদের ভাগ মোট বিলের চেয়ে বেশি হয়ে গেছে।", "Their parts add up to more than the total."));
     if (shares.others.some((x) => !(x > 0))) return setError(t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part."));
     setError("");
@@ -192,6 +205,32 @@ export default function SplitClient({ today, known }: { today: string; known: st
             <button type="button" onClick={() => add(name)} aria-label={t("যোগ করুন", "Add")} className="rounded-xl bg-emerald-600 px-3 text-white hover:bg-emerald-700">
               <Plus className="h-4 w-4" />
             </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 text-xs font-semibold text-slate-500">
+              {t("নাম ছাড়া কতজন", "How many without names")}
+            </span>
+            <div className="flex items-center rounded-xl bg-slate-50 ring-1 ring-slate-200" role="group" aria-label={t("নাম ছাড়া কতজন", "How many without names")}>
+              <button
+                type="button"
+                onClick={removeStandIn}
+                disabled={standIns === 0}
+                aria-label={t("একজন কম", "One fewer")}
+                className="rounded-l-xl p-2 text-slate-600 hover:text-emerald-700 disabled:opacity-40"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span aria-live="polite" className="font-num w-8 text-center text-sm font-bold text-slate-900">{bn(standIns, lang)}</span>
+              <button
+                type="button"
+                onClick={addStandIn}
+                disabled={people.length >= 30}
+                aria-label={t("একজন বেশি", "One more")}
+                className="rounded-r-xl p-2 text-slate-600 hover:text-emerald-700 disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           {known.some((k) => !people.includes(k)) && (
             <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
