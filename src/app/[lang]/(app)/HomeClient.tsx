@@ -47,7 +47,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import type { DueState } from "@/lib/dues";
-import { bn, currentMonth, money, shortDate, todayDhaka } from "@/lib/format";
+import { bn, currentMonth, money, monthRange, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { notifyOnce } from "@/lib/notify";
@@ -256,6 +256,18 @@ export default function HomeClient({
 
   const q = query.trim().toLowerCase();
   const today = todayDhaka();
+
+  /** The month's income or expense, one by one, in search (for the wallet picked here, if any). */
+  const kindHref = (kind: "income" | "expense") => {
+    const viewed = month ?? currentMonth();
+    const [from, next] = monthRange(viewed);
+    const last = new Date(`${next}T12:00:00Z`);
+    last.setUTCDate(last.getUTCDate() - 1);
+    const end = last.toISOString().slice(0, 10);
+    const params = new URLSearchParams({ kind, from, to: end < today ? end : today });
+    if (wallet !== "all") params.set("wallet", wallet);
+    return `/search?${params}`;
+  };
   // Only today's entries are listed here; older ones are on the analytics and category pages.
   const todays = scoped.filter((r) => r.occurred_on === today);
   const todaysTransfers =
@@ -332,8 +344,8 @@ export default function HomeClient({
             )}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <HeroPill label={t("মোট আয়", "Total income")} value={shown(income)} tone="income" />
-            <HeroPill label={t("মোট ব্যয়", "Total expense")} value={shown(expense)} tone="expense" />
+            <HeroPill label={t("মোট আয়", "Total income")} value={shown(income)} tone="income" href={kindHref("income")} />
+            <HeroPill label={t("মোট ব্যয়", "Total expense")} value={shown(expense)} tone="expense" href={kindHref("expense")} />
           </div>
         </div>
       </section>
@@ -829,10 +841,13 @@ function FoldToggle({ open, onToggle }: { open: boolean; onToggle: () => void })
   );
 }
 
-function HeroPill({ label, value, tone }: { label: string; value: string; tone: "income" | "expense" }) {
+function HeroPill({ label, value, tone, href }: { label: string; value: string; tone: "income" | "expense"; href: string }) {
   const Icon = tone === "income" ? ArrowDownLeft : ArrowUpRight;
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/12 p-2.5 backdrop-blur-xs">
+    <Link
+      href={href}
+      className="flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/12 p-2.5 backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
+    >
       <div
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
           tone === "income" ? "bg-emerald-400/25 text-emerald-200" : "bg-rose-400/25 text-rose-200"
@@ -844,6 +859,7 @@ function HeroPill({ label, value, tone }: { label: string; value: string; tone: 
         <span className="block text-[11px] leading-tight text-emerald-100">{label}</span>
         <span className="font-num block truncate text-sm font-bold text-white">{value}</span>
       </div>
-    </div>
+      <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-white/60" aria-hidden="true" />
+    </Link>
   );
 }
