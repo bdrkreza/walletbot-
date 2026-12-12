@@ -26,11 +26,18 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: "বলে হিসাব · Voice", short_name: "ভয়েস · Voice", description: "কথা বলে হিসাব যোগ করুন · Add by voice", url: "/voice", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "AI চ্যাট · AI chat", short_name: "চ্যাট · Chat", description: "লিখে হিসাব যোগ করুন · Add by typing", url: "/chat?write=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
-    // Share a bKash/Nagad/bank SMS (or any text) into the app: the AI chat reads it as entries.
+    // Share a bKash/Nagad/bank SMS (or any text), or a receipt photo or payment screenshot, into
+    // the app: the AI chat reads it as entries. Posted to /api/share, which the service worker
+    // (public/sw.js) answers on the phone; the route handler there only catches what it missed.
     share_target: {
-      action: "/chat",
-      method: "GET",
-      params: { title: "title", text: "text" },
+      action: "/api/share",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        files: [{ name: "photo", accept: ["image/jpeg", "image/png", "image/webp", "image/*"] }],
+      },
     },
   };
 }

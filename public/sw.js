@@ -9,6 +9,8 @@
 //   in-app page changes      (RSC requests) straight to the network; offline, when a copy of the
 //                            page is kept, a non-page answer makes Next load it in full, which
 //                            the kept copy then answers
+//   POST /api/share          something shared into the app: a photo is kept for the chat to take
+//                            (receiveShare), text goes on to /chat?text=…
 //   everything else          straight to the network (API calls, Server Actions, data)
 //
 // The app asks ("warm") for the main pages to be fetched and kept while online, so they open
@@ -25,6 +27,9 @@ const STATIC_MAX = 400;
 const SAVED_AT = "x-saved-at";
 const META = "meta-v1";
 const META_KEY = "/__sw-meta";
+/** A photo shared into the app waits here until the chat picks it up, then it is deleted. */
+const SHARE = "share-v1";
+const SHARED_PHOTO = "/__shared-photo";
 const FULL_EVERY = 12 * 3600_000;
 const CORE_EVERY = 30 * 60_000;
 /** The pages looked at most: kept fresh after each change. (/entries is not one: it redirects home.) */
@@ -37,7 +42,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) if (![STATIC, PAGES, META].includes(key)) await caches.delete(key);
+      for (const key of await caches.keys()) if (![STATIC, PAGES, META, SHARE].includes(key)) await caches.delete(key);
       await self.clients.claim();
     })(),
   );
@@ -47,6 +52,10 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (req.method === "POST" && url.pathname === "/api/share") {
+    event.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== "GET") {
     // Something may have been saved (a Server Action or an API call): the kept pages are behind.
     // Only noted; the request itself goes on untouched.
@@ -215,6 +224,32 @@ async function networkFirst(req) {
     if (url.pathname !== "/" && (await cache.match(url.origin + "/"))) return Response.redirect("/", 302);
     throw error;
   }
+}
+
+/**
+ * Something shared into the app from another app (manifest share_target). A page cannot be handed
+ * a file through its address, so a photo is kept here for the chat to take (/chat?shared=photo);
+ * text goes on as /chat?text=…, as it always has. 303: the chat opens as an ordinary page.
+ */
+async function receiveShare(req) {
+  const to = new URL("/chat", self.location.origin);
+  try {
+    const form = await req.formData();
+    const photo = form.get("photo");
+    if (photo && typeof photo !== "string" && photo.size > 0 && photo.type.startsWith("image/")) {
+      const cache = await caches.open(SHARE);
+      await cache.put(SHARED_PHOTO, new Response(photo, { headers: { "content-type": photo.type } }));
+      to.searchParams.set("shared", "photo");
+    } else {
+      for (const key of ["title", "text"]) {
+        const value = form.get(key);
+        if (typeof value === "string" && value.trim()) to.searchParams.set(key, value.slice(0, 1000));
+      }
+    }
+  } catch {
+    // An unreadable share: the chat opens empty rather than an error page.
+  }
+  return Response.redirect(to.href, 303);
 }
 
 self.addEventListener("push", (event) => {
