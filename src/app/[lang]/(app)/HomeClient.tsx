@@ -50,6 +50,7 @@ import type { DueState } from "@/lib/dues";
 import { bn, currentMonth, money, monthRange, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
+import { hideMoney, subscribeHideMoney } from "@/lib/hide-money";
 import { notifyOnce } from "@/lib/notify";
 import { dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
 import { matchesQuery } from "@/lib/tx-match";
@@ -136,7 +137,16 @@ export default function HomeClient({
   const t = useT();
   const lang = useLang();
   const actions = ACTIONS(t);
-  const [hidden, setHidden] = useState(false);
+  // Amounts start hidden when the account page's setting is on (the default, and before the
+  // browser's setting is read, so they never flash). The eye shows them until the app is left.
+  const hideByDefault = useSyncExternalStore(subscribeHideMoney, hideMoney, () => true);
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const hidden = toggled ?? hideByDefault;
+  useEffect(() => {
+    const left = () => document.visibilityState === "hidden" && setToggled(null);
+    document.addEventListener("visibilitychange", left);
+    return () => document.removeEventListener("visibilitychange", left);
+  }, []);
   const [wallet, setWallet] = useState<WalletId | "all">("all");
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -329,7 +339,7 @@ export default function HomeClient({
             <span className="text-xs font-medium tracking-wide text-emerald-100">{t("মোট ব্যালেন্স (Total Balance)", "Total balance")}</span>
             <button
               type="button"
-              onClick={() => setHidden((v) => !v)}
+              onClick={() => setToggled(!hidden)}
               aria-label={hidden ? t("ব্যালেন্স দেখুন", "Show balance") : t("ব্যালেন্স লুকান", "Hide balance")}
               aria-pressed={hidden}
               className="rounded-xl bg-white/15 p-1.5 text-white transition hover:bg-white/25"
