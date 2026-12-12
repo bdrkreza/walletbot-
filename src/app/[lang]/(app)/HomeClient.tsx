@@ -377,21 +377,37 @@ export default function HomeClient({
           </div>
           <div className="mt-2 flex items-center gap-2">
             <h2 className="m-0">
+              {/* The ৳ coin rolls to the far end and the balance comes out behind it; it rolls back to
+                  hide it. The pill keeps one width so the coin always ends at its edge. */}
               <button
                 type="button"
                 onClick={tapMain}
                 aria-pressed={mainShown}
                 aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
-                className="flex min-h-12 items-center gap-2.5 rounded-full bg-white py-1 pl-1 pr-4 text-slate-900 shadow-sm transition active:scale-[0.98]"
+                className="relative block h-12 w-62 overflow-hidden rounded-full bg-white text-left text-slate-900 shadow-sm transition-transform active:scale-[0.98]"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white" aria-hidden="true">
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-y-0 left-0 right-12 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
+                    mainValue.length > 11 ? "text-xl" : "text-2xl"
+                  }`}
+                  style={{ clipPath: mainShown ? "inset(0)" : "inset(0 100% 0 0)" }}
+                >
+                  {mainValue}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-y-0 left-12 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
+                >
+                  {t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1 top-1 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
+                  style={{ transform: mainShown ? "translateX(12.5rem) rotate(360deg)" : "none" }}
+                >
                   ৳
                 </span>
-                {mainShown ? (
-                  <span className="font-num text-2xl font-extrabold tracking-tight" aria-live="polite">{mainValue}</span>
-                ) : (
-                  <span className="text-sm font-semibold">{t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}</span>
-                )}
               </button>
             </h2>
             {wallet !== "all" && (
