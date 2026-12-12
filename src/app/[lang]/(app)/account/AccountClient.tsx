@@ -3,6 +3,7 @@
 import {
   Bell,
   BellRing,
+  EyeOff,
   CalendarClock,
   FileSpreadsheet,
   FileText,
@@ -58,6 +59,7 @@ import { createClient } from "@/lib/supabase/client";
 import { bn, dayLabel } from "@/lib/format";
 import { maskEmail } from "@/lib/mask-email";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
+import { hideMoney, setHideMoney, subscribeHideMoney } from "@/lib/hide-money";
 import { versionLabel } from "@/lib/app-version";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -408,6 +410,7 @@ function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | n
   const t = useT();
   const { toast } = useAppUI();
   const lock = useSyncExternalStore(subscribeLock, lockState, () => "none" as const);
+  const moneyHidden = useSyncExternalStore(subscribeHideMoney, hideMoney, () => true);
   const [lockOpen, setLockOpen] = useState(false);
   const [passkeysOpen, setPasskeysOpen] = useState(false);
   const canPasskey = useSyncExternalStore(
@@ -490,6 +493,25 @@ function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | n
           title={t("অ্যাপ লক (PIN / আঙুলের ছাপ)", "App lock (PIN / fingerprint)")}
           sub={lock === "none" ? t("বন্ধ", "Off") : lock === "bio" ? t("PIN ও আঙুলের ছাপ চালু", "PIN and fingerprint on") : t("PIN চালু", "PIN on")}
           onClick={() => setLockOpen(true)}
+        />
+        <Row
+          icon={EyeOff}
+          tile="bg-emerald-50 text-emerald-700"
+          title={t("হোমে টাকা লুকিয়ে রাখুন", "Hide amounts on home")}
+          sub={
+            moneyHidden
+              ? t("চালু: 👁 চাপলে দেখা যায়, অ্যাপ ছাড়লে আবার লুকায়। বন্ধ করতে চাপুন", "On: tap 👁 to see them, hidden again when you leave. Tap to turn off")
+              : t("বন্ধ: চালু করতে চাপুন", "Off: tap to turn on")
+          }
+          badge={
+            moneyHidden
+              ? { text: t("চালু", "On"), className: "bg-emerald-100 text-emerald-800" }
+              : { text: t("বন্ধ", "Off"), className: "bg-slate-100 text-slate-600" }
+          }
+          onClick={() => {
+            setHideMoney(!moneyHidden);
+            toast(moneyHidden ? t("হোমে টাকা এখন দেখা যাবে", "Amounts now show on home") : t("হোমে টাকা লুকানো থাকবে", "Amounts stay hidden on home"));
+          }}
         />
         <Row
           icon={LockKeyhole}
