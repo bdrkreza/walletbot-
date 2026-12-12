@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import CatIcon from "@/components/CatIcon";
+import RangeCalendar from "@/components/RangeCalendar";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { nameIn } from "@/lib/categories";
@@ -46,14 +47,13 @@ export interface AnalyticsData {
 type Kind = "expense" | "income";
 
 const card = "card-shadow rounded-3xl border border-slate-900/6 bg-white p-4";
-const field = "h-11 w-full rounded-xl border border-line bg-card px-3 font-num text-base outline-none focus:border-brand";
 
 /** "1 – 9 ডিসে", with the year when it is not this year. */
 function rangeLabel(start: string, end: string, today: string, lang: Lang) {
   const year = (d: string) => (d.slice(0, 4) === today.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`);
   if (start === end) return `${shortDate(start, lang)}${year(start)}`;
   const sameMonth = start.slice(0, 7) === end.slice(0, 7);
-  const from = sameMonth ? String(Number(start.slice(8, 10))) : `${shortDate(start, lang)}${start.slice(0, 4) === end.slice(0, 4) ? "" : year(start)}`;
+  const from = sameMonth ? bn(Number(start.slice(8, 10)), lang) : `${shortDate(start, lang)}${start.slice(0, 4) === end.slice(0, 4) ? "" : year(start)}`;
   return `${from} – ${shortDate(end, lang)}${year(end)}`;
 }
 
@@ -86,70 +86,82 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
     month: t("এই মাস", "This month"),
     last: t("গত মাস", "Last month"),
   };
-  const chip = (on: boolean) =>
-    `inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-bold transition ${
-      on ? "border-emerald-700 bg-emerald-700 text-white" : "border-line bg-white text-slate-800 hover:bg-slate-50"
-    }`;
+  const iconLink =
+    "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white transition hover:border-emerald-300";
 
-  const applyCustom = (form: HTMLFormElement) => {
-    const fd = new FormData(form);
-    const from = String(fd.get("from") ?? "");
-    const to = String(fd.get("to") ?? "");
-    if (!from || !to) return;
+  // "নিজে বাছুন": tap the start and the end on the calendar, then "দেখান".
+  const [pick, setPick] = useState({ from: data.start, to: data.end, picking: false });
+  const [view, setView] = useState(data.end.slice(0, 7));
+  const applyCustom = () => {
+    const [from, to] = pick.from <= pick.to ? [pick.from, pick.to] : [pick.to, pick.from];
     router.push(`/dashboard?from=${from}&to=${to}`);
   };
 
   return (
     <div className="space-y-3 px-4 pb-6 pt-4">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">{t("বিশ্লেষণ", "Analytics")}</h2>
-        <p className="text-sm text-slate-500">{t("কোন খাতে কত, তারিখ বেছে দেখুন", "What went where, for the dates you pick")}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Link href="/calendar" className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300">
-          <CalendarDays className="h-4 w-4 text-sky-600" />
-          {t("খরচের ক্যালেন্ডার", "Spending calendar")}
-        </Link>
-        <Link href="/year" className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300">
-          <BarChart3 className="h-4 w-4 text-orange-600" />
-          {t("বছরের হিসাব", "Year in review")}
-        </Link>
-      </div>
-
-      <nav aria-label={t("সময় বাছাই", "Pick a period")} className="flex flex-wrap gap-2">
-        {data.presets.map((p) => (
-          <Link key={p.id} href={p.href} aria-current={active === p.id ? "true" : undefined} className={chip(active === p.id)}>
-            {labels[p.id]}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-slate-900">{t("বিশ্লেষণ", "Analytics")}</h2>
+          <p className="text-sm text-slate-500">{t("কোন খাতে কত, তারিখ বেছে দেখুন", "What went where, for the dates you pick")}</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/calendar" aria-label={t("খরচের ক্যালেন্ডার", "Spending calendar")} title={t("খরচের ক্যালেন্ডার", "Spending calendar")} className={iconLink}>
+            <CalendarDays className="h-4.5 w-4.5 text-sky-600" aria-hidden="true" />
           </Link>
-        ))}
-        <button type="button" aria-expanded={customOpen} onClick={() => setCustomOpen((o) => !o)} className={chip(active === null)}>
-          {t("নিজে বাছুন", "Pick dates")}
-        </button>
-      </nav>
+          <Link href="/year" aria-label={t("বছরের হিসাব", "Year in review")} title={t("বছরের হিসাব", "Year in review")} className={iconLink}>
+            <BarChart3 className="h-4.5 w-4.5 text-orange-600" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
 
-      <AiSummary start={data.start} end={data.end} />
+      <div className="flex items-stretch gap-2">
+        <nav aria-label={t("সময় বাছাই", "Pick a period")} className="grid flex-1 grid-cols-4 gap-0.5 rounded-2xl bg-slate-200/60 p-1">
+          {data.presets.map((p) => (
+            <Link
+              key={p.id}
+              href={p.href}
+              aria-current={active === p.id ? "true" : undefined}
+              className={`flex min-h-9 items-center justify-center rounded-xl text-[13px] font-bold transition ${
+                active === p.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              {labels[p.id]}
+            </Link>
+          ))}
+        </nav>
+        <button
+          type="button"
+          aria-expanded={customOpen}
+          onClick={() => setCustomOpen((o) => !o)}
+          aria-label={t("নিজে তারিখ বাছুন", "Pick dates")}
+          title={t("নিজে বাছুন", "Pick dates")}
+          className={`flex w-11 shrink-0 items-center justify-center rounded-2xl border transition ${
+            active === null || customOpen ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-200/80 bg-white text-slate-600 hover:border-emerald-300"
+          }`}
+        >
+          <CalendarDays className="h-4.5 w-4.5" aria-hidden="true" />
+        </button>
+      </div>
 
       {customOpen && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            applyCustom(e.currentTarget);
-          }}
-          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 rounded-2xl border border-line bg-white p-3"
-        >
-          <label className="text-xs font-semibold text-slate-500">
-            {t("থেকে", "From")}
-            <input name="from" type="date" defaultValue={data.start} max={data.today} required className={`${field} mt-1`} />
-          </label>
-          <label className="text-xs font-semibold text-slate-500">
-            {t("পর্যন্ত", "To")}
-            <input name="to" type="date" defaultValue={data.end} max={data.today} required className={`${field} mt-1`} />
-          </label>
-          <button type="submit" className="col-span-2 min-h-11 rounded-xl bg-emerald-700 text-sm font-bold text-white transition hover:bg-emerald-800">
+        <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3">
+          <RangeCalendar
+            from={pick.from}
+            to={pick.to}
+            today={data.today}
+            view={view}
+            onView={setView}
+            picking={pick.picking}
+            onChange={(from, to, picking) => setPick({ from, to, picking })}
+          />
+          <button
+            type="button"
+            onClick={applyCustom}
+            className="min-h-11 w-full rounded-xl bg-emerald-700 text-sm font-bold text-white transition hover:bg-emerald-800"
+          >
             {t("দেখান", "Show")}
           </button>
-        </form>
+        </div>
       )}
 
       <p className="flex items-center justify-between text-sm font-semibold text-slate-800">
@@ -159,6 +171,8 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
         </span>
         <span className="text-xs text-slate-500">{t(`${bn(data.days)} দিন`, `${data.days} ${data.days === 1 ? "day" : "days"}`)}</span>
       </p>
+
+      <AiSummary start={data.start} end={data.end} />
 
       <div role="group" aria-label={t("ব্যয় না আয়", "Spending or income")} className="grid grid-cols-2 rounded-2xl bg-slate-200/60 p-1">
         {(["expense", "income"] as const).map((k) => (
@@ -374,7 +388,7 @@ function AiSummary({ start, end }: { start: string; end: string }) {
   const ask = () => startTransition(async () => setResult(await summarizePeriod(start, end).catch(() => ({ ok: false, text: t("সারাংশ তৈরি করা গেল না।", "Couldn't write the summary.") }))));
 
   return (
-    <section className="rounded-2xl border border-violet-200/80 bg-violet-50/70 p-3.5">
+    <section className="rounded-2xl border border-violet-200/80 bg-violet-50/70 px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-bold text-violet-900">
           <Sparkles className="h-4 w-4" /> {t("AI সারাংশ", "AI summary")}
@@ -392,9 +406,7 @@ function AiSummary({ start, end }: { start: string; end: string }) {
         <p aria-live="polite" className={`mt-2 whitespace-pre-line text-[13px] leading-relaxed ${result.ok ? "text-slate-800" : "text-rose-700"}`}>
           {result.text}
         </p>
-      ) : (
-        <p className="mt-1 text-xs text-violet-800/80">{t("এই সময়ের খরচ নিয়ে কয়েকটি কথা, আগের সময়ের সাথে তুলনা করে", "A few notes on this period's spending, compared with the one before")}</p>
-      )}
+      ) : null}
     </section>
   );
 }

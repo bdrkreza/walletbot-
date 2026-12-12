@@ -5,13 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
+import RangeCalendar from "@/components/RangeCalendar";
 import { Sheet } from "@/components/Sheet";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
-import { bn, dayLabel, monthLabel, monthRange, money, shiftMonth, shortDate } from "@/lib/format";
+import { bn, dayLabel, monthEnd, monthLabel, money, shiftMonth, shortDate } from "@/lib/format";
 import type { TransferRow, TxRow } from "@/lib/queries";
 import { tagQuery, tagTotals } from "@/lib/tags";
 import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx-match";
@@ -24,9 +25,6 @@ const addDays = (date: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-
-/** Last day of a month (YYYY-MM). */
-const monthEnd = (month: string) => addDays(monthRange(month)[1], -1);
 
 export default function SearchClient({
   rows,
@@ -415,42 +413,12 @@ function FilterSheet({
   const [lo, hi] = dFrom <= dTo ? [dFrom, dTo] : [dTo, dFrom];
   const preset = presets.find((x) => x.from === lo && x.to === hi)?.id ?? null;
   const [view, setView] = useState((hi > today ? today : hi).slice(0, 7));
-  /** True after the first tap on the calendar, until the end day is tapped. */
   const [picking, setPicking] = useState(false);
-
-  function tapDay(day: string) {
-    if (!picking) {
-      setFrom(day);
-      setTo(day);
-      setPicking(true);
-    } else {
-      if (day < dFrom) setFrom(day);
-      else setTo(day);
-      setPicking(false);
-    }
-  }
-
-  // "১৩ ডিসে", "১ – ৩১ ডিসে" or "২৮ নভে – ৫ ডিসে".
-  const rangeText =
-    lo === hi
-      ? shortDate(lo, lang)
-      : lo.slice(0, 7) === hi.slice(0, 7)
-        ? `${bn(Number(lo.slice(8, 10)), lang)} – ${shortDate(hi, lang)}`
-        : `${shortDate(lo, lang)} – ${shortDate(hi, lang)}`;
-  const dayCount = Math.round((Date.parse(`${hi}T12:00:00Z`) - Date.parse(`${lo}T12:00:00Z`)) / 86_400_000) + 1;
-
-  const blanks = new Date(`${view}-01T12:00:00Z`).getUTCDay();
-  const monthDays = Number(monthEnd(view).slice(8, 10));
-  const weekdays = lang === "en" ? ["S", "M", "T", "W", "T", "F", "S"] : ["র", "সো", "ম", "বু", "বৃ", "শু", "শ"];
-  const prevView = shiftMonth(view, -1);
-  const nextView = shiftMonth(view, 1);
 
   const chip = (on: boolean) =>
     `inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-bold transition ${
       on ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
     }`;
-  const navBtn =
-    "flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition hover:text-emerald-700 disabled:opacity-40 disabled:hover:text-slate-600";
 
   return (
     <Sheet title={t("ফিল্টার", "Filters")} onClose={onClose} tall={false}>
@@ -476,73 +444,21 @@ function FilterSheet({
             ))}
           </div>
 
-          <div className="mt-3 rounded-2xl border border-slate-200 p-2.5">
-            <div className="mb-1.5 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setView(prevView)}
-                aria-label={t(`আগের মাস: ${monthLabel(prevView)}`, `Previous month: ${monthLabel(prevView, "en")}`)}
-                className={navBtn}
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <span className="text-sm font-bold text-slate-900" aria-live="polite">
-                {monthLabel(view, lang)}
-              </span>
-              <button
-                type="button"
-                onClick={() => setView(nextView)}
-                disabled={nextView > thisMonth}
-                aria-label={t(`পরের মাস: ${monthLabel(nextView)}`, `Next month: ${monthLabel(nextView, "en")}`)}
-                className={navBtn}
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="grid grid-cols-7 gap-y-0.5 text-center" role="group" aria-label={t("তারিখ বাছুন: প্রথমে শুরু, তারপর শেষ", "Pick dates: the start, then the end")}>
-              {weekdays.map((w, i) => (
-                <span key={i} className="py-1 text-[11px] font-bold text-slate-400" aria-hidden="true">
-                  {w}
-                </span>
-              ))}
-              {Array.from({ length: blanks }, (_, i) => (
-                <span key={`b${i}`} />
-              ))}
-              {Array.from({ length: monthDays }, (_, i) => {
-                const day = `${view}-${String(i + 1).padStart(2, "0")}`;
-                const isEnd = day === lo || day === hi;
-                const inside = day > lo && day < hi;
-                const future = day > today;
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    disabled={future}
-                    aria-pressed={isEnd || inside}
-                    aria-label={shortDate(day, lang)}
-                    onClick={() => tapDay(day)}
-                    className={`font-num h-9 text-[13px] font-semibold transition ${
-                      isEnd
-                        ? "rounded-xl bg-emerald-700 text-white"
-                        : inside
-                          ? "bg-emerald-50 text-emerald-700"
-                          : future
-                            ? "text-slate-300"
-                            : `rounded-xl text-slate-800 hover:bg-slate-100 ${day === today ? "ring-[1.5px] ring-inset ring-emerald-600" : ""}`
-                    }`}
-                  >
-                    {bn(i + 1, lang)}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="mt-3">
+            <RangeCalendar
+              from={dFrom}
+              to={dTo}
+              today={today}
+              view={view}
+              onView={setView}
+              picking={picking}
+              onChange={(a, b, p) => {
+                setFrom(a);
+                setTo(b);
+                setPicking(p);
+              }}
+            />
           </div>
-          <p className="mt-2 flex items-center justify-between text-xs text-slate-500" aria-live="polite">
-            <span>{picking ? t("এবার শেষের দিনে চাপুন", "Now tap the last day") : t("বাছা হয়েছে", "Picked")}</span>
-            <span className="font-num font-bold text-slate-900">
-              {rangeText} · {t(`${bn(dayCount)} দিন`, `${dayCount} ${dayCount === 1 ? "day" : "days"}`)}
-            </span>
-          </p>
         </div>
         <label className="block text-xs font-semibold text-slate-500">
           {t("খাত", "Category")}
