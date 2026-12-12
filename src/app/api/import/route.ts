@@ -44,7 +44,8 @@ function walletFor(raw: string, fallback: WalletId): WalletId {
   const hit = WALLETS.find((x) => norm(x.label) === w || norm(x.labelEn) === w);
   if (hit) return hit.id;
   if (/bkash|বিকাশ/.test(w)) return "bkash";
-  if (/nagad/.test(w)) return "nagad";
+  // "নগদ অ্যাপ": this app's name for Nagad until December 2026, in older exports.
+  if (/nagad|নগদ অ্যাপ/.test(w)) return "nagad";
   if (/bank|card|ব্যাংক|কার্ড/.test(w)) return "bank";
   if (/cash|ক্যাশ|হাতে/.test(w)) return "cash";
   return fallback;

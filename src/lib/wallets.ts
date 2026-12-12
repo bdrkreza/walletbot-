@@ -14,9 +14,9 @@ export interface WalletMeta {
 }
 
 export const WALLETS: WalletMeta[] = [
-  { id: "cash", label: "নগদ ক্যাশ", labelEn: "Cash", gradient: "from-emerald-500 to-emerald-700", badge: "bg-emerald-50 text-emerald-700" },
+  { id: "cash", label: "ক্যাশ", labelEn: "Cash", gradient: "from-emerald-500 to-emerald-700", badge: "bg-emerald-50 text-emerald-700" },
   { id: "bkash", label: "বিকাশ", labelEn: "bKash", gradient: "from-pink-500 to-rose-600", badge: "bg-pink-50 text-pink-700" },
-  { id: "nagad", label: "নগদ অ্যাপ", labelEn: "Nagad", gradient: "from-orange-500 to-amber-600", badge: "bg-orange-50 text-orange-700" },
+  { id: "nagad", label: "নগদ", labelEn: "Nagad", gradient: "from-orange-500 to-amber-600", badge: "bg-orange-50 text-orange-700" },
   { id: "bank", label: "ব্যাংক", labelEn: "Bank", gradient: "from-indigo-500 to-blue-700", badge: "bg-indigo-50 text-indigo-700" },
 ];
 
