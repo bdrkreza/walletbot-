@@ -384,12 +384,12 @@ export default function HomeClient({
                 onClick={tapMain}
                 aria-pressed={mainShown}
                 aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
-                className="relative block h-12 w-62 overflow-hidden rounded-full bg-white text-left text-slate-900 shadow-sm transition-transform active:scale-[0.98]"
+                className="relative block h-10 w-62 overflow-hidden rounded-full bg-white text-left text-slate-900 shadow-sm transition-transform active:scale-[0.98]"
               >
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-y-0 left-0 right-12 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
-                    mainValue.length > 11 ? "text-xl" : "text-2xl"
+                  className={`absolute inset-y-0 left-0 right-10 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
+                    mainValue.length > 11 ? "text-lg" : "text-xl"
                   }`}
                   style={{ clipPath: mainShown ? "inset(0)" : "inset(0 100% 0 0)" }}
                 >
@@ -397,14 +397,14 @@ export default function HomeClient({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-y-0 left-12 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
+                  className={`absolute inset-y-0 left-10 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
                 >
                   {t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
                 </span>
                 <span
                   aria-hidden="true"
-                  className="absolute left-1 top-1 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
-                  style={{ transform: mainShown ? "translateX(12.5rem) rotate(360deg)" : "none" }}
+                  className="absolute left-1 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-base font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
+                  style={{ transform: mainShown ? "translateX(13rem) rotate(360deg)" : "none" }}
                 >
                   ৳
                 </span>
