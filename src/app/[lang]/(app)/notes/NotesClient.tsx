@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  CloudOff,
   FileText,
   Folder,
   FolderOpen,
@@ -19,12 +20,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { bn, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
+import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
+import { sessionUserId } from "@/lib/offline-queue";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote } from "./actions";
 
 export interface Note {
@@ -39,6 +42,8 @@ export interface Note {
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Written or deleted without a connection, waiting in this phone to be sent. */
+  pending?: boolean;
 }
 
 /** Text the AI chat takes from one message. */
@@ -73,12 +78,79 @@ function folderTone(name: string) {
   return FOLDER_TONES[h % FOLDER_TONES.length];
 }
 
+/** Shown when something needs the internet (the AI chat, folders, emptying the bin). */
+const NEED_NET = ["ইন্টারনেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "This needs the internet. Try again once you're online."] as const;
+
+/** Sends what was written offline, oldest first, into the account it was written in. */
+async function sendOutbox(me: string | null) {
+  for (const item of ownNotes(readOutbox(), me).sort((a, b) => a.at - b.at)) {
+    try {
+      const { id, title, body, folder } = item.note;
+      const res = item.op === "save" ? await saveNote({ id, title, body, folder }) : await deleteNote(id);
+      // Only if nothing newer was written meanwhile.
+      if (res.ok && readOutbox().find((x) => x.note.id === id)?.at === item.at) takeNote(id);
+    } catch {
+      return; // Still offline: try again later.
+    }
+  }
+}
+
+/** The server's notes with what this phone still has to send laid over them. */
+function withOutbox(notes: Note[], waiting: OutboxItem[]): Note[] {
+  if (!waiting.length) return notes;
+  const byId = new Map(waiting.map((x) => [x.note.id, x]));
+  const out = notes.map((n) => {
+    const w = byId.get(n.id);
+    if (!w) return n;
+    byId.delete(n.id);
+    return { ...n, ...w.note, deletedAt: w.op === "delete" ? new Date(w.at).toISOString() : null, pending: true };
+  });
+  for (const w of byId.values()) {
+    if (w.op === "save") out.unshift({ ...w.note, deletedAt: null, pending: true });
+  }
+  return out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+}
+
 type View = { kind: "all" } | { kind: "none" } | { kind: "folder"; name: string } | { kind: "trash" };
 
-export default function NotesClient({ notes, missing, ready, today }: { notes: Note[]; missing: boolean; ready: boolean; today: string }) {
+export default function NotesClient({ notes: saved, missing, ready, today }: { notes: Note[]; missing: boolean; ready: boolean; today: string }) {
   const t = useT();
   const lang = useLang();
+  const router = useRouter();
   const { toast, confirm } = useAppUI();
+  const [me, setMe] = useState<string | null>(null);
+  const outbox = useSyncExternalStore(subscribeOutbox, readOutbox, serverOutbox);
+  const notes = withOutbox(saved, ownNotes(outbox, me));
+
+  // Notes written offline go out as soon as there is a connection, then the list is reloaded.
+  useEffect(() => {
+    let alive = true;
+    const send = async (who: string | null) => {
+      if (!ownNotes(readOutbox(), who).length) return;
+      await sendOutbox(who);
+      if (alive) router.refresh();
+    };
+    void sessionUserId().then((who) => {
+      if (!alive) return;
+      setMe(who);
+      void send(who);
+    });
+    const onOnline = () => void sessionUserId().then(send);
+    window.addEventListener("online", onOnline);
+    return () => {
+      alive = false;
+      window.removeEventListener("online", onOnline);
+    };
+  }, [router]);
+
+  /** Runs something that needs the server; offline, says so instead of failing silently. */
+  async function online(run: () => Promise<{ message: string }>) {
+    try {
+      toast((await run()).message);
+    } catch {
+      toast(t(...NEED_NET));
+    }
+  }
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Note | null>(null);
   const [tab, setTab] = useState<"all" | "folders">("all");
@@ -125,8 +197,24 @@ export default function NotesClient({ notes, missing, ready, today }: { notes: N
 
   async function remove(n: Note) {
     setOpen(null);
-    const res = await deleteNote(n.id);
-    toast(res.message, res.ok ? { label: t("ফেরান", "Undo"), run: async () => toast((await restoreNote(n)).message) } : undefined);
+    // Written offline and never sent: the server has nothing to delete.
+    const local = n.pending && !saved.some((x) => x.id === n.id);
+    if (!local) {
+      try {
+        const res = await deleteNote(n.id);
+        takeNote(n.id);
+        toast(res.message, res.ok ? { label: t("ফেরান", "Undo"), run: () => void online(() => restoreNote(n)) } : undefined);
+        return;
+      } catch (e) {
+        if (!isOffline(e)) return toast(t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again."));
+      }
+    }
+    if (local) takeNote(n.id);
+    else await putNote("delete", n);
+    toast(local ? t("নোট মুছে ফেলা হয়েছে", "Note deleted") : t("নোট মুছেছে, নেট এলে সার্ভার থেকেও মুছবে", "Note deleted; the server follows once online"), {
+      label: t("ফেরান", "Undo"),
+      run: () => void (n.pending ? putNote("save", n) : takeNote(n.id)),
+    });
   }
 
   function dropFolder(name: string) {
@@ -134,11 +222,12 @@ export default function NotesClient({ notes, missing, ready, today }: { notes: N
       title: t("ফোল্ডার মুছবেন?", "Remove this folder?"),
       message: t(`"${name}" ফোল্ডারটি মুছবে, কিন্তু ভেতরের নোটগুলো থাকবে, "ফোল্ডার ছাড়া"-তে।`, `"${name}" goes, but its notes stay, under "No folder".`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, remove"),
-      onConfirm: async () => {
-        const res = await removeFolder(name);
-        if (res.ok) setView(null);
-        toast(res.message);
-      },
+      onConfirm: () =>
+        online(async () => {
+          const res = await removeFolder(name);
+          if (res.ok) setView(null);
+          return res;
+        }),
     });
   }
 
@@ -147,7 +236,7 @@ export default function NotesClient({ notes, missing, ready, today }: { notes: N
       title: n ? t("চিরতরে মুছবেন?", "Delete for good?") : t("সব মোছা নোট চিরতরে মুছবেন?", "Delete all of them for good?"),
       message: n ? t(`"${headline(n)}" আর ফেরানো যাবে না।`, `"${headline(n)}" can't be brought back.`) : t("এগুলো আর ফেরানো যাবে না।", "They can't be brought back."),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await deleteForever(n?.id)).message),
+      onConfirm: () => online(() => deleteForever(n?.id)),
     });
   }
 
@@ -290,7 +379,7 @@ export default function NotesClient({ notes, missing, ready, today }: { notes: N
                   </span>
                   <button
                     type="button"
-                    onClick={async () => toast((await restoreNote(n)).message)}
+                    onClick={() => void online(() => restoreNote(n))}
                     className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 text-xs font-bold text-emerald-700 ring-1 ring-slate-200 hover:bg-emerald-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> {t("ফেরান", "Restore")}
@@ -325,6 +414,11 @@ export default function NotesClient({ notes, missing, ready, today }: { notes: N
                     {n.doneAt && (
                       <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
                         <Check className="h-3 w-3" aria-hidden="true" /> {t("হিসাবে তোলা", "Added as entries")}
+                      </span>
+                    )}
+                    {n.pending && (
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700">
+                        <CloudOff className="h-3 w-3" aria-hidden="true" /> {t("অপেক্ষায়", "Waiting")}
                       </span>
                     )}
                   </span>
@@ -365,7 +459,7 @@ export default function NotesClient({ notes, missing, ready, today }: { notes: N
               return;
             }
             const res = await renameFolder(naming.name, name).catch(() => null);
-            toast(res?.message ?? t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again."));
+            toast(res?.message ?? t(...NEED_NET));
             if (res?.ok) {
               setNaming(null);
               setView({ kind: "folder", name });
@@ -464,7 +558,7 @@ function NoteEditor({
   const [past, setPast] = useState<Snap[]>([]);
   const [future, setFuture] = useState<Snap[]>([]);
   const lastEdit = useRef(0);
-  const [state, setState] = useState<"saved" | "saving" | "failed" | null>(null);
+  const [state, setState] = useState<"saved" | "saving" | "failed" | "offline" | null>(null);
   /** Whether the note is in the database yet (a new one is not until its first save). */
   const [exists, setExists] = useState(!!(note.title || note.body));
   const saved = useRef({ title: note.title, body: note.body, folder: note.folder, exists: !!(note.title || note.body) });
@@ -516,15 +610,28 @@ function NoteEditor({
       if (draft.title === saved.current.title && draft.body === saved.current.body && draft.folder === saved.current.folder) return true;
       if (!draft.title.trim() && !draft.body.trim()) return true;
       setState("saving");
-      const res = await saveNote({ id: note.id, ...draft }).catch(() => null);
+      let res: Awaited<ReturnType<typeof saveNote>> | null = null;
+      try {
+        res = await saveNote({ id: note.id, ...draft });
+      } catch (e) {
+        if (isOffline(e)) {
+          // No connection: kept on this phone, sent once online.
+          await putNote("save", { ...note, ...draft, updatedAt: new Date().toISOString() });
+          saved.current = { ...draft, exists: true };
+          setExists(true);
+          setState("offline");
+          return true;
+        }
+      }
       if (res?.ok) {
+        takeNote(note.id); // The server has the latest now.
         saved.current = { ...draft, exists: true };
         setExists(true);
         setState("saved");
         return true;
       }
       setState("failed");
-      toast(res?.message ?? t("সেভ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "Couldn't save. Check the internet and try again."));
+      toast(res?.message ?? t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again."));
       return false;
     });
     return chain.current;
@@ -538,21 +645,26 @@ function NoteEditor({
 
   async function close() {
     if (empty) {
-      if (saved.current.exists) await deleteNote(note.id, true);
+      if (saved.current.exists) {
+        takeNote(note.id);
+        await deleteNote(note.id, true).catch(() => putNote("delete", note));
+      }
     } else if (!(await save())) return; // Kept open, so the text is not lost.
     onClose();
   }
 
   async function toEntries() {
     if (!(await save())) return;
-    await markNoteDone(note.id);
+    // The AI chat needs the internet; the note stays saved on the phone meanwhile.
+    if (!navigator.onLine) return toast(t(...NEED_NET));
+    await markNoteDone(note.id).catch(() => null);
     const text = [title.trim(), body.trim()].filter(Boolean).join("\n").slice(0, CHAT_MAX);
     onClose();
     router.push(`/chat?text=${encodeURIComponent(text)}`);
   }
 
   const status =
-    state === "saving" ? t("সেভ হচ্ছে…", "Saving…") : state === "saved" ? t("সেভ হয়েছে", "Saved") : state === "failed" ? t("সেভ হয়নি", "Not saved") : "";
+    state === "saving" ? t("সেভ হচ্ছে…", "Saving…") : state === "saved" ? t("সেভ হয়েছে", "Saved") : state === "offline" ? t("ফোনে রাখা হলো, নেট এলে যাবে", "Kept on this phone; sent once online") : state === "failed" ? t("সেভ হয়নি", "Not saved") : "";
   const topBtn = "flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 transition hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent";
 
   return (
