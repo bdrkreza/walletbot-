@@ -66,6 +66,7 @@ import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
 import { removeRecoveryEmail, sendRecoveryCode, verifyRecoveryCode } from "./recovery-actions";
 import type { Lang } from "@/lib/i18n";
+import { focusOnOpen } from "@/lib/focus";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
 
@@ -685,7 +686,7 @@ function LockSheet({ state, onClose, onDone }: { state: "none" | "pin" | "bio"; 
           <input
             id="lockPin"
             key={step}
-            autoFocus
+            {...focusOnOpen()}
             type="password"
             inputMode="numeric"
             autoComplete="off"
@@ -1007,7 +1008,7 @@ function NameSheet({ name, onClose, onSaved }: { name: string; onClose: () => vo
         </label>
         <input
           id="fullName"
-          autoFocus
+          {...focusOnOpen()}
           autoComplete="name"
           value={value}
           maxLength={60}

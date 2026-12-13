@@ -17,6 +17,7 @@ import type { TransferRow, TxRow } from "@/lib/queries";
 import { tagQuery, tagTotals } from "@/lib/tags";
 import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
+import { focusOnOpen } from "@/lib/focus";
 
 type Kind = TxFilters["kind"];
 
@@ -153,7 +154,7 @@ export default function SearchClient({
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
-          autoFocus={!query}
+          {...focusOnOpen(!query)}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label={t("নোট, খাত বা টাকা খুঁজুন", "Search notes, categories or amounts")}

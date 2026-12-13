@@ -10,6 +10,7 @@ import { parseAmountInput } from "@/lib/budget";
 import { CUSTOM_COLORS } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { addToGoal, deleteGoal, saveGoal } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 export interface Goal {
   id: string;
@@ -214,7 +215,7 @@ function GoalSheet({ goal, today, onClose, onSaved }: { goal: Goal | null; today
       >
         <label className="block text-xs font-bold text-slate-700">
           {t("কিসের জন্য?", "What for?")}
-          <input autoFocus={!goal} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদের কেনাকাটা", "e.g. Eid shopping")} className={`${field} mt-1`} />
+          <input {...focusOnOpen(!goal)} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদের কেনাকাটা", "e.g. Eid shopping")} className={`${field} mt-1`} />
         </label>
         <label className="block text-xs font-bold text-slate-700">
           {t("কত টাকা লাগবে?", "How much?")}
@@ -281,7 +282,7 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
         <div className="flex items-baseline justify-center gap-1">
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
           <input
-            autoFocus
+            {...focusOnOpen()}
             inputMode="decimal"
             aria-label={t("টাকার পরিমাণ", "Amount")}
             value={amount}

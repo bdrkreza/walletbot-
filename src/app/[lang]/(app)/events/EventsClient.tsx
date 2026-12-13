@@ -12,6 +12,7 @@ import { nameIn } from "@/lib/categories";
 import type { EventBudget } from "@/lib/events";
 import { bn, money, shortDate } from "@/lib/format";
 import { deleteEvent, saveEvent } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 export interface EventView extends EventBudget {
   spent: number;
@@ -215,7 +216,7 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
       >
         <label className="block text-xs font-bold text-slate-700">
           {t("কিসের জন্য?", "What for?")}
-          <input autoFocus={!event} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদুল আযহা", "e.g. Eid")} className={`${field} mt-1`} />
+          <input {...focusOnOpen(!event)} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদুল আযহা", "e.g. Eid")} className={`${field} mt-1`} />
         </label>
         <label className="block text-xs font-bold text-slate-700">
           {t("বাজেট", "Budget")}

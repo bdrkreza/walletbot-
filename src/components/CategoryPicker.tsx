@@ -20,6 +20,7 @@ import CategoryForm from "./CategoryForm";
 import CatIcon, { LookIcon } from "./CatIcon";
 import { useLang, useT } from "./LangProvider";
 import { Sheet } from "./Sheet";
+import { focusOnOpen } from "@/lib/focus";
 
 /* ---------- Pieces shared with the /categories page ---------- */
 
@@ -509,7 +510,7 @@ function TypeChips({
     }`;
   const nameInput = (value: string, onChange: (v: string) => void, onEnter: () => void, onEscape: () => void, label: string) => (
     <input
-      autoFocus
+      {...focusOnOpen()}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {

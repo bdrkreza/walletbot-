@@ -12,6 +12,7 @@ import { FALLBACK_CATEGORIES, nameIn } from "@/lib/categories";
 import { bn } from "@/lib/format";
 import { addType, deleteType, renameType, setCategoryHidden } from "./actions";
 import DeleteDialog, { type Usage } from "./DeleteDialog";
+import { focusOnOpen } from "@/lib/focus";
 
 /** One category: its look, its types, and hiding or deleting it. */
 export default function CategorySheet({
@@ -233,7 +234,7 @@ function TypeList({ name }: { name: string }) {
           renaming === s.id ? (
             <div key={s.id} className="flex items-center gap-2 bg-emerald-50/50 py-1.5 pl-3.5 pr-1.5">
               <input
-                autoFocus
+                {...focusOnOpen()}
                 value={renameText}
                 onChange={(e) => setRenameText(e.target.value)}
                 onKeyDown={(e) => {

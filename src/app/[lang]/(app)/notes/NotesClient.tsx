@@ -19,7 +19,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { FloatCard, Sheet } from "@/components/Sheet";
@@ -29,6 +29,7 @@ import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox
 import { sessionUserId } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 export interface Note {
   id: string;
@@ -456,7 +457,7 @@ export default function NotesClient({
           <input
             type="search"
             value={query}
-            autoFocus
+            {...focusOnOpen()}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
@@ -1033,18 +1034,9 @@ function NameFolder({
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
   const name = cleanName(value);
-  const field = useRef<HTMLInputElement>(null);
-  // The keyboard comes up as the sheet opens, in the same tap (iPhone opens it for no other).
-  // Without preventScroll the page would jump to the box first, and the sheet with it.
-  useLayoutEffect(() => {
-    const box = field.current;
-    if (!box) return;
-    box.focus({ preventScroll: true });
-    box.setSelectionRange(box.value.length, box.value.length);
-  }, []);
 
   return (
-    <Sheet title={title} onClose={onClose} tall={false} rise>
+    <Sheet title={title} onClose={onClose} tall={false}>
       <form
         className="space-y-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5"
         onSubmit={async (e) => {
@@ -1059,7 +1051,7 @@ function NameFolder({
         <input
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          ref={field}
+          {...focusOnOpen()}
           maxLength={FOLDER_MAX}
           aria-label={t("ফোল্ডারের নাম", "Folder name")}
           placeholder={t("যেমন: ডিসেম্বর বাজার", "e.g. December groceries")}
@@ -1322,7 +1314,7 @@ function NoteEditor({
         <textarea
           value={body}
           onChange={(e) => edit({ title, body: e.target.value })}
-          autoFocus={!note.title && !note.body}
+          {...focusOnOpen(!note.title && !note.body)}
           maxLength={5000}
           aria-label={t("নোট", "Note")}
           placeholder={t("লিখুন… যেমন: শনিবার বাজার ৪৯০ টাকা, রিকশা ৬০", "Write… e.g. Saturday groceries 490, rickshaw 60")}

@@ -17,6 +17,10 @@ import { useEffect } from "react";
  * tell: on Android, closing the keyboard with Back leaves the cursor in the text box. A keyboard
  * is taken to be up when the visible area is well short of the tallest it has been at this
  * width; the browser's address bar sliding away moves it far less than that.
+ *
+ * When the keyboard comes up the screen glides up to sit on it (--vv-ease) instead of jumping
+ * there in one frame. When it goes, the screen grows back at once: gliding then would leave an
+ * empty strip at the bottom for a moment.
  */
 const KEYBOARD_MIN = 150;
 export default function ViewportFit() {
@@ -27,6 +31,7 @@ export default function ViewportFit() {
     let frame = 0;
     let width = 0;
     let tallest = 0;
+    let last = 0;
 
     const apply = () => {
       frame = 0;
@@ -36,6 +41,8 @@ export default function ViewportFit() {
         root.removeProperty("--vv-height");
         return;
       }
+      root.setProperty("--vv-ease", last && vv.height < last - 1 ? "220ms" : "0ms");
+      last = vv.height;
       root.setProperty("--vv-top", `${Math.max(0, vv.offsetTop)}px`);
       root.setProperty("--vv-height", `${vv.height}px`);
       // Turning the phone starts the measure again.
@@ -60,6 +67,7 @@ export default function ViewportFit() {
       vv.removeEventListener("scroll", schedule);
       root.removeProperty("--vv-top");
       root.removeProperty("--vv-height");
+      root.removeProperty("--vv-ease");
       document.documentElement.removeAttribute("data-keyboard");
     };
   }, []);

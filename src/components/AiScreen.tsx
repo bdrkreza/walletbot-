@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowUp, BotMessageSquare, Camera, Keyboard, Mic, MoreVertic
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/components/LangProvider";
+import { focusOnOpen } from "@/lib/focus";
 
 export interface MenuItem {
   label: string;
@@ -202,7 +203,7 @@ export function AiControls({
         <textarea
           id="aiInput"
           rows={1}
-          autoFocus
+          {...focusOnOpen()}
           value={draft}
           maxLength={500}
           onChange={(e) => {
