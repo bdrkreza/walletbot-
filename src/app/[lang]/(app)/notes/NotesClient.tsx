@@ -240,8 +240,11 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
     });
   }
 
+  // Text tabs with a short line under the one in use, as in the phone's notes app.
   const tabBtn = (on: boolean) =>
-    `min-h-9 rounded-xl text-[13px] font-bold transition ${on ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`;
+    `relative min-h-11 text-[15px] transition after:absolute after:bottom-[-1px] after:left-1/2 after:h-[3px] after:w-7 after:-translate-x-1/2 after:rounded-full after:transition ${
+      on ? "font-bold text-emerald-700 after:bg-emerald-600" : "font-semibold text-slate-400 after:bg-transparent hover:text-slate-600"
+    }`;
   const iconBtn = "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-slate-200";
 
   const listTitle =
@@ -270,7 +273,7 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
       )}
 
       {ready && !missing && (
-        <div className="grid grid-cols-2 gap-0.5 rounded-2xl bg-slate-200/60 p-1" role="group" aria-label={t("দেখার ধরন", "View")}>
+        <div className="-mx-4 grid grid-cols-2 border-b border-slate-200 px-4" role="group" aria-label={t("দেখার ধরন", "View")}>
           <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")} className={tabBtn(tab === "all")}>
             {t("সব", "All")}
           </button>
