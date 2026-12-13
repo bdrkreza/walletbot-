@@ -27,6 +27,7 @@ import { bn, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
 import { sessionUserId } from "@/lib/offline-queue";
+import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote } from "./actions";
 
 export interface Note {
@@ -167,11 +168,17 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
   const [tab, setTab] = useState<"all" | "folders">("all");
   /** A list opened from the folders tab. */
   const [view, setView] = useState<View | null>(null);
-  const [naming, setNaming] = useState<{ kind: "new" } | { kind: "rename"; name: string } | null>(null);
+  const [naming, setNaming] = useState<{ kind: "new" } | { kind: "rename"; name: string } | { kind: "move"; note: Note } | null>(null);
+  /** The note pressed and held: its sheet offers moving it to a folder, or deleting it. */
+  const [acting, setActing] = useState<Note | null>(null);
   // The clock is read once, on the phone, for what counts as "deleted more than 30 days ago".
   const [now] = useState(() => Date.now());
 
   const live = notes.filter((n) => !n.deletedAt);
+  const press = useLongPress((id) => {
+    const n = live.find((x) => x.id === id);
+    if (n) setActing(n);
+  });
   const cutoff = new Date(now - KEEP_DELETED_DAYS * 86_400_000).toISOString();
   const trash = notes.filter((n) => n.deletedAt && n.deletedAt > cutoff).sort((a, b) => ((a.deletedAt ?? "") < (b.deletedAt ?? "") ? 1 : -1));
 
@@ -226,6 +233,22 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
       label: t("ফেরান", "Undo"),
       run: () => void (n.pending ? putNote("save", n) : takeNote(n.id)),
     });
+  }
+
+  /** Puts a note in another folder ("" for none). Offline, it waits on this phone like any other save. */
+  async function move(n: Note, folder: string) {
+    setActing(null);
+    if (n.folder === folder) return;
+    const done = folder ? t(`"${folder}"-এ সরানো হলো`, `Moved to "${folder}"`) : t("ফোল্ডার থেকে বের করা হলো", "Taken out of its folder");
+    try {
+      if (n.pending) throw new TypeError("waiting on this phone");
+      const res = await saveNote({ id: n.id, title: n.title, body: n.body, folder });
+      toast(res.ok ? done : res.message);
+    } catch (e) {
+      if (!n.pending && !isOffline(e)) return toast(t("সরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't move it. Please try again."));
+      await putNote("save", { ...n, folder, updatedAt: new Date().toISOString() });
+      toast(n.pending ? done : t(`${done}, নেট এলে সার্ভারেও যাবে`, `${done}; the server follows once online`));
+    }
   }
 
   function dropFolder(name: string) {
@@ -482,10 +505,12 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
             ) : (
               <li key={n.id}>
                 {/* A light box per note, with its day in a small tile on the right: today's tile is solid green. */}
+                {/* Press and hold (or right-click, or the menu key) for Move and Delete. */}
                 <button
                   type="button"
-                  onClick={() => setOpen(n)}
-                  className="flex w-full items-center gap-2.5 rounded-xl bg-white py-1.5 pl-3 pr-1.5 text-left ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
+                  onClick={() => press.clicked() && setOpen(n)}
+                  {...press.bind(n.id)}
+                  className="flex w-full select-none items-center gap-2.5 rounded-xl bg-white py-1.5 pl-3 pr-1.5 text-left [-webkit-touch-callout:none] ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold leading-snug text-slate-900">{headline(n)}</span>
@@ -521,6 +546,7 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
                     </span>
                   </span>
                   <DayTile day={dhakaDay(n.updatedAt)} today={today} lang={lang} />
+                  <span className="sr-only">{t("চেপে ধরলে সরানো বা মোছা যায়", "Press and hold to move or delete")}</span>
                 </button>
               </li>
             ),
@@ -544,12 +570,36 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
       )}
 
       {open && <NoteEditor key={open.id} note={open} folderNames={ready ? folderNames : null} onClose={() => setOpen(null)} onDelete={remove} />}
+      {acting && (
+        <NoteActions
+          note={acting}
+          folders={folderNames}
+          onClose={() => setActing(null)}
+          onMove={(f) => void move(acting, f)}
+          onNewFolder={() => {
+            setNaming({ kind: "move", note: acting });
+            setActing(null);
+          }}
+          onDelete={() => {
+            const n = acting;
+            setActing(null);
+            void remove(n);
+          }}
+        />
+      )}
+
       {naming && (
         <NameFolder
-          title={naming.kind === "new" ? t("নতুন ফোল্ডার", "New folder") : t("ফোল্ডারের নাম বদলান", "Rename folder")}
+          title={naming.kind === "rename" ? t("ফোল্ডারের নাম বদলান", "Rename folder") : t("নতুন ফোল্ডার", "New folder")}
           initial={naming.kind === "rename" ? naming.name : ""}
+          submitLabel={naming.kind === "move" ? t("ফোল্ডার বানিয়ে সরান", "Make it and move the note") : undefined}
           onClose={() => setNaming(null)}
           onSubmit={async (name) => {
+            if (naming.kind === "move") {
+              setNaming(null);
+              await move(naming.note, name);
+              return;
+            }
             if (naming.kind === "new") {
               // A folder is its notes, so a new one starts with its first note.
               setNaming(null);
@@ -662,8 +712,130 @@ function FolderRow({ icon, name, n, onOpen }: { icon: ReactNode; name: string; n
   );
 }
 
+/**
+ * Press and hold on a note: after half a second its sheet opens, with a short buzz where the phone
+ * can. Moving the finger (a scroll) cancels it, and the tap that ends a hold does not also open the note.
+ * A right-click, or the keyboard's menu key, opens the same sheet.
+ */
+function useLongPress(onHold: (id: string) => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = useRef({ x: 0, y: 0 });
+  const held = useRef(false);
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const hold = (id: string) => {
+    held.current = true;
+    navigator.vibrate?.(12);
+    onHold(id);
+  };
+  return {
+    /** False once, right after a hold, so that tap does not open the note too. */
+    clicked: () => {
+      const ok = !held.current;
+      held.current = false;
+      return ok;
+    },
+    bind: (id: string) => ({
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button !== 0) return;
+        held.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        stop();
+        timer.current = setTimeout(() => hold(id), 500);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (Math.abs(e.clientX - start.current.x) > 8 || Math.abs(e.clientY - start.current.y) > 8) stop();
+      },
+      onPointerUp: stop,
+      onPointerLeave: stop,
+      onPointerCancel: stop,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault();
+        stop();
+        if (!held.current) hold(id);
+      },
+    }),
+  };
+}
+
+/** The sheet for a note pressed and held: its folder as a list to pick from, and Delete at the bottom. */
+function NoteActions({
+  note,
+  folders,
+  onClose,
+  onMove,
+  onNewFolder,
+  onDelete,
+}: {
+  note: Note;
+  folders: string[];
+  onClose: () => void;
+  onMove: (folder: string) => void;
+  onNewFolder: () => void;
+  onDelete: () => void;
+}) {
+  const t = useT();
+  const choices = ["", ...folders];
+  const row = "flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left text-[15px] font-semibold transition hover:bg-slate-50";
+  return (
+    <Sheet title={headline(note) || t("নোট", "Note")} onClose={onClose} tall={false}>
+      <div className="px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1">
+        <p className="px-2 pb-1 text-xs text-slate-400">
+          {note.folder ? t(`এখন "${note.folder}"-এ · অন্য ফোল্ডার বাছলে সেখানে সরবে`, `In "${note.folder}" now · pick another to move it`) : t("কোনো ফোল্ডারে নেই · একটা বাছলে সেখানে সরবে", "In no folder · pick one to move it")}
+        </p>
+        <div role="radiogroup" aria-label={t("ফোল্ডারে সরান", "Move to folder")} onKeyDown={(e) => radioKeys(e, false)} className="max-h-[45dvh] overflow-y-auto">
+          {choices.map((f) => {
+            const on = note.folder === f;
+            return (
+              <button key={f || "-"} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onMove(f)} className={`${row} text-slate-800`}>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-emerald-600" : "border-slate-300"}`} aria-hidden="true">
+                  {on && <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />}
+                </span>
+                {f ? (
+                  <Folder className={`h-5 w-5 shrink-0 ${folderTone(f)}`} fill="currentColor" aria-hidden="true" />
+                ) : (
+                  <Folder className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+                )}
+                <span className="min-w-0 flex-1 truncate">{f || t("কোনো ফোল্ডার নয়", "No folder")}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" onClick={onNewFolder} className={`${row} text-emerald-700`}>
+          <span className="flex w-5 shrink-0 justify-center" aria-hidden="true">
+            <FolderPlus className="h-4.5 w-4.5" />
+          </span>
+          <span className="w-5 shrink-0" aria-hidden="true" />
+          {t("নতুন ফোল্ডার", "New folder")}
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="mt-1 flex min-h-12 w-full items-center justify-center gap-2 border-t border-slate-100 text-sm font-bold text-rose-600 transition hover:bg-rose-50"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" /> {t("নোট মুছুন", "Delete note")}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 /** Naming a folder: a new one, or a new name for one (its notes move with it). */
-function NameFolder({ title, initial, onClose, onSubmit }: { title: string; initial: string; onClose: () => void; onSubmit: (name: string) => Promise<void> }) {
+function NameFolder({
+  title,
+  initial,
+  submitLabel,
+  onClose,
+  onSubmit,
+}: {
+  title: string;
+  initial: string;
+  submitLabel?: string;
+  onClose: () => void;
+  onSubmit: (name: string) => Promise<void>;
+}) {
   const t = useT();
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -696,7 +868,7 @@ function NameFolder({ title, initial, onClose, onSubmit }: { title: string; init
           disabled={busy || !name}
           className="min-h-11 w-full rounded-xl bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
         >
-          {busy ? t("সেভ হচ্ছে…", "Saving…") : initial ? t("রাখুন", "Save") : t("ফোল্ডার বানিয়ে নোট লিখুন", "Make it and write a note")}
+          {busy ? t("সেভ হচ্ছে…", "Saving…") : submitLabel ?? (initial ? t("রাখুন", "Save") : t("ফোল্ডার বানিয়ে নোট লিখুন", "Make it and write a note"))}
         </button>
       </form>
     </Sheet>
