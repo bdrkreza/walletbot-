@@ -636,14 +636,14 @@ export default function NotesClient({
 
       {/* Above the bottom nav, as the phone's notes app keeps its "New Note" / "New folder" button. */}
       {current?.kind !== "trash" && (
-        <div className="pointer-events-none sticky bottom-3 z-10 mt-auto flex justify-center pt-2">
+        <div className="pointer-events-none sticky bottom-3 z-10 mt-auto flex justify-end pt-2">
           <button
             type="button"
             onClick={() => (current === null ? setNaming({ kind: "new" }) : startNew())}
             disabled={missing}
-            className="pointer-events-auto inline-flex min-h-12 items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-700/25 transition hover:bg-emerald-700 disabled:opacity-50"
+            className="pointer-events-auto inline-flex min-h-8.5 items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 text-[13px] font-bold text-emerald-700 shadow-md shadow-slate-900/10 ring-1 ring-emerald-600/20 transition hover:bg-emerald-100 disabled:opacity-50"
           >
-            {current === null ? <FolderPlus className="h-4.5 w-4.5" aria-hidden="true" /> : <NotebookPen className="h-4.5 w-4.5" aria-hidden="true" />}
+            {current === null ? <FolderPlus className="h-4 w-4" aria-hidden="true" /> : <NotebookPen className="h-4 w-4" aria-hidden="true" />}
             {current === null ? t("নতুন ফোল্ডার", "New folder") : t("নতুন নোট", "New note")}
           </button>
         </div>
