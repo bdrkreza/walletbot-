@@ -141,3 +141,26 @@ export function Modal({
     </div>
   );
 }
+
+/** A card floating just above the bottom edge, for a few quick actions (as when a folder is held). */
+export function FloatCard({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
+  const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box);
+  return (
+    <div className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px]">
+      <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
+      <div
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        className="relative w-full animate-sheet rounded-3xl bg-white p-4 shadow-2xl outline-none"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

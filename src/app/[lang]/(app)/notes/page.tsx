@@ -18,6 +18,8 @@ const BASE = "id, title, body, done_at, created_at, updated_at";
 async function Notes() {
   const supabase = await createClient();
   const read = (columns: string) => supabase.from("notes").select(columns).order("updated_at", { ascending: false }).limit(1000);
+  // Folder colours the user picked; none before their migration has run.
+  const colorsRead = supabase.from("note_folder_colors").select("name, color");
   let { data, error } = await read(`${BASE}, folder, deleted_at`);
   // Before the folders migration has run: the notes without folders or "সম্প্রতি মোছা".
   const ready = !(error && (missingColumn(error, "folder") || missingColumn(error, "deleted_at")));
@@ -33,5 +35,7 @@ async function Notes() {
     createdAt: n.created_at as string,
     updatedAt: n.updated_at as string,
   }));
-  return <NotesClient notes={notes} missing={!!error} ready={ready} today={todayDhaka()} />;
+  const { data: colorRows } = await colorsRead;
+  const colors = Object.fromEntries(((colorRows ?? []) as { name: string; color: string }[]).map((r) => [r.name, r.color]));
+  return <NotesClient notes={notes} colors={colors} missing={!!error} ready={ready} today={todayDhaka()} />;
 }

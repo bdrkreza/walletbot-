@@ -19,16 +19,16 @@ import {
   Undo2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
-import { Sheet } from "@/components/Sheet";
+import { FloatCard, Sheet } from "@/components/Sheet";
 import { bn, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
 import { sessionUserId } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
-import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote } from "./actions";
+import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
 
 export interface Note {
   id: string;
@@ -80,12 +80,40 @@ const yearText = (day: string, lang: Lang) => (lang === "en" ? day.slice(0, 4) :
 /** What a card shows: the title, or the first line of the text. */
 const headline = (n: Pick<Note, "title" | "body">) => n.title.trim() || n.body.trim().split("\n")[0] || "";
 
-/** Each folder keeps one colour, picked from its name. */
-const FOLDER_TONES = ["text-sky-300", "text-teal-300", "text-green-300", "text-yellow-400", "text-orange-300", "text-pink-300", "text-violet-300"];
-function folderTone(name: string) {
+/** The colours a folder can be given, as stored in note_folder_colors. */
+const FOLDER_COLORS: Record<string, string> = {
+  sky: "text-sky-300",
+  teal: "text-teal-300",
+  green: "text-green-300",
+  yellow: "text-yellow-400",
+  orange: "text-orange-300",
+  pink: "text-pink-300",
+  violet: "text-violet-300",
+  slate: "text-slate-400",
+};
+const FOLDER_COLOR_NAMES: Record<string, readonly [string, string]> = {
+  sky: ["আকাশি", "Sky"],
+  teal: ["সবুজাভ নীল", "Teal"],
+  green: ["সবুজ", "Green"],
+  yellow: ["হলুদ", "Yellow"],
+  orange: ["কমলা", "Orange"],
+  pink: ["গোলাপি", "Pink"],
+  violet: ["বেগুনি", "Violet"],
+  slate: ["ধূসর", "Grey"],
+};
+/** The colour a folder gets until one is picked: the same one every time, from its name. */
+function nameColor(name: string) {
+  const keys = Object.keys(FOLDER_COLORS).slice(0, 7);
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return FOLDER_TONES[h % FOLDER_TONES.length];
+  return keys[h % keys.length];
+}
+const colorOf = (name: string, picked: Record<string, string>) => (FOLDER_COLORS[picked[name]] ? picked[name] : nameColor(name));
+/** Picked folder colours, for the sheets and the editor drawn outside the list. */
+const FolderColors = createContext<Record<string, string>>({});
+function useFolderTone() {
+  const picked = use(FolderColors);
+  return (name: string) => FOLDER_COLORS[colorOf(name, picked)];
 }
 
 /** Shown when something needs the internet (the AI chat, folders, emptying the bin). */
@@ -123,8 +151,25 @@ function withOutbox(notes: Note[], waiting: OutboxItem[]): Note[] {
 
 type View = { kind: "all" } | { kind: "none" } | { kind: "folder"; name: string } | { kind: "trash" };
 
-export default function NotesClient({ notes: saved, missing, ready, today }: { notes: Note[]; missing: boolean; ready: boolean; today: string }) {
+export default function NotesClient({
+  notes: saved,
+  colors: savedColors,
+  missing,
+  ready,
+  today,
+}: {
+  notes: Note[];
+  /** Folder name → colour the user picked for it. */
+  colors: Record<string, string>;
+  missing: boolean;
+  ready: boolean;
+  today: string;
+}) {
   const t = useT();
+  // A colour just picked shows at once, before the server's answer comes back.
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const colors = { ...savedColors, ...picked };
+  const folderTone = (name: string) => FOLDER_COLORS[colorOf(name, colors)];
   const lang = useLang();
   const router = useRouter();
   const { toast, confirm } = useAppUI();
@@ -171,6 +216,8 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
   const [naming, setNaming] = useState<{ kind: "new" } | { kind: "rename"; name: string } | { kind: "move"; note: Note } | null>(null);
   /** The note pressed and held: its sheet offers moving it to a folder, or deleting it. */
   const [acting, setActing] = useState<Note | null>(null);
+  /** The folder pressed and held: its card offers delete, rename and colour. */
+  const [holding, setHolding] = useState<string | null>(null);
   // The clock is read once, on the phone, for what counts as "deleted more than 30 days ago".
   const [now] = useState(() => Date.now());
 
@@ -248,6 +295,24 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
       if (!n.pending && !isOffline(e)) return toast(t("সরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't move it. Please try again."));
       await putNote("save", { ...n, folder, updatedAt: new Date().toISOString() });
       toast(n.pending ? done : t(`${done}, নেট এলে সার্ভারেও যাবে`, `${done}; the server follows once online`));
+    }
+  }
+
+  async function paintFolder(name: string, color: string) {
+    setPicked((p) => ({ ...p, [name]: color }));
+    let res: { ok: boolean; message: string } | null = null;
+    try {
+      res = await setFolderColor(name, color);
+    } catch {
+      res = { ok: false, message: t(...NEED_NET) };
+    }
+    if (!res.ok) {
+      setPicked((p) => {
+        const rest = { ...p };
+        delete rest[name];
+        return rest;
+      });
+      toast(res.message);
     }
   }
 
@@ -429,6 +494,7 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
                   name={f.name}
                   n={f.count}
                   onOpen={() => setView({ kind: "folder", name: f.name })}
+                  onHold={() => setHolding(f.name)}
                 />
               ))}
             </ul>
@@ -569,7 +635,8 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
         </div>
       )}
 
-      {open && <NoteEditor key={open.id} note={open} folderNames={ready ? folderNames : null} onClose={() => setOpen(null)} onDelete={remove} />}
+      <FolderColors value={colors}>
+        {open && <NoteEditor key={open.id} note={open} folderNames={ready ? folderNames : null} onClose={() => setOpen(null)} onDelete={remove} />}
       {acting && (
         <NoteActions
           note={acting}
@@ -584,6 +651,28 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
             const n = acting;
             setActing(null);
             void remove(n);
+          }}
+        />
+      )}
+
+      </FolderColors>
+
+      {holding && (
+        <FolderCard
+          name={holding}
+          color={colorOf(holding, colors)}
+          onClose={() => setHolding(null)}
+          onDelete={() => {
+            setHolding(null);
+            dropFolder(holding);
+          }}
+          onRename={() => {
+            setHolding(null);
+            setNaming({ kind: "rename", name: holding });
+          }}
+          onColor={(c) => {
+            setHolding(null);
+            void paintFolder(holding, c);
           }}
         />
       )}
@@ -693,13 +782,17 @@ function FolderMenu({ onRename, onRemove }: { onRename: () => void; onRemove: ()
   );
 }
 
-function FolderRow({ icon, name, n, onOpen }: { icon: ReactNode; name: string; n: number; onOpen: () => void }) {
+function FolderRow({ icon, name, n, onOpen, onHold }: { icon: ReactNode; name: string; n: number; onOpen: () => void; onHold?: () => void }) {
+  const t = useT();
+  // A folder of the user's own can be pressed and held for delete, rename and colour.
+  const press = useLongPress(() => onHold?.());
   return (
     <li>
       <button
         type="button"
-        onClick={onOpen}
-        className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-white px-3 py-2 text-left ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
+        onClick={() => press.clicked() && onOpen()}
+        {...(onHold ? press.bind(name) : {})}
+        className="flex min-h-12 w-full select-none items-center gap-3 rounded-xl bg-white px-3 py-2 text-left [-webkit-touch-callout:none] ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
       >
         <span className="flex w-7 shrink-0 justify-center" aria-hidden="true">
           {icon}
@@ -707,8 +800,93 @@ function FolderRow({ icon, name, n, onOpen }: { icon: ReactNode; name: string; n
         <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{name}</span>
         <span className="font-num text-sm text-slate-400">{bn(n)}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
+        {onHold && <span className="sr-only">{t("চেপে ধরলে মোছা, নাম বা রঙ বদলানো যায়", "Press and hold to delete, rename or recolour")}</span>}
       </button>
     </li>
+  );
+}
+
+/**
+ * The card for a folder pressed and held: delete, rename and colour side by side, as in the
+ * phone's notes app. Colour turns the card into the colours to pick from.
+ */
+function FolderCard({
+  name,
+  color,
+  onClose,
+  onDelete,
+  onRename,
+  onColor,
+}: {
+  name: string;
+  color: string;
+  onClose: () => void;
+  onDelete: () => void;
+  onRename: () => void;
+  onColor: (color: string) => void;
+}) {
+  const t = useT();
+  const [painting, setPainting] = useState(false);
+  const icon = "flex min-h-18 flex-col items-center justify-center gap-1.5 rounded-2xl text-[13px] font-semibold transition hover:bg-slate-50";
+  return (
+    <FloatCard onClose={onClose} label={name}>
+      {painting ? (
+        <>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPainting(false)}
+              aria-label={t("ফিরে যান", "Back")}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4.5 w-4.5" aria-hidden="true" />
+            </button>
+            <p className="flex-1 pr-9 text-center text-base font-bold text-slate-900">{t("রঙ বাছুন", "Pick a colour")}</p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t("ফোল্ডারের রঙ", "Folder colour")}
+            onKeyDown={(e) => radioKeys(e, false)}
+            className="mt-3 grid grid-cols-4 justify-items-center gap-3 pb-1"
+          >
+            {Object.entries(FOLDER_COLORS).map(([key, tone]) => (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={key === color}
+                tabIndex={key === color ? 0 : -1}
+                aria-label={t(...FOLDER_COLOR_NAMES[key])}
+                onClick={() => onColor(key)}
+                className={`flex h-11 w-11 items-center justify-center rounded-full ${key === color ? "ring-2 ring-slate-900" : ""}`}
+              >
+                <span className={`flex h-9 w-9 items-center justify-center rounded-full bg-current ${tone}`}>
+                  {key === color && <Check className="h-4.5 w-4.5 text-black/70" aria-hidden="true" />}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="truncate px-2 text-center text-base font-bold text-slate-900">{name}</p>
+          <div className="mt-2 grid grid-cols-3 gap-1">
+            <button type="button" onClick={onDelete} className={`${icon} text-rose-600 hover:bg-rose-50`}>
+              <Trash2 className="h-6 w-6" aria-hidden="true" />
+              {t("মুছুন", "Delete")}
+            </button>
+            <button type="button" onClick={onRename} className={`${icon} text-slate-600`}>
+              <Pencil className="h-6 w-6" aria-hidden="true" />
+              {t("নাম বদলান", "Rename")}
+            </button>
+            <button type="button" onClick={() => setPainting(true)} className={`${icon} text-slate-600`}>
+              <Folder className={`h-6 w-6 ${FOLDER_COLORS[color]}`} fill="currentColor" aria-hidden="true" />
+              {t("রঙ", "Colour")}
+            </button>
+          </div>
+        </>
+      )}
+    </FloatCard>
   );
 }
 
@@ -777,6 +955,7 @@ function NoteActions({
   onDelete: () => void;
 }) {
   const t = useT();
+  const folderTone = useFolderTone();
   const choices = ["", ...folders];
   const row = "flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left text-[15px] font-semibold transition hover:bg-slate-50";
   return (
@@ -895,6 +1074,7 @@ function NoteEditor({
   onDelete: (n: Note) => void;
 }) {
   const t = useT();
+  const folderTone = useFolderTone();
   const lang = useLang();
   const { toast } = useAppUI();
   const router = useRouter();
