@@ -18,7 +18,7 @@ export async function saveNavLayout(value: unknown): Promise<number | null> {
   const supabase = await createClient();
   const { error } = await supabase
     .from("user_settings")
-    .upsert({ nav_layout: { style: layout.style, slots: layout.slots, at }, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    .upsert({ nav_layout: { style: layout.style, slots: layout.slots, labels: layout.labels, at }, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
   if (error) {
     if (missingTable(error) || missingColumn(error, "nav_layout")) return 0;
     console.error("nav layout save failed", error.message);

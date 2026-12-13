@@ -63,7 +63,7 @@ import { bn, dayLabel } from "@/lib/format";
 import { maskEmail } from "@/lib/mask-email";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { hideMoney, setHideMoney, subscribeHideMoney } from "@/lib/hide-money";
-import { DEFAULT_NAV, getNavLayout, getServerNavLayout, subscribeNavLayout } from "@/lib/nav-layout";
+import { getNavLayout, getServerNavLayout, isDefaultNav, subscribeNavLayout } from "@/lib/nav-layout";
 import { versionLabel } from "@/lib/app-version";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -952,7 +952,7 @@ function NavSettings() {
   const t = useT();
   const [open, setOpen] = useState(false);
   const layout = useSyncExternalStore(subscribeNavLayout, getNavLayout, getServerNavLayout);
-  const changed = layout.style !== DEFAULT_NAV.style || layout.slots.join() !== DEFAULT_NAV.slots.join();
+  const changed = !isDefaultNav(layout);
   return (
     <div>
       <h3 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">

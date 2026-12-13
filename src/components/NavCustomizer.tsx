@@ -107,6 +107,25 @@ export default function NavCustomizer({ onClose }: { onClose: () => void }) {
               );
             })}
           </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={layout.labels}
+            onClick={() => changeNav({ ...layout, labels: !layout.labels })}
+            className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-slate-50 p-3 text-left transition hover:bg-slate-100"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-slate-900">{t("বোতামের নাম দেখান", "Show button names")}</span>
+              <span className="block text-[11px] text-slate-500">
+                {layout.labels
+                  ? t("আইকনের নিচে নাম থাকে", "Names show under the icons")
+                  : t("শুধু আইকন, বার আরও ছোট", "Icons only, a slimmer bar")}
+              </span>
+            </span>
+            <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${layout.labels ? "bg-emerald-600" : "bg-slate-300"}`}>
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${layout.labels ? "left-5.5" : "left-0.5"}`} />
+            </span>
+          </button>
         </section>
 
         <section>

@@ -55,7 +55,15 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
 
   const style = layout.style;
   // 6 or 7 buttons: a little narrower, so every name still fits on a phone.
-  const ctx: Bar = { items, lit, item, mid: bigSlot(items.length), dense: items.length > 5 };
+  const ctx: Bar = {
+    items,
+    lit,
+    item,
+    mid: bigSlot(items.length),
+    dense: items.length > 5,
+    // Names hidden: still there for screen readers, just not drawn.
+    hide: layout.labels ? "" : "sr-only ",
+  };
   const bar =
     style === "floating"
       ? floating(ctx)
@@ -96,13 +104,15 @@ interface Bar {
   /** The big middle button, or -1 when the bar has an even number of buttons. */
   mid: number;
   dense: boolean;
+  /** "sr-only " when names are hidden, put before a name's classes. */
+  hide: string;
 }
 const sr = (w: NavWidgetInfo) => <span className="sr-only">{w.label}</span>;
 /** As many equal columns as buttons. */
 const cols = (n: number) => ({ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` });
 
 /** The original: labels under icons, the middle button raised in a green circle. */
-function classic({ items, lit, item, mid, dense }: Bar) {
+function classic({ items, lit, item, mid, dense, hide }: Bar) {
   const side = (i: number) => {
     const w = items[i];
     const on = lit === i;
@@ -118,7 +128,7 @@ function classic({ items, lit, item, mid, dense }: Bar) {
         >
           <Icon className="h-5 w-5" strokeWidth={on ? 2.4 : 2} />
         </span>
-        <span className={`max-w-full truncate ${dense ? "text-[10px]" : "text-[11px]"} ${on ? "font-bold text-emerald-700" : "font-semibold text-slate-500"}`}>{w.label}</span>
+        <span className={`${hide}max-w-full truncate ${dense ? "text-[10px]" : "text-[11px]"} ${on ? "font-bold text-emerald-700" : "font-semibold text-slate-500"}`}>{w.label}</span>
       </>,
       true,
     );
@@ -140,7 +150,7 @@ function classic({ items, lit, item, mid, dense }: Bar) {
           >
             <Icon className="h-7 w-7" strokeWidth={2.2} />
           </span>
-          <span className={`max-w-full truncate ${dense ? "text-[10px]" : "text-[11px]"} font-bold ${on ? "text-emerald-800" : "text-emerald-700"}`}>{c.label}</span>
+          <span className={`${hide}max-w-full truncate ${dense ? "text-[10px]" : "text-[11px]"} font-bold ${on ? "text-emerald-800" : "text-emerald-700"}`}>{c.label}</span>
         </>,
         true,
       );
@@ -153,7 +163,7 @@ function classic({ items, lit, item, mid, dense }: Bar) {
 }
 
 /** A rounded pill floating above the screen; the lit button opens out to show its name. */
-function floating({ items, lit, item, mid, dense }: Bar) {
+function floating({ items, lit, item, mid, dense, hide }: Bar) {
   return (
     <div className="flex items-center justify-between rounded-full border border-slate-900/6 bg-white/88 p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.12)] backdrop-blur-lg">
       {items.map((w, i) => {
@@ -172,7 +182,7 @@ function floating({ items, lit, item, mid, dense }: Bar) {
             false,
           );
         }
-        const open = on && !dense;
+        const open = on && !dense && !hide;
         return item(
           i,
           open
@@ -231,7 +241,7 @@ function minimal({ items, lit, item, mid }: Bar) {
 }
 
 /** Flat tabs, all the same size, with a line above the lit one. */
-function tabs({ items, lit, item, mid, dense }: Bar) {
+function tabs({ items, lit, item, mid, dense, hide }: Bar) {
   return (
     <div className="-mt-1.5 grid" style={cols(items.length)}>
       {items.map((w, i) => {
@@ -250,7 +260,7 @@ function tabs({ items, lit, item, mid, dense }: Bar) {
             >
               <Icon className={middle ? "h-4.5 w-4.5" : "h-5 w-5"} strokeWidth={on ? 2.4 : 2} />
             </span>
-            <span className={`max-w-full truncate ${dense ? "text-[10px]" : "text-[11px]"} ${on ? "font-bold text-emerald-700" : "font-semibold text-slate-500"}`}>{w.label}</span>
+            <span className={`${hide}max-w-full truncate ${dense ? "text-[10px]" : "text-[11px]"} ${on ? "font-bold text-emerald-700" : "font-semibold text-slate-500"}`}>{w.label}</span>
           </>,
           true,
         );
@@ -260,7 +270,7 @@ function tabs({ items, lit, item, mid, dense }: Bar) {
 }
 
 /** A dark dock floating above the screen, the middle button rising out of it. */
-function dock({ items, lit, item, mid }: Bar) {
+function dock({ items, lit, item, mid, hide }: Bar) {
   return (
     <div style={cols(items.length)} className="grid items-end rounded-[1.75rem] bg-slate-900 px-1 pb-1.5 pt-1.5 shadow-xl shadow-slate-900/25">
       {items.map((w, i) => {
@@ -278,7 +288,7 @@ function dock({ items, lit, item, mid }: Bar) {
               >
                 <Icon className="h-6 w-6" strokeWidth={2.2} />
               </span>
-              <span className="max-w-full truncate text-[10px] font-bold text-emerald-300">{w.label}</span>
+              <span className={`${hide}max-w-full truncate text-[10px] font-bold text-emerald-300`}>{w.label}</span>
             </>,
             true,
           );
@@ -290,7 +300,7 @@ function dock({ items, lit, item, mid }: Bar) {
             <span className={`flex h-8 w-full max-w-12 items-center justify-center rounded-full transition ${on ? "bg-white/15" : ""}`}>
               <Icon className="h-5 w-5" strokeWidth={on ? 2.4 : 2} />
             </span>
-            <span className={`max-w-full truncate text-[10px] ${on ? "font-bold" : "font-semibold"}`}>{w.label}</span>
+            <span className={`${hide}max-w-full truncate text-[10px] ${on ? "font-bold" : "font-semibold"}`}>{w.label}</span>
           </>,
           true,
         );

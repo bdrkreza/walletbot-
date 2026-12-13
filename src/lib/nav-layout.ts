@@ -31,11 +31,14 @@ export const bigSlot = (count: number) => (count % 2 ? (count - 1) / 2 : -1);
 export interface NavLayout {
   style: NavStyle;
   slots: NavSlots;
+  /** Names under the icons; off shows icons only (screen readers still hear the names). */
+  labels: boolean;
 }
 
 export const DEFAULT_NAV: NavLayout = {
   style: "classic",
   slots: ["home", "dashboard", "chat", "budget", "account"],
+  labels: true,
 };
 
 const KEY = "walletbot:nav";
@@ -76,7 +79,9 @@ export function parseNavLayout(value: unknown): NavLayout | null {
     return "";
   });
   const spare = spareWidgets(out);
-  return { style, slots: out.map((id) => id || spare.shift()!) };
+  // Bars saved before names could be hidden show them.
+  const labels = v.labels !== false;
+  return { style, slots: out.map((id) => id || spare.shift()!), labels };
 }
 
 /** Buttons not on the bar yet, the most useful first: to fill a gap or a newly added place. */
@@ -101,7 +106,8 @@ export function resizeNav(slots: readonly NavWidget[], count: number): NavSlots 
   return [...kept.slice(0, at), centre, ...kept.slice(at)];
 }
 
-export const isDefaultNav = (l: NavLayout) => l.style === DEFAULT_NAV.style && l.slots.join() === DEFAULT_NAV.slots.join();
+export const isDefaultNav = (l: NavLayout) =>
+  l.style === DEFAULT_NAV.style && l.labels === DEFAULT_NAV.labels && l.slots.join() === DEFAULT_NAV.slots.join();
 
 /** Good buttons to offer next, after the usual five. */
 const SPARES: NavWidget[] = ["balance", "dues", "search", "goals", "calendar"];
