@@ -477,11 +477,17 @@ export default function NotesClient({
           {/* "All notes" lives in the সব tab, so only the user's own folders are listed here. "No folder" shows
               only when there is something to sort: at least one folder, and notes still outside every folder. */}
           {folderList.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center">
-              <FolderPlus className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
-              <p className="mt-2 text-sm font-bold text-slate-800">{t("এখনো কোনো ফোল্ডার নেই", "No folders yet")}</p>
-              <p className="mt-1 text-xs text-slate-500">{t("নিচের বোতাম দিয়ে একটা বানান, যেমন: বাজার", "Make one with the button below, e.g. Groceries")}</p>
-            </div>
+            // The empty box is itself the way to make the first folder, as many people tap it first.
+            <button
+              type="button"
+              onClick={() => setNaming({ kind: "new" })}
+              disabled={missing}
+              className="w-full rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center transition hover:border-emerald-400 active:bg-slate-50 disabled:opacity-60"
+            >
+              <FolderPlus className="mx-auto h-8 w-8 text-emerald-600" aria-hidden="true" />
+              <span className="mt-2 block text-sm font-bold text-slate-800">{t("এখনো কোনো ফোল্ডার নেই", "No folders yet")}</span>
+              <span className="mt-1 block text-xs text-slate-500">{t("এখানে চাপ দিয়ে একটা বানান, যেমন: বাজার", "Tap here to make one, e.g. Groceries")}</span>
+            </button>
           ) : (
             <ul className="space-y-1.5">
               {unfiled.length > 0 && (
@@ -530,11 +536,19 @@ export default function NotesClient({
           </section>
         </div>
       ) : live.length === 0 && current.kind !== "trash" ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
-          <NotebookPen className="mx-auto h-8 w-8 text-yellow-600" aria-hidden="true" />
-          <p className="mt-2 text-sm font-bold text-slate-800">{t("এখনো কোনো নোট নেই", "No notes yet")}</p>
-          <p className="mt-1 text-xs text-slate-500">{t("যেমন: \"শনিবার বাজার ৪৯০ টাকা\"", "For example: \"Saturday groceries 490 taka\"")}</p>
-        </div>
+        // Like the empty folders box: tapping it starts the first note.
+        <button
+          type="button"
+          onClick={() => startNew()}
+          disabled={missing}
+          className="w-full rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center transition hover:border-emerald-400 active:bg-slate-50 disabled:opacity-60"
+        >
+          <NotebookPen className="mx-auto h-8 w-8 text-emerald-600" aria-hidden="true" />
+          <span className="mt-2 block text-sm font-bold text-slate-800">{t("এখনো কোনো নোট নেই", "No notes yet")}</span>
+          <span className="mt-1 block text-xs text-slate-500">
+            {t("এখানে চাপ দিয়ে লিখুন, যেমন: \"শনিবার বাজার ৪৯০ টাকা\"", "Tap here to write one, e.g. \"Saturday groceries 490 taka\"")}
+          </span>
+        </button>
       ) : shown.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-xs text-slate-400">
           {q ? t("এই কথা দিয়ে কোনো নোট নেই।", "No note has these words.") : current.kind === "trash" ? t("মোছা কোনো নোট নেই।", "No deleted notes.") : t("এখানে কোনো নোট নেই।", "No notes here.")}
