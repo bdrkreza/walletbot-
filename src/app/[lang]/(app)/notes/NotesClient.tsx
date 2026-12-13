@@ -52,6 +52,13 @@ const SAVE_AFTER_MS = 700;
 /** Typing closer together than this is undone in one step. */
 const UNDO_GROUP_MS = 800;
 const KEEP_DELETED_DAYS = 30;
+
+// How many days a deleted note has before it is gone for good, counted in Dhaka days and never below one.
+function daysLeft(deletedAt: string, today: string) {
+  const day = new Date(deletedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+  const gone = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
+  return Math.max(1, KEEP_DELETED_DAYS - (Number.isFinite(gone) ? gone : 0));
+}
 const FOLDER_MAX = 40;
 
 const dhakaDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
@@ -423,31 +430,33 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
           {q ? t("এই কথা দিয়ে কোনো নোট নেই।", "No note has these words.") : current.kind === "trash" ? t("মোছা কোনো নোট নেই।", "No deleted notes.") : t("এখানে কোনো নোট নেই।", "No notes here.")}
         </p>
       ) : (
-        <ul className={current.kind === "trash" ? "space-y-2.5" : "space-y-1.5"}>
+        <ul className="space-y-1.5">
           {shown.map((n) =>
             current.kind === "trash" ? (
-              <li key={n.id} className="rounded-2xl bg-white py-3 pl-4 pr-3 ring-1 ring-slate-900/6">
-                <p className="line-clamp-2 text-[15px] font-bold leading-snug text-slate-700">{headline(n)}</p>
-                <div className="mt-2 flex items-center gap-2">
-                  <span className="flex-1 text-xs text-slate-400">
-                    {t("মোছা হয়েছে", "Deleted")} {when(n.deletedAt ?? n.updatedAt, today, lang)}
+              <li key={n.id} className="flex items-center gap-2 rounded-xl bg-white py-2 pl-3 pr-2 ring-1 ring-slate-900/5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold leading-snug text-slate-900">{headline(n)}</span>
+                  <span className="block truncate text-[11px] leading-snug text-slate-400">
+                    {t("মোছা হয়েছে", "Deleted")} {when(n.deletedAt ?? n.updatedAt, today, lang)} ·{" "}
+                    {t(`${bn(daysLeft(n.deletedAt ?? n.updatedAt, today))} দিন বাকি`, `${daysLeft(n.deletedAt ?? n.updatedAt, today)} days left`)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void online(() => restoreNote(n))}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 text-xs font-bold text-emerald-700 ring-1 ring-slate-200 hover:bg-emerald-50"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> {t("ফেরান", "Restore")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => purge(n)}
-                    aria-label={t("চিরতরে মুছুন", "Delete for good")}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-600 ring-1 ring-slate-200 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void online(() => restoreNote(n))}
+                  aria-label={t(`"${headline(n)}" ফেরান`, `Restore "${headline(n)}"`)}
+                  className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100"
+                >
+                  <RotateCcw className="h-4.5 w-4.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => purge(n)}
+                  aria-label={t(`"${headline(n)}" চিরতরে মুছুন`, `Delete "${headline(n)}" for good`)}
+                  className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 transition hover:bg-rose-100"
+                >
+                  <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
+                </button>
               </li>
             ) : (
               <li key={n.id}>
@@ -843,37 +852,40 @@ function NoteEditor({
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-t border-slate-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-        {folderNames && (
+      {/* A slim row of icons, like the phone's notes app: folder on the left, Add as entries in the middle, delete on the right. */}
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">
+        {folderNames ? (
           <button
             type="button"
             aria-expanded={picking}
             onClick={() => setPicking((v) => !v)}
             aria-label={t("ফোল্ডার", "Folder")}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition ${
-              picking || folder ? "bg-yellow-50 text-yellow-700 ring-yellow-200" : "text-slate-600 ring-slate-200 hover:bg-slate-50"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+              picking || folder ? "bg-yellow-50 text-yellow-700" : "text-emerald-700 hover:bg-slate-50"
             }`}
           >
-            {folder ? <Folder className="h-4.5 w-4.5" fill="currentColor" aria-hidden="true" /> : <FolderOpen className="h-4.5 w-4.5" aria-hidden="true" />}
+            {folder ? <Folder className="h-5 w-5" fill="currentColor" aria-hidden="true" /> : <FolderOpen className="h-5 w-5" aria-hidden="true" />}
           </button>
+        ) : (
+          <span className="h-11 w-11 shrink-0" aria-hidden="true" />
         )}
+        <button
+          type="button"
+          onClick={() => void toEntries()}
+          disabled={empty}
+          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-violet-50 px-4 text-sm font-bold text-violet-700 transition hover:bg-violet-100 disabled:opacity-50"
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          {note.doneAt ? t("আবার হিসাবে তুলুন", "Add as entries again") : t("হিসাবে তুলুন", "Add as entries")}
+        </button>
         <button
           type="button"
           onClick={() => onDelete({ ...note, title, body, folder })}
           disabled={!exists}
           aria-label={t("নোট মুছুন", "Delete note")}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-rose-600 ring-1 ring-slate-200 transition hover:bg-rose-50 disabled:opacity-40"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"
         >
-          <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void toEntries()}
-          disabled={empty}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-600 text-sm font-bold text-white transition hover:bg-violet-700 disabled:opacity-50"
-        >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {note.doneAt ? t("আবার হিসাবে তুলুন", "Add as entries again") : t("হিসাবে তুলুন", "Add as entries")}
+          <Trash2 className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
     </div>
