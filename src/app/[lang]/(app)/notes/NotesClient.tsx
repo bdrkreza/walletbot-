@@ -18,7 +18,6 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -152,6 +151,8 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
     }
   }
   const [query, setQuery] = useState("");
+  /** The search box opens from the icon beside the title. */
+  const [searching, setSearching] = useState(false);
   const [open, setOpen] = useState<Note | null>(null);
   const [tab, setTab] = useState<"all" | "folders">("all");
   /** A list opened from the folders tab. */
@@ -257,13 +258,30 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
           : t("সব নোট", "All notes");
 
   return (
-    <div className="space-y-3.5 px-4 pb-28 pt-3">
-      <Link href="/" className="-mb-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700">
-        <ArrowLeft className="h-3.5 w-3.5" /> {t("হোম", "Home")}
-      </Link>
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">{t("নোট", "Notes")}</h2>
-        <p className="text-xs text-slate-500">{t("যা মনে আসে লিখে রাখুন, পরে এক চাপে হিসাবে তুলুন", "Jot things down, then turn them into entries with one tap")}</p>
+    // At least the screen's height, so "নতুন নোট" sits at the bottom even when the list is short.
+    <div className="flex min-h-full flex-col gap-3.5 px-4 pb-3 pt-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-slate-900">{t("নোট", "Notes")}</h2>
+          <p className="text-xs text-slate-500">{t("যা মনে আসে লিখে রাখুন, পরে এক চাপে হিসাবে তুলুন", "Jot things down, then turn them into entries with one tap")}</p>
+        </div>
+        {current !== null && base.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={searching || !!query}
+            aria-controls="note-search"
+            onClick={() => {
+              if (searching || query) setQuery("");
+              setSearching((v) => !(v || query));
+            }}
+            aria-label={t("নোট খুঁজুন", "Search notes")}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white ring-1 transition ${
+              searching || query ? "text-emerald-700 ring-emerald-400" : "text-slate-500 ring-slate-200 hover:text-emerald-700"
+            }`}
+          >
+            <Search className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {missing && (
@@ -327,13 +345,20 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
         </div>
       )}
 
-      {current !== null && base.length > 0 && (
-        <div className="relative">
+      {current !== null && base.length > 0 && (searching || !!query) && (
+        <div className="relative" id="note-search">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
             type="search"
             value={query}
+            autoFocus
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQuery("");
+                setSearching(false);
+              }
+            }}
             aria-label={t("নোট খুঁজুন", "Search notes")}
             placeholder={t("নোট খুঁজুন", "Search notes")}
             className="w-full rounded-xl border border-slate-200/90 bg-white py-2.5 pl-9 pr-3 text-sm transition focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
@@ -342,8 +367,9 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
       )}
 
       {current === null ? (
-        <div className="card-shadow overflow-hidden rounded-2xl border border-slate-900/6 bg-white">
-          <ul className="divide-y divide-slate-100">
+        // Each folder in its own light box, like the notes, so it reads as something to open.
+        <div className="space-y-4">
+          <ul className="space-y-1.5">
             <FolderRow icon={<FileText className="h-5.5 w-5.5 text-slate-500" />} name={t("সব নোট", "All notes")} n={live.length} onOpen={() => setView({ kind: "all" })} />
             <FolderRow icon={<Folder className="h-6 w-6 text-slate-400" />} name={t("ফোল্ডার ছাড়া", "No folder")} n={unfiled.length} onOpen={() => setView({ kind: "none" })} />
             {folderList.map((f) => (
@@ -356,9 +382,35 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
               />
             ))}
           </ul>
-          <ul className="border-t-4 border-slate-100">
-            <FolderRow icon={<Trash2 className="h-5.5 w-5.5 text-slate-500" />} name={t("সম্প্রতি মোছা", "Recently deleted")} n={trash.length} onOpen={() => setView({ kind: "trash" })} />
-          </ul>
+          {/* Deleted notes sit apart from the folders, under their own divider, so nobody mistakes them for a folder. */}
+          <section aria-labelledby="deleted-notes" className="space-y-2">
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-slate-200" aria-hidden="true" />
+              <h2 id="deleted-notes" className="text-[11px] font-bold text-slate-400">
+                {t("মোছা নোট", "Deleted notes")}
+              </h2>
+              <span className="h-px flex-1 bg-slate-200" aria-hidden="true" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setView({ kind: "trash" })}
+              className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:border-rose-300 active:bg-slate-50"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50" aria-hidden="true">
+                <Trash2 className="h-4.5 w-4.5 text-rose-500" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-slate-900">{t("সম্প্রতি মোছা", "Recently deleted")}</span>
+                <span className="block truncate text-[11px] text-slate-400">{t("৩০ দিন পর্যন্ত ফেরানো যায়", "Can be brought back for 30 days")}</span>
+              </span>
+              {trash.length > 0 && (
+                <span className="font-num min-w-6 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[11px] font-bold text-white">
+                  {bn(trash.length)}
+                </span>
+              )}
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
+            </button>
+          </section>
         </div>
       ) : live.length === 0 && current.kind !== "trash" ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
@@ -371,7 +423,7 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
           {q ? t("এই কথা দিয়ে কোনো নোট নেই।", "No note has these words.") : current.kind === "trash" ? t("মোছা কোনো নোট নেই।", "No deleted notes.") : t("এখানে কোনো নোট নেই।", "No notes here.")}
         </p>
       ) : (
-        <ul className="space-y-2.5">
+        <ul className={current.kind === "trash" ? "space-y-2.5" : "space-y-1.5"}>
           {shown.map((n) =>
             current.kind === "trash" ? (
               <li key={n.id} className="rounded-2xl bg-white py-3 pl-4 pr-3 ring-1 ring-slate-900/6">
@@ -399,15 +451,15 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
               </li>
             ) : (
               <li key={n.id}>
+                {/* A light box per note, with a chevron, so it reads as something to open. */}
                 <button
                   type="button"
                   onClick={() => setOpen(n)}
-                  className="relative flex w-full flex-col items-start overflow-hidden rounded-2xl bg-white py-3 pl-4 pr-3.5 text-left ring-1 ring-slate-900/6 transition hover:ring-emerald-300"
+                  className="relative flex w-full flex-col items-start rounded-xl bg-white py-2 pl-3 pr-8 text-left ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
                 >
-                  <span className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${n.doneAt ? "bg-emerald-400" : "bg-slate-200"}`} aria-hidden="true" />
-                  <span className="line-clamp-2 w-full text-[15px] font-bold leading-snug text-slate-900">{headline(n)}</span>
-                  {n.title.trim() && n.body.trim() && <span className="mt-0.5 line-clamp-1 w-full text-xs text-slate-500">{n.body.trim().split("\n")[0]}</span>}
-                  <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                  <ChevronRight className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" aria-hidden="true" />
+                  <span className="line-clamp-2 w-full text-sm font-bold leading-snug text-slate-900">{headline(n)}</span>
+                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] leading-snug text-slate-400">
                     {when(n.updatedAt, today, lang)}
                     {n.folder && !inFolder && (
                       <span className="inline-flex max-w-40 items-center gap-1 truncate font-semibold text-slate-500">
@@ -434,7 +486,7 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
 
       {/* Above the bottom nav, as the phone's notes app keeps its "New Note" / "New folder" button. */}
       {current?.kind !== "trash" && (
-        <div className="pointer-events-none sticky bottom-3 z-10 flex justify-center">
+        <div className="pointer-events-none sticky bottom-3 z-10 mt-auto flex justify-center pt-2">
           <button
             type="button"
             onClick={() => (current === null ? setNaming({ kind: "new" }) : startNew())}
@@ -477,13 +529,17 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
 function FolderRow({ icon, name, n, onOpen }: { icon: ReactNode; name: string; n: number; onOpen: () => void }) {
   return (
     <li>
-      <button type="button" onClick={onOpen} className="flex min-h-14 w-full items-center gap-3.5 px-4 text-left transition hover:bg-slate-50">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-white px-3 py-2 text-left ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
+      >
         <span className="flex w-7 shrink-0 justify-center" aria-hidden="true">
           {icon}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-slate-900">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{name}</span>
         <span className="font-num text-sm text-slate-400">{bn(n)}</span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
       </button>
     </li>
   );
