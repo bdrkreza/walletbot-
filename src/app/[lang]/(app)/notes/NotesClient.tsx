@@ -73,6 +73,9 @@ function when(iso: string, today: string, lang: Lang) {
   return shortDate(day, lang) + (day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`);
 }
 
+/** The year of a YYYY-MM-DD day, in Bangla digits for Bangla. */
+const yearText = (day: string, lang: Lang) => (lang === "en" ? day.slice(0, 4) : day.slice(0, 4).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]));
+
 /** What a card shows: the title, or the first line of the text. */
 const headline = (n: Pick<Note, "title" | "body">) => n.title.trim() || n.body.trim().split("\n")[0] || "";
 
@@ -478,32 +481,46 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
               </li>
             ) : (
               <li key={n.id}>
-                {/* A light box per note, with a chevron, so it reads as something to open. */}
+                {/* A light box per note, with its day in a small tile on the right: today's tile is solid green. */}
                 <button
                   type="button"
                   onClick={() => setOpen(n)}
-                  className="relative flex w-full flex-col items-start rounded-xl bg-white py-2 pl-3 pr-8 text-left ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
+                  className="flex w-full items-center gap-2.5 rounded-xl bg-white py-1.5 pl-3 pr-1.5 text-left ring-1 ring-slate-900/5 transition hover:ring-emerald-300 active:bg-slate-50"
                 >
-                  <ChevronRight className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" aria-hidden="true" />
-                  <span className="line-clamp-2 w-full text-sm font-bold leading-snug text-slate-900">{headline(n)}</span>
-                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] leading-snug text-slate-400">
-                    {when(n.updatedAt, today, lang)}
-                    {n.folder && !inFolder && (
-                      <span className="inline-flex max-w-40 items-center gap-1 truncate font-semibold text-slate-500">
-                        <Folder className={`h-3.5 w-3.5 shrink-0 ${folderTone(n.folder)}`} fill="currentColor" aria-hidden="true" /> {n.folder}
-                      </span>
-                    )}
-                    {n.doneAt && (
-                      <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
-                        <Check className="h-3 w-3" aria-hidden="true" /> {t("হিসাবে তোলা", "Added as entries")}
-                      </span>
-                    )}
-                    {n.pending && (
-                      <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700">
-                        <CloudOff className="h-3 w-3" aria-hidden="true" /> {t("অপেক্ষায়", "Waiting")}
-                      </span>
-                    )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold leading-snug text-slate-900">{headline(n)}</span>
+                    {/* The tile has the day, so this line adds only the time (today) or the year (another year),
+                        then the folder as a coloured dot and the state, joined by "·". Kept one line high when empty. */}
+                    <span className="flex min-h-4 items-center gap-1.5 truncate text-[11px] leading-snug text-slate-400">
+                      {dhakaDay(n.updatedAt) !== today && <span className="sr-only">{when(n.updatedAt, today, lang)}</span>}
+                      {[
+                        dhakaDay(n.updatedAt) === today ? (
+                          <span key="time">{when(n.updatedAt, today, lang)}</span>
+                        ) : dhakaDay(n.updatedAt).slice(0, 4) !== today.slice(0, 4) ? (
+                          <span key="year" aria-hidden="true">{yearText(dhakaDay(n.updatedAt), lang)}</span>
+                        ) : null,
+                        n.folder && !inFolder ? (
+                          <span key="folder" className="inline-flex min-w-0 items-center gap-1 font-semibold text-slate-500">
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-current ${folderTone(n.folder)}`} aria-hidden="true" />
+                            <span className="truncate">{n.folder}</span>
+                          </span>
+                        ) : null,
+                        n.doneAt ? (
+                          <span key="done" className="shrink-0 font-semibold text-emerald-700">
+                            ✓ {t("হিসাবে তোলা", "Added as entries")}
+                          </span>
+                        ) : null,
+                        n.pending ? (
+                          <span key="wait" className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-amber-700">
+                            <CloudOff className="h-3 w-3" aria-hidden="true" /> {t("অপেক্ষায়", "Waiting")}
+                          </span>
+                        ) : null,
+                      ]
+                        .filter(Boolean)
+                        .flatMap((part, i) => (i === 0 ? [part] : [<span key={`dot${i}`} aria-hidden="true">·</span>, part]))}
+                    </span>
                   </span>
+                  <DayTile day={dhakaDay(n.updatedAt)} today={today} lang={lang} />
                 </button>
               </li>
             ),
@@ -550,6 +567,20 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
         />
       )}
     </div>
+  );
+}
+
+/** The note's day in a small tile: the date big, the month small; solid green for today. */
+function DayTile({ day, today, lang }: { day: string; today: string; lang: Lang }) {
+  const isToday = day === today;
+  return (
+    <span
+      className={`flex h-9.5 w-9.5 shrink-0 flex-col items-center justify-center rounded-lg leading-none ${isToday ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700"}`}
+      aria-hidden="true"
+    >
+      <span className="font-num text-[15px] font-bold">{bn(Number(day.slice(8, 10)), lang)}</span>
+      <span className="mt-px text-[9px] font-bold opacity-80">{shortDate(day, lang).split(" ")[1]}</span>
+    </span>
   );
 }
 
