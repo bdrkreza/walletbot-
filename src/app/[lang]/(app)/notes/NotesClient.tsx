@@ -8,6 +8,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  MoreHorizontal,
   NotebookPen,
   Pencil,
   Redo2,
@@ -316,7 +317,29 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
         </div>
       )}
 
-      {tab === "folders" && current !== null && (
+      {tab === "folders" && current !== null && current.kind !== "trash" && (
+        // One compact row for a folder: back, its colour and name, how many notes, and a menu for the rest.
+        <div className="flex items-center gap-1 rounded-xl bg-white py-1 pl-1 pr-1 ring-1 ring-slate-900/5">
+          <button type="button" onClick={() => setView(null)} aria-label={t("সব ফোল্ডার", "All folders")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-50 hover:text-emerald-700">
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <Folder
+            className={`h-5 w-5 shrink-0 ${current.kind === "folder" ? folderTone(current.name) : "text-slate-400"}`}
+            fill={current.kind === "folder" ? "currentColor" : "none"}
+            aria-hidden="true"
+          />
+          <h2 className="ml-1.5 min-w-0 truncate text-base font-bold text-slate-900">{listTitle}</h2>
+          <span className="font-num ml-1.5 shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500" aria-label={count(base.length)}>
+            {bn(base.length)}
+          </span>
+          <span className="flex-1" />
+          {current.kind === "folder" && (
+            <FolderMenu onRename={() => setNaming({ kind: "rename", name: current.name })} onRemove={() => dropFolder(current.name)} />
+          )}
+        </div>
+      )}
+
+      {tab === "folders" && current?.kind === "trash" && (
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setView(null)} aria-label={t("সব ফোল্ডার", "All folders")} className={`${iconBtn} text-slate-600 hover:text-emerald-700`}>
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -325,25 +348,10 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
             <p className="truncate text-base font-bold text-slate-900">{listTitle}</p>
             <p className="text-xs text-slate-500">
               {count(base.length)}
-              {current.kind === "trash" && t(` · ${bn(KEEP_DELETED_DAYS)} দিন পর নিজে মুছে যায়`, ` · gone for good after ${KEEP_DELETED_DAYS} days`)}
+              {t(` · ${bn(KEEP_DELETED_DAYS)} দিন পর নিজে মুছে যায়`, ` · gone for good after ${KEEP_DELETED_DAYS} days`)}
             </p>
           </div>
-          {current.kind === "folder" && (
-            <>
-              <button
-                type="button"
-                onClick={() => setNaming({ kind: "rename", name: current.name })}
-                aria-label={t("ফোল্ডারের নাম বদলান", "Rename folder")}
-                className={`${iconBtn} text-slate-600 hover:text-emerald-700`}
-              >
-                <Pencil className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button type="button" onClick={() => dropFolder(current.name)} aria-label={t("ফোল্ডার মুছুন", "Remove folder")} className={`${iconBtn} text-rose-600 hover:bg-rose-50`}>
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </>
-          )}
-          {current.kind === "trash" && trash.length > 0 && (
+          {trash.length > 0 && (
             <button type="button" onClick={() => purge()} className="min-h-10 shrink-0 rounded-xl px-3 text-xs font-bold text-rose-600 ring-1 ring-slate-200 hover:bg-rose-50">
               {t("সব মুছুন", "Delete all")}
             </button>
@@ -540,6 +548,65 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
             }
           }}
         />
+      )}
+    </div>
+  );
+}
+
+/** The ⋯ menu on a folder: rename it, or remove it. Escape or a tap outside closes it. */
+function FolderMenu({ onRename, onRemove }: { onRename: () => void; onRemove: () => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const pick = (run: () => void) => {
+    setOpen(false);
+    run();
+  };
+  const item = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold transition hover:bg-slate-50";
+  return (
+    <div className="relative shrink-0">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        aria-label={t("ফোল্ডারের কাজ", "Folder actions")}
+        className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
+      >
+        <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+      </button>
+      {open && (
+        <div ref={box} role="menu" className="absolute right-0 top-full z-20 mt-1.5 w-48 rounded-xl bg-white p-1.5 shadow-lg ring-1 ring-slate-900/10">
+          <button type="button" role="menuitem" onClick={() => pick(onRename)} className={`${item} text-slate-800`}>
+            <Pencil className="h-4 w-4 text-slate-500" aria-hidden="true" /> {t("নাম বদলান", "Rename")}
+          </button>
+          <button type="button" role="menuitem" onClick={() => pick(onRemove)} className={`${item} text-rose-600 hover:bg-rose-50`}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> {t("ফোল্ডার মুছুন", "Remove folder")}
+          </button>
+        </div>
       )}
     </div>
   );
