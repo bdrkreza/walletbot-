@@ -393,6 +393,9 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
             </div>
           ) : (
             <ul className="space-y-1.5">
+              {unfiled.length > 0 && (
+                <FolderRow icon={<Folder className="h-6 w-6 text-slate-400" />} name={t("ফোল্ডার ছাড়া", "No folder")} n={unfiled.length} onOpen={() => setView({ kind: "none" })} />
+              )}
               {folderList.map((f) => (
                 <FolderRow
                   key={f.name}
@@ -402,9 +405,6 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
                   onOpen={() => setView({ kind: "folder", name: f.name })}
                 />
               ))}
-              {unfiled.length > 0 && (
-                <FolderRow icon={<Folder className="h-6 w-6 text-slate-400" />} name={t("ফোল্ডার ছাড়া", "No folder")} n={unfiled.length} onOpen={() => setView({ kind: "none" })} />
-              )}
             </ul>
           )}
           {/* Deleted notes sit apart from the folders, under their own divider, so nobody mistakes them for a folder. */}
