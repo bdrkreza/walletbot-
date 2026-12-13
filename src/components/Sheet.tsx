@@ -51,8 +51,11 @@ export function Sheet({
   tall = true,
   overlay,
   header,
+  rise = false,
 }: {
   title: ReactNode;
+  /** A short rise instead of the full slide, for a sheet that opens the keyboard at once. */
+  rise?: boolean;
   /** Replaces the title row; the title is then kept only for screen readers. */
   header?: ReactNode;
   onClose: () => void;
@@ -75,7 +78,7 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => e.key === "Escape" && onClose()}
-        className={`no-scrollbar relative w-full outline-none animate-sheet overflow-y-auto rounded-t-3xl bg-white shadow-2xl ${tall ? "max-h-[90%]" : "max-h-[85%]"}`}
+        className={`no-scrollbar relative w-full outline-none ${rise ? "animate-rise" : "animate-sheet"} overflow-y-auto rounded-t-3xl bg-white shadow-2xl ${tall ? "max-h-[90%]" : "max-h-[85%]"}`}
       >
         <div className="sticky top-0 z-10 border-b border-slate-100 bg-white px-5 pb-3 pt-2.5">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-200" aria-hidden="true" />
