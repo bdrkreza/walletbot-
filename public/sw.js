@@ -35,7 +35,7 @@ const CORE_EVERY = 30 * 60_000;
 /** The pages looked at most: kept fresh after each change. (/entries is not one: it redirects home.) */
 const CORE_PATHS = ["/", "/balance"];
 /** Kept by a full "warm": the pages of the bottom bar and the account menu. */
-const WARM_PATHS = ["/", "/balance", "/budget", "/dashboard", "/dues", "/goals", "/calendar", "/year", "/recurring", "/emi", "/account", "/voice"];
+const WARM_PATHS = ["/", "/balance", "/budget", "/dashboard", "/dues", "/goals", "/notes", "/calendar", "/year", "/recurring", "/emi", "/account", "/voice"];
 
 self.addEventListener("install", () => self.skipWaiting());
 
