@@ -28,6 +28,7 @@ import {
   LogOut,
   MessageSquareX,
   Moon,
+  PanelBottom,
   Mic,
   Pencil,
   NotebookPen,
@@ -48,6 +49,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
+import NavCustomizer from "@/components/NavCustomizer";
 import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
 import { forgetSessionUser } from "@/lib/offline-queue";
@@ -61,6 +63,7 @@ import { bn, dayLabel } from "@/lib/format";
 import { maskEmail } from "@/lib/mask-email";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { hideMoney, setHideMoney, subscribeHideMoney } from "@/lib/hide-money";
+import { getNavLayout, getServerNavLayout, isDefaultNav, subscribeNavLayout } from "@/lib/nav-layout";
 import { versionLabel } from "@/lib/app-version";
 import { clearChatHistory } from "../chat-actions";
 import { setLanguage, updateName } from "./actions";
@@ -311,6 +314,8 @@ export default function AccountClient({
       )}
 
       <ThemePicker />
+
+      <NavSettings />
 
       <LanguagePicker />
 
@@ -938,6 +943,33 @@ function ThemePicker() {
         {option("dark", t("ডার্ক", "Dark"), Moon)}
         {option("system", t("ফোনের মতো", "System"), SunMoon)}
       </div>
+    </div>
+  );
+}
+
+/** The bottom bar's design and buttons; kept on this phone, like the theme. */
+function NavSettings() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const layout = useSyncExternalStore(subscribeNavLayout, getNavLayout, getServerNavLayout);
+  const changed = !isDefaultNav(layout);
+  return (
+    <div>
+      <h3 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <PanelBottom className="h-3.5 w-3.5" />
+        {t("নিচের বার", "Bottom bar")}
+      </h3>
+      <div className={CARD}>
+        <Row
+          icon={PanelBottom}
+          tile="bg-emerald-50 text-emerald-700"
+          title={t("ডিজাইন ও বোতাম বদলান", "Change design and buttons")}
+          sub={t("৫টি ডিজাইন, পছন্দের ৩ থেকে ৭টি বোতাম", "5 designs, 3 to 7 buttons of your choice")}
+          badge={changed ? { text: t("নিজের মতো", "Custom"), className: "bg-emerald-100 text-emerald-800" } : undefined}
+          onClick={() => setOpen(true)}
+        />
+      </div>
+      {open && <NavCustomizer onClose={() => setOpen(false)} />}
     </div>
   );
 }
