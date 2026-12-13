@@ -16,6 +16,7 @@ import type { Recurring } from "@/lib/recurring";
 import { salaryDate } from "@/lib/salary";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteRecurring, saveRecurring, setRecurringActive } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
 
@@ -249,7 +250,7 @@ function RecurringSheet({
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
           <input
             inputMode="decimal"
-            autoFocus={!item}
+            {...focusOnOpen(!item)}
             aria-label={t("টাকার পরিমাণ", "Amount")}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}

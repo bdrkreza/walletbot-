@@ -15,6 +15,7 @@ import { bn, money } from "@/lib/format";
 import { isStandIn, standInName } from "@/lib/split-names";
 import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 /** Equal parts in whole paisa; the paisa left over go to the first parts, so they add up exactly. */
 function equalParts(total: number, n: number): number[] {
@@ -126,7 +127,7 @@ export default function SplitClient({ today, known }: { today: string; known: st
         <div className="flex items-baseline justify-center gap-1">
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
           <input
-            autoFocus
+            {...focusOnOpen()}
             inputMode="decimal"
             aria-label={t("মোট বিল", "Bill total")}
             value={total}

@@ -48,7 +48,7 @@
   --animate-fade: fade-in 0.2s ease-out both;
   --animate-sheet: sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-pop: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
-  /* A short rise for sheets that open the keyboard: a full slide would fight the keyboard coming up. */
+  /* A short rise for sheets that open the keyboard at once (see below). */
   --animate-rise: rise-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-msg: msg-in 0.22s ease-out both;
 
@@ -686,4 +686,11 @@
     --heat-4: #6aabf1;
     --heat-5: #b6d5f8;
   }
+}
+
+/* A sheet whose field takes the cursor as it opens (focusOnOpen in lib/focus.ts) rises a little
+   instead of sliding up the whole screen: the keyboard comes up at the same moment, and the two
+   moving together made the sheet shake. */
+.animate-sheet:has([data-autofocus]) {
+  animation: var(--animate-rise);
 }

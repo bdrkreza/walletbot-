@@ -17,7 +17,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     // Phones: pinned to the screen, so a drag on the header or nav can't move the whole page,
     // and kept above the keyboard on iPhone too (ViewportFit sets --vv-top and --vv-height).
-    <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100%) items-center justify-center sm:static sm:h-auto sm:min-h-dvh sm:px-4 sm:py-5">
+    // It glides, rather than snaps, up over the keyboard (--vv-ease, set only while shrinking).
+    <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100%) transition-[top,height] duration-(--vv-ease,0ms) ease-out items-center justify-center sm:static sm:h-auto sm:min-h-dvh sm:px-4 sm:py-5">
       {/* Full screen on phones, a phone frame on tablets and desktops. */}
       <div data-app-shell className="relative flex h-full w-full flex-col overflow-hidden bg-shell sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         {/* The user's own categories: started here, read behind each screen's Suspense. */}

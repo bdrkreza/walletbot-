@@ -18,6 +18,7 @@ import { useIsOffline } from "@/lib/use-offline";
 import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
+import { focusOnOpen } from "@/lib/focus";
 
 type Mode = "expense" | "income" | "due" | "transfer";
 
@@ -483,7 +484,7 @@ function EntrySheet({
             <input
               id="entryAmount"
               inputMode="decimal"
-              autoFocus={!tx && !queued}
+              {...focusOnOpen(!tx && !queued)}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0"

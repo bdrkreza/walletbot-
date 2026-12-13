@@ -17,6 +17,7 @@ import { useAddToCatalog, useCatalog } from "./CatalogProvider";
 import { useLang, useT } from "./LangProvider";
 import { IconByName, LookIcon } from "./CatIcon";
 import { Sheet } from "./Sheet";
+import { focusOnOpen } from "@/lib/focus";
 
 const ICON_LABELS: Record<(typeof CUSTOM_ICONS)[number], [bn: string, en: string]> = {
   paw: ["পোষা প্রাণী", "Pets"],
@@ -145,7 +146,7 @@ export default function CategoryForm({
         <label className="block space-y-1.5">
           <span className="text-xs font-bold text-slate-700">{t("খাতের নাম", "Category name")}</span>
           <input
-            autoFocus={!initial}
+            {...focusOnOpen(!initial)}
             value={name}
             maxLength={NAME_MAX}
             onChange={(e) => rename(e.target.value)}

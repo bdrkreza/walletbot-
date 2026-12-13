@@ -15,6 +15,7 @@ import { bn, money, shortDate } from "@/lib/format";
 import { isFinished, nextDue, remaining, type Installment } from "@/lib/installments";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteInstallment, payInstallment, saveInstallment } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 export default function EmiClient({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
   const t = useT();
@@ -263,7 +264,7 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
           <label className={row}>
             <span className={rowLabel}>{t("কিসের", "What for")}</span>
             <input
-              autoFocus={!item}
+              {...focusOnOpen(!item)}
               value={name}
               maxLength={40}
               onChange={(e) => setName(e.target.value)}

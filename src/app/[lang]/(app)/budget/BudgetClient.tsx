@@ -14,6 +14,7 @@ import { nameIn } from "@/lib/categories";
 import { bn, money, taka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { saveBudget, saveMonthlyBudget, saveSalary, type SaveBudgetResult } from "./actions";
+import { focusOnOpen } from "@/lib/focus";
 
 export interface BudgetRow {
   name: string;
@@ -582,7 +583,7 @@ function SalarySheet({
         <label className="flex h-16 items-center justify-center gap-1.5 rounded-2xl border-2 border-brand bg-background px-3">
           <span className="text-2xl text-muted">৳</span>
           <input
-            autoFocus
+            {...focusOnOpen()}
             aria-label={t("মাসিক বেতন", "Monthly salary")}
             inputMode="numeric"
             value={text}
@@ -803,7 +804,7 @@ function EditSheet({
             <label className="flex h-16 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 border-brand bg-background px-3">
               <span className="text-2xl text-muted">৳</span>
               <input
-                autoFocus
+                {...focusOnOpen()}
                 aria-label={t("মাসের বাজেট", "Monthly budget")}
                 inputMode="numeric"
                 value={text}
