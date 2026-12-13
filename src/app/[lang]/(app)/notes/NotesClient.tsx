@@ -843,37 +843,40 @@ function NoteEditor({
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-t border-slate-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-        {folderNames && (
+      {/* A slim row of icons, like the phone's notes app: folder on the left, Add as entries in the middle, delete on the right. */}
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">
+        {folderNames ? (
           <button
             type="button"
             aria-expanded={picking}
             onClick={() => setPicking((v) => !v)}
             aria-label={t("ফোল্ডার", "Folder")}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition ${
-              picking || folder ? "bg-yellow-50 text-yellow-700 ring-yellow-200" : "text-slate-600 ring-slate-200 hover:bg-slate-50"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+              picking || folder ? "bg-yellow-50 text-yellow-700" : "text-emerald-700 hover:bg-slate-50"
             }`}
           >
-            {folder ? <Folder className="h-4.5 w-4.5" fill="currentColor" aria-hidden="true" /> : <FolderOpen className="h-4.5 w-4.5" aria-hidden="true" />}
+            {folder ? <Folder className="h-5 w-5" fill="currentColor" aria-hidden="true" /> : <FolderOpen className="h-5 w-5" aria-hidden="true" />}
           </button>
+        ) : (
+          <span className="h-11 w-11 shrink-0" aria-hidden="true" />
         )}
+        <button
+          type="button"
+          onClick={() => void toEntries()}
+          disabled={empty}
+          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-violet-50 px-4 text-sm font-bold text-violet-700 transition hover:bg-violet-100 disabled:opacity-50"
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          {note.doneAt ? t("আবার হিসাবে তুলুন", "Add as entries again") : t("হিসাবে তুলুন", "Add as entries")}
+        </button>
         <button
           type="button"
           onClick={() => onDelete({ ...note, title, body, folder })}
           disabled={!exists}
           aria-label={t("নোট মুছুন", "Delete note")}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-rose-600 ring-1 ring-slate-200 transition hover:bg-rose-50 disabled:opacity-40"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"
         >
-          <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void toEntries()}
-          disabled={empty}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-600 text-sm font-bold text-white transition hover:bg-violet-700 disabled:opacity-50"
-        >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {note.doneAt ? t("আবার হিসাবে তুলুন", "Add as entries again") : t("হিসাবে তুলুন", "Add as entries")}
+          <Trash2 className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
     </div>
