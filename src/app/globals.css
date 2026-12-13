@@ -48,6 +48,8 @@
   --animate-fade: fade-in 0.2s ease-out both;
   --animate-sheet: sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-pop: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* A short rise for sheets that open the keyboard: a full slide would fight the keyboard coming up. */
+  --animate-rise: rise-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-msg: msg-in 0.22s ease-out both;
 
   @keyframes fade-in {
@@ -57,6 +59,10 @@
   @keyframes sheet-up {
     from { transform: translateY(100%); }
     to { transform: translateY(0); }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(28px); }
+    to { opacity: 1; transform: translateY(0); }
   }
   @keyframes pop-in {
     from { opacity: 0; transform: scale(0.95) translateY(8px); }
