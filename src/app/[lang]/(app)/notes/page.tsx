@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
-import { missingTable } from "@/lib/queries";
+import { missingColumn, missingTable } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import NotesClient, { type Note } from "./NotesClient";
 
@@ -13,21 +13,25 @@ export default function NotesPage() {
   );
 }
 
+const BASE = "id, title, body, done_at, created_at, updated_at";
+
 async function Notes() {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("notes")
-    .select("id, title, body, done_at, created_at, updated_at")
-    .order("updated_at", { ascending: false })
-    .limit(500);
+  const read = (columns: string) => supabase.from("notes").select(columns).order("updated_at", { ascending: false }).limit(1000);
+  let { data, error } = await read(`${BASE}, folder, deleted_at`);
+  // Before the folders migration has run: the notes without folders or "সম্প্রতি মোছা".
+  const ready = !(error && (missingColumn(error, "folder") || missingColumn(error, "deleted_at")));
+  if (!ready) ({ data, error } = await read(BASE));
   if (error && !missingTable(error)) throw new Error(error.message);
-  const notes: Note[] = (data ?? []).map((n) => ({
+  const notes: Note[] = ((data ?? []) as unknown as Record<string, unknown>[]).map((n) => ({
     id: n.id as string,
     title: n.title as string,
     body: n.body as string,
+    folder: (n.folder as string | undefined) ?? "",
     doneAt: (n.done_at as string | null) ?? null,
+    deletedAt: (n.deleted_at as string | null | undefined) ?? null,
     createdAt: n.created_at as string,
     updatedAt: n.updated_at as string,
   }));
-  return <NotesClient notes={notes} missing={!!error} today={todayDhaka()} />;
+  return <NotesClient notes={notes} missing={!!error} ready={ready} today={todayDhaka()} />;
 }
