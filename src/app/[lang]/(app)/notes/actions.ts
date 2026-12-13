@@ -29,6 +29,8 @@ const PENDING = ["ডাটাবেস আপডেট বাকি: npm run db
 /** Columns added by the folders migration; code works without them until it has run. */
 const LATER = ["folder", "deleted_at"];
 const laterMissing = (error: { code?: string; message?: string } | null) => LATER.some((c) => missingColumn(error, c));
+/** Colours a folder can be given (see FOLDER_COLORS in NotesClient). */
+const COLORS = ["sky", "teal", "green", "yellow", "orange", "pink", "violet", "slate"];
 
 /** Saves a row; before the folders migration has run, without its folder and deleted date. */
 async function upsert(supabase: SupabaseClient, row: Record<string, unknown>) {
@@ -132,6 +134,13 @@ export async function renameFolder(from: string, to: string): Promise<ActionResu
   const supabase = await createClient();
   const { error } = await supabase.from("notes").update({ folder: name }).eq("folder", old);
   if (error) return { ok: false, message: laterMissing(error) ? t(...PENDING) : t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  // Its colour goes with it, unless the folder it joins already has one. Before the colours
+  // migration has run there is nothing to move.
+  if (old !== name) {
+    const { data: target } = await supabase.from("note_folder_colors").select("name").eq("name", name).maybeSingle();
+    if (target) await supabase.from("note_folder_colors").delete().eq("name", old);
+    else await supabase.from("note_folder_colors").update({ name, updated_at: new Date().toISOString() }).eq("name", old);
+  }
   refresh();
   return { ok: true, message: t("ফোল্ডারের নাম বদলেছে", "Folder renamed") };
 }
@@ -144,6 +153,22 @@ export async function removeFolder(name: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("notes").update({ folder: "" }).eq("folder", old);
   if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  await supabase.from("note_folder_colors").delete().eq("name", old);
   refresh();
   return { ok: true, message: t("ফোল্ডার মুছেছে, নোটগুলো আছে", "Folder removed; its notes are kept") };
+}
+
+/** Gives a folder one of the set colours, on every phone signed in to this account. */
+export async function setFolderColor(name: string, color: string): Promise<ActionResult> {
+  const t = await actionT();
+  const folder = folderName(name);
+  if (!folder) return { ok: false, message: t("ফোল্ডারটি পাওয়া যায়নি।", "Folder not found.") };
+  if (!COLORS.includes(color)) return { ok: false, message: t("এই রঙ নেই।", "That colour isn't available.") };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("note_folder_colors")
+    .upsert({ name: folder, color, updated_at: new Date().toISOString() }, { onConflict: "user_id,name" });
+  if (error) return { ok: false, message: missingTable(error) ? t(...PENDING) : t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  refresh();
+  return { ok: true, message: t("ফোল্ডারের রঙ বদলেছে", "Folder colour changed") };
 }
