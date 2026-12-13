@@ -5,7 +5,6 @@ import {
   Check,
   ChevronRight,
   CloudOff,
-  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -376,19 +375,30 @@ export default function NotesClient({ notes: saved, missing, ready, today }: { n
       {current === null ? (
         // Each folder in its own light box, like the notes, so it reads as something to open.
         <div className="space-y-4">
-          <ul className="space-y-1.5">
-            <FolderRow icon={<FileText className="h-5.5 w-5.5 text-slate-500" />} name={t("সব নোট", "All notes")} n={live.length} onOpen={() => setView({ kind: "all" })} />
-            <FolderRow icon={<Folder className="h-6 w-6 text-slate-400" />} name={t("ফোল্ডার ছাড়া", "No folder")} n={unfiled.length} onOpen={() => setView({ kind: "none" })} />
-            {folderList.map((f) => (
-              <FolderRow
-                key={f.name}
-                icon={<Folder className={`h-6 w-6 ${folderTone(f.name)}`} fill="currentColor" />}
-                name={f.name}
-                n={f.count}
-                onOpen={() => setView({ kind: "folder", name: f.name })}
-              />
-            ))}
-          </ul>
+          {/* "All notes" lives in the সব tab, so only the user's own folders are listed here. "No folder" shows
+              only when there is something to sort: at least one folder, and notes still outside every folder. */}
+          {folderList.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center">
+              <FolderPlus className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
+              <p className="mt-2 text-sm font-bold text-slate-800">{t("এখনো কোনো ফোল্ডার নেই", "No folders yet")}</p>
+              <p className="mt-1 text-xs text-slate-500">{t("নিচের বোতাম দিয়ে একটা বানান, যেমন: বাজার", "Make one with the button below, e.g. Groceries")}</p>
+            </div>
+          ) : (
+            <ul className="space-y-1.5">
+              {folderList.map((f) => (
+                <FolderRow
+                  key={f.name}
+                  icon={<Folder className={`h-6 w-6 ${folderTone(f.name)}`} fill="currentColor" />}
+                  name={f.name}
+                  n={f.count}
+                  onOpen={() => setView({ kind: "folder", name: f.name })}
+                />
+              ))}
+              {unfiled.length > 0 && (
+                <FolderRow icon={<Folder className="h-6 w-6 text-slate-400" />} name={t("ফোল্ডার ছাড়া", "No folder")} n={unfiled.length} onOpen={() => setView({ kind: "none" })} />
+              )}
+            </ul>
+          )}
           {/* Deleted notes sit apart from the folders, under their own divider, so nobody mistakes them for a folder. */}
           <section aria-labelledby="deleted-notes" className="space-y-2">
             <div className="flex items-center gap-3">
