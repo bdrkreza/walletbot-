@@ -1,22 +1,42 @@
 "use client";
 
-import { ArrowLeft, Check, NotebookPen, Search, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  NotebookPen,
+  Pencil,
+  Redo2,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
-import { shortDate } from "@/lib/format";
+import { bn, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
-import { deleteNote, markNoteDone, restoreNote, saveNote } from "./actions";
+import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote } from "./actions";
 
 export interface Note {
   id: string;
   title: string;
   body: string;
+  /** Folder name, "" for none. */
+  folder: string;
   /** When the note was last sent to the AI chat to become entries. */
   doneAt: string | null;
+  /** When it went to "সম্প্রতি মোছা"; null for a note in use. */
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -25,8 +45,13 @@ export interface Note {
 const CHAT_MAX = 1000;
 /** Pause in typing before the note is saved. */
 const SAVE_AFTER_MS = 700;
+/** Typing closer together than this is undone in one step. */
+const UNDO_GROUP_MS = 800;
+const KEEP_DELETED_DAYS = 30;
+const FOLDER_MAX = 40;
 
 const dhakaDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+const cleanName = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, FOLDER_MAX);
 
 /** "২:৫৭ AM" for today, "১২ ডিসে" before; as the phone's notes app shows it. */
 function when(iso: string, today: string, lang: Lang) {
@@ -40,34 +65,104 @@ function when(iso: string, today: string, lang: Lang) {
 /** What a card shows: the title, or the first line of the text. */
 const headline = (n: Pick<Note, "title" | "body">) => n.title.trim() || n.body.trim().split("\n")[0] || "";
 
-export default function NotesClient({ notes, missing, today }: { notes: Note[]; missing: boolean; today: string }) {
+/** Each folder keeps one colour, picked from its name. */
+const FOLDER_TONES = ["text-sky-300", "text-teal-300", "text-green-300", "text-yellow-400", "text-orange-300", "text-pink-300", "text-violet-300"];
+function folderTone(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return FOLDER_TONES[h % FOLDER_TONES.length];
+}
+
+type View = { kind: "all" } | { kind: "none" } | { kind: "folder"; name: string } | { kind: "trash" };
+
+export default function NotesClient({ notes, missing, ready, today }: { notes: Note[]; missing: boolean; ready: boolean; today: string }) {
   const t = useT();
   const lang = useLang();
-  const { toast } = useAppUI();
+  const { toast, confirm } = useAppUI();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Note | null>(null);
+  const [tab, setTab] = useState<"all" | "folders">("all");
+  /** A list opened from the folders tab. */
+  const [view, setView] = useState<View | null>(null);
+  const [naming, setNaming] = useState<{ kind: "new" } | { kind: "rename"; name: string } | null>(null);
+  // The clock is read once, on the phone, for what counts as "deleted more than 30 days ago".
+  const [now] = useState(() => Date.now());
 
+  const live = notes.filter((n) => !n.deletedAt);
+  const cutoff = new Date(now - KEEP_DELETED_DAYS * 86_400_000).toISOString();
+  const trash = notes.filter((n) => n.deletedAt && n.deletedAt > cutoff).sort((a, b) => ((a.deletedAt ?? "") < (b.deletedAt ?? "") ? 1 : -1));
+
+  // A folder is the notes that share its name; newest-touched folder first.
+  const folderList = [
+    ...live
+      .reduce((m, n) => {
+        if (!n.folder) return m;
+        const f = m.get(n.folder) ?? { name: n.folder, count: 0, latest: n.updatedAt };
+        f.count += 1;
+        if (n.updatedAt > f.latest) f.latest = n.updatedAt;
+        return m.set(n.folder, f);
+      }, new Map<string, { name: string; count: number; latest: string }>())
+      .values(),
+  ].sort((a, b) => (a.latest < b.latest ? 1 : -1));
+  const folderNames = folderList.map((f) => f.name);
+  const unfiled = live.filter((n) => !n.folder);
+
+  // A folder emptied (its last note moved or deleted) is gone: back to the folder list.
+  const current: View | null = tab === "all" ? { kind: "all" } : view?.kind === "folder" && !folderNames.includes(view.name) ? null : view;
+  const inFolder = current?.kind === "folder" ? current.name : null;
+
+  const base =
+    current?.kind === "folder" ? live.filter((n) => n.folder === current.name) : current?.kind === "none" ? unfiled : current?.kind === "trash" ? trash : live;
   const q = query.trim().toLowerCase();
-  const shown = q ? notes.filter((n) => `${n.title}\n${n.body}`.toLowerCase().includes(q)) : notes;
+  const shown = q ? base.filter((n) => `${n.title}\n${n.body}\n${n.folder}`.toLowerCase().includes(q)) : base;
 
-  function startNew() {
-    const now = new Date().toISOString();
-    setOpen({ id: crypto.randomUUID(), title: "", body: "", doneAt: null, createdAt: now, updatedAt: now });
+  const count = (n: number) => t(`${bn(n)}টি নোট`, `${n} ${n === 1 ? "note" : "notes"}`);
+
+  function startNew(folder = inFolder ?? "") {
+    const at = new Date().toISOString();
+    setOpen({ id: crypto.randomUUID(), title: "", body: "", folder, doneAt: null, deletedAt: null, createdAt: at, updatedAt: at });
   }
 
   async function remove(n: Note) {
     setOpen(null);
     const res = await deleteNote(n.id);
-    toast(
-      res.message,
-      res.ok
-        ? {
-            label: t("ফেরান", "Undo"),
-            run: async () => toast((await restoreNote(n)).message),
-          }
-        : undefined,
-    );
+    toast(res.message, res.ok ? { label: t("ফেরান", "Undo"), run: async () => toast((await restoreNote(n)).message) } : undefined);
   }
+
+  function dropFolder(name: string) {
+    confirm({
+      title: t("ফোল্ডার মুছবেন?", "Remove this folder?"),
+      message: t(`"${name}" ফোল্ডারটি মুছবে, কিন্তু ভেতরের নোটগুলো থাকবে, "ফোল্ডার ছাড়া"-তে।`, `"${name}" goes, but its notes stay, under "No folder".`),
+      confirmLabel: t("হ্যাঁ, মুছুন", "Yes, remove"),
+      onConfirm: async () => {
+        const res = await removeFolder(name);
+        if (res.ok) setView(null);
+        toast(res.message);
+      },
+    });
+  }
+
+  function purge(n?: Note) {
+    confirm({
+      title: n ? t("চিরতরে মুছবেন?", "Delete for good?") : t("সব মোছা নোট চিরতরে মুছবেন?", "Delete all of them for good?"),
+      message: n ? t(`"${headline(n)}" আর ফেরানো যাবে না।`, `"${headline(n)}" can't be brought back.`) : t("এগুলো আর ফেরানো যাবে না।", "They can't be brought back."),
+      confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
+      onConfirm: async () => toast((await deleteForever(n?.id)).message),
+    });
+  }
+
+  const tabBtn = (on: boolean) =>
+    `min-h-9 rounded-xl text-[13px] font-bold transition ${on ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`;
+  const iconBtn = "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-slate-200";
+
+  const listTitle =
+    current?.kind === "folder"
+      ? current.name
+      : current?.kind === "none"
+        ? t("ফোল্ডার ছাড়া", "No folder")
+        : current?.kind === "trash"
+          ? t("সম্প্রতি মোছা", "Recently deleted")
+          : t("সব নোট", "All notes");
 
   return (
     <div className="space-y-3.5 px-4 pb-28 pt-3">
@@ -85,7 +180,62 @@ export default function NotesClient({ notes, missing, today }: { notes: Note[]; 
         </p>
       )}
 
-      {notes.length > 0 && (
+      {ready && !missing && (
+        <div className="grid grid-cols-2 gap-0.5 rounded-2xl bg-slate-200/60 p-1" role="group" aria-label={t("দেখার ধরন", "View")}>
+          <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")} className={tabBtn(tab === "all")}>
+            {t("সব", "All")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab === "folders"}
+            onClick={() => {
+              setTab("folders");
+              setView(null);
+              setQuery("");
+            }}
+            className={tabBtn(tab === "folders")}
+          >
+            {t("ফোল্ডার", "Folders")}
+          </button>
+        </div>
+      )}
+
+      {tab === "folders" && current !== null && (
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setView(null)} aria-label={t("সব ফোল্ডার", "All folders")} className={`${iconBtn} text-slate-600 hover:text-emerald-700`}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base font-bold text-slate-900">{listTitle}</p>
+            <p className="text-xs text-slate-500">
+              {count(base.length)}
+              {current.kind === "trash" && t(` · ${bn(KEEP_DELETED_DAYS)} দিন পর নিজে মুছে যায়`, ` · gone for good after ${KEEP_DELETED_DAYS} days`)}
+            </p>
+          </div>
+          {current.kind === "folder" && (
+            <>
+              <button
+                type="button"
+                onClick={() => setNaming({ kind: "rename", name: current.name })}
+                aria-label={t("ফোল্ডারের নাম বদলান", "Rename folder")}
+                className={`${iconBtn} text-slate-600 hover:text-emerald-700`}
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => dropFolder(current.name)} aria-label={t("ফোল্ডার মুছুন", "Remove folder")} className={`${iconBtn} text-rose-600 hover:bg-rose-50`}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </>
+          )}
+          {current.kind === "trash" && trash.length > 0 && (
+            <button type="button" onClick={() => purge()} className="min-h-10 shrink-0 rounded-xl px-3 text-xs font-bold text-rose-600 ring-1 ring-slate-200 hover:bg-rose-50">
+              {t("সব মুছুন", "Delete all")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {current !== null && base.length > 0 && (
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
@@ -99,83 +249,271 @@ export default function NotesClient({ notes, missing, today }: { notes: Note[]; 
         </div>
       )}
 
-      {notes.length === 0 ? (
+      {current === null ? (
+        <div className="card-shadow overflow-hidden rounded-2xl border border-slate-900/6 bg-white">
+          <ul className="divide-y divide-slate-100">
+            <FolderRow icon={<FileText className="h-5.5 w-5.5 text-slate-500" />} name={t("সব নোট", "All notes")} n={live.length} onOpen={() => setView({ kind: "all" })} />
+            <FolderRow icon={<Folder className="h-6 w-6 text-slate-400" />} name={t("ফোল্ডার ছাড়া", "No folder")} n={unfiled.length} onOpen={() => setView({ kind: "none" })} />
+            {folderList.map((f) => (
+              <FolderRow
+                key={f.name}
+                icon={<Folder className={`h-6 w-6 ${folderTone(f.name)}`} fill="currentColor" />}
+                name={f.name}
+                n={f.count}
+                onOpen={() => setView({ kind: "folder", name: f.name })}
+              />
+            ))}
+          </ul>
+          <ul className="border-t-4 border-slate-100">
+            <FolderRow icon={<Trash2 className="h-5.5 w-5.5 text-slate-500" />} name={t("সম্প্রতি মোছা", "Recently deleted")} n={trash.length} onOpen={() => setView({ kind: "trash" })} />
+          </ul>
+        </div>
+      ) : live.length === 0 && current.kind !== "trash" ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <NotebookPen className="mx-auto h-8 w-8 text-yellow-600" aria-hidden="true" />
           <p className="mt-2 text-sm font-bold text-slate-800">{t("এখনো কোনো নোট নেই", "No notes yet")}</p>
           <p className="mt-1 text-xs text-slate-500">{t("যেমন: \"শনিবার বাজার ৪৯০ টাকা\"", "For example: \"Saturday groceries 490 taka\"")}</p>
         </div>
       ) : shown.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-xs text-slate-400">{t("এই কথা দিয়ে কোনো নোট নেই।", "No note has these words.")}</p>
+        <p className="rounded-2xl bg-white p-6 text-center text-xs text-slate-400">
+          {q ? t("এই কথা দিয়ে কোনো নোট নেই।", "No note has these words.") : current.kind === "trash" ? t("মোছা কোনো নোট নেই।", "No deleted notes.") : t("এখানে কোনো নোট নেই।", "No notes here.")}
+        </p>
       ) : (
         <ul className="space-y-2.5">
-          {shown.map((n) => (
-            <li key={n.id}>
-              <button
-                type="button"
-                onClick={() => setOpen(n)}
-                className="relative flex w-full flex-col items-start overflow-hidden rounded-2xl bg-white py-3 pl-4 pr-3.5 text-left ring-1 ring-slate-900/6 transition hover:ring-emerald-300"
-              >
-                <span className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${n.doneAt ? "bg-emerald-400" : "bg-slate-200"}`} aria-hidden="true" />
-                <span className="line-clamp-2 w-full text-[15px] font-bold leading-snug text-slate-900">{headline(n)}</span>
-                {n.title.trim() && n.body.trim() && <span className="mt-0.5 line-clamp-1 w-full text-xs text-slate-500">{n.body.trim().split("\n")[0]}</span>}
-                <span className="mt-1.5 flex items-center gap-2 text-xs text-slate-400">
-                  {when(n.updatedAt, today, lang)}
-                  {n.doneAt && (
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
-                      <Check className="h-3 w-3" aria-hidden="true" /> {t("হিসাবে তোলা", "Added as entries")}
-                    </span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
+          {shown.map((n) =>
+            current.kind === "trash" ? (
+              <li key={n.id} className="rounded-2xl bg-white py-3 pl-4 pr-3 ring-1 ring-slate-900/6">
+                <p className="line-clamp-2 text-[15px] font-bold leading-snug text-slate-700">{headline(n)}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="flex-1 text-xs text-slate-400">
+                    {t("মোছা হয়েছে", "Deleted")} {when(n.deletedAt ?? n.updatedAt, today, lang)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => toast((await restoreNote(n)).message)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 text-xs font-bold text-emerald-700 ring-1 ring-slate-200 hover:bg-emerald-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> {t("ফেরান", "Restore")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => purge(n)}
+                    aria-label={t("চিরতরে মুছুন", "Delete for good")}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-600 ring-1 ring-slate-200 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ) : (
+              <li key={n.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(n)}
+                  className="relative flex w-full flex-col items-start overflow-hidden rounded-2xl bg-white py-3 pl-4 pr-3.5 text-left ring-1 ring-slate-900/6 transition hover:ring-emerald-300"
+                >
+                  <span className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${n.doneAt ? "bg-emerald-400" : "bg-slate-200"}`} aria-hidden="true" />
+                  <span className="line-clamp-2 w-full text-[15px] font-bold leading-snug text-slate-900">{headline(n)}</span>
+                  {n.title.trim() && n.body.trim() && <span className="mt-0.5 line-clamp-1 w-full text-xs text-slate-500">{n.body.trim().split("\n")[0]}</span>}
+                  <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                    {when(n.updatedAt, today, lang)}
+                    {n.folder && !inFolder && (
+                      <span className="inline-flex max-w-40 items-center gap-1 truncate font-semibold text-slate-500">
+                        <Folder className={`h-3.5 w-3.5 shrink-0 ${folderTone(n.folder)}`} fill="currentColor" aria-hidden="true" /> {n.folder}
+                      </span>
+                    )}
+                    {n.doneAt && (
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
+                        <Check className="h-3 w-3" aria-hidden="true" /> {t("হিসাবে তোলা", "Added as entries")}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
         </ul>
       )}
 
-      {/* Above the bottom nav, as the phone's notes app keeps its "New Note" button. */}
-      <div className="pointer-events-none sticky bottom-3 z-10 flex justify-center">
-        <button
-          type="button"
-          onClick={startNew}
-          disabled={missing}
-          className="pointer-events-auto inline-flex min-h-12 items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-700/25 transition hover:bg-emerald-700 disabled:opacity-50"
-        >
-          <NotebookPen className="h-4.5 w-4.5" aria-hidden="true" />
-          {t("নতুন নোট", "New note")}
-        </button>
-      </div>
+      {/* Above the bottom nav, as the phone's notes app keeps its "New Note" / "New folder" button. */}
+      {current?.kind !== "trash" && (
+        <div className="pointer-events-none sticky bottom-3 z-10 flex justify-center">
+          <button
+            type="button"
+            onClick={() => (current === null ? setNaming({ kind: "new" }) : startNew())}
+            disabled={missing}
+            className="pointer-events-auto inline-flex min-h-12 items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-700/25 transition hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {current === null ? <FolderPlus className="h-4.5 w-4.5" aria-hidden="true" /> : <NotebookPen className="h-4.5 w-4.5" aria-hidden="true" />}
+            {current === null ? t("নতুন ফোল্ডার", "New folder") : t("নতুন নোট", "New note")}
+          </button>
+        </div>
+      )}
 
-      {open && <NoteEditor key={open.id} note={open} onClose={() => setOpen(null)} onDelete={remove} />}
+      {open && <NoteEditor key={open.id} note={open} folderNames={ready ? folderNames : null} onClose={() => setOpen(null)} onDelete={remove} />}
+      {naming && (
+        <NameFolder
+          title={naming.kind === "new" ? t("নতুন ফোল্ডার", "New folder") : t("ফোল্ডারের নাম বদলান", "Rename folder")}
+          initial={naming.kind === "rename" ? naming.name : ""}
+          onClose={() => setNaming(null)}
+          onSubmit={async (name) => {
+            if (naming.kind === "new") {
+              // A folder is its notes, so a new one starts with its first note.
+              setNaming(null);
+              setView({ kind: "folder", name });
+              startNew(name);
+              return;
+            }
+            const res = await renameFolder(naming.name, name).catch(() => null);
+            toast(res?.message ?? t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again."));
+            if (res?.ok) {
+              setNaming(null);
+              setView({ kind: "folder", name });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
 
-/**
- * Writing a note. It saves itself a moment after typing stops, so there is no save button;
- * closing an emptied note removes it. "হিসাবে তুলুন" hands the text to the AI chat, which
- * turns it into entries to confirm.
- */
-function NoteEditor({ note, onClose, onDelete }: { note: Note; onClose: () => void; onDelete: (n: Note) => void }) {
+function FolderRow({ icon, name, n, onOpen }: { icon: ReactNode; name: string; n: number; onOpen: () => void }) {
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className="flex min-h-14 w-full items-center gap-3.5 px-4 text-left transition hover:bg-slate-50">
+        <span className="flex w-7 shrink-0 justify-center" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-slate-900">{name}</span>
+        <span className="font-num text-sm text-slate-400">{bn(n)}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
+/** Naming a folder: a new one, or a new name for one (its notes move with it). */
+function NameFolder({ title, initial, onClose, onSubmit }: { title: string; initial: string; onClose: () => void; onSubmit: (name: string) => Promise<void> }) {
   const t = useT();
+  const [value, setValue] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const name = cleanName(value);
+
+  return (
+    <Sheet title={title} onClose={onClose} tall={false}>
+      <form
+        className="space-y-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!name) return;
+          if (name === initial) return onClose();
+          setBusy(true);
+          await onSubmit(name);
+          setBusy(false);
+        }}
+      >
+        <input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoFocus
+          maxLength={FOLDER_MAX}
+          aria-label={t("ফোল্ডারের নাম", "Folder name")}
+          placeholder={t("যেমন: ডিসেম্বর বাজার", "e.g. December groceries")}
+          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-base focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+        />
+        <button
+          type="submit"
+          disabled={busy || !name}
+          className="min-h-11 w-full rounded-xl bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+        >
+          {busy ? t("সেভ হচ্ছে…", "Saving…") : initial ? t("রাখুন", "Save") : t("ফোল্ডার বানিয়ে নোট লিখুন", "Make it and write a note")}
+        </button>
+      </form>
+    </Sheet>
+  );
+}
+
+type Snap = { title: string; body: string };
+
+/**
+ * Writing a note, full screen as in the phone's notes app. It saves itself a moment after typing
+ * stops; ← and ✓ both close it, and closing an emptied note removes it. ↶ ↷ step back and forth
+ * through the typing. "হিসাবে তুলুন" hands the text to the AI chat, which turns it into entries.
+ */
+function NoteEditor({
+  note,
+  folderNames,
+  onClose,
+  onDelete,
+}: {
+  note: Note;
+  /** Folders to pick from; null before the folders migration has run (no folder control). */
+  folderNames: string[] | null;
+  onClose: () => void;
+  onDelete: (n: Note) => void;
+}) {
+  const t = useT();
+  const lang = useLang();
   const { toast } = useAppUI();
   const router = useRouter();
   const [title, setTitle] = useState(note.title);
   const [body, setBody] = useState(note.body);
+  const [folder, setFolder] = useState(note.folder);
+  const [picking, setPicking] = useState(false);
+  const [newFolder, setNewFolder] = useState("");
+  const [past, setPast] = useState<Snap[]>([]);
+  const [future, setFuture] = useState<Snap[]>([]);
+  const lastEdit = useRef(0);
   const [state, setState] = useState<"saved" | "saving" | "failed" | null>(null);
   /** Whether the note is in the database yet (a new one is not until its first save). */
   const [exists, setExists] = useState(!!(note.title || note.body));
-  const saved = useRef({ title: note.title, body: note.body, exists: !!(note.title || note.body) });
+  const saved = useRef({ title: note.title, body: note.body, folder: note.folder, exists: !!(note.title || note.body) });
   // Saves run one after another, so an older one never lands after a newer one.
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const empty = !title.trim() && !body.trim();
+  const words = `${title} ${body}`.trim().split(/\s+/).filter(Boolean).length;
+  const stamp = new Date(note.createdAt).toLocaleString(lang === "en" ? "en-US" : "bn-BD", {
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    weekday: "short",
+    timeZone: "Asia/Dhaka",
+  });
+
+  function edit(next: Snap) {
+    // One undo step per burst of typing.
+    if (Date.now() - lastEdit.current > UNDO_GROUP_MS) setPast((p) => [...p.slice(-49), { title, body }]);
+    lastEdit.current = Date.now();
+    setFuture([]);
+    setTitle(next.title);
+    setBody(next.body);
+  }
+  function undo() {
+    const prev = past.at(-1);
+    if (!prev) return;
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [{ title, body }, ...f]);
+    setTitle(prev.title);
+    setBody(prev.body);
+    lastEdit.current = 0;
+  }
+  function redo() {
+    const next = future[0];
+    if (!next) return;
+    setFuture((f) => f.slice(1));
+    setPast((p) => [...p, { title, body }]);
+    setTitle(next.title);
+    setBody(next.body);
+    lastEdit.current = 0;
+  }
 
   /** Saves what is on screen; resolves to whether the note is now saved as shown. */
   function save(): Promise<boolean> {
-    const draft = { title, body };
+    const draft = { title, body, folder };
     chain.current = chain.current.then(async () => {
-      if (draft.title === saved.current.title && draft.body === saved.current.body) return true;
+      if (draft.title === saved.current.title && draft.body === saved.current.body && draft.folder === saved.current.folder) return true;
       if (!draft.title.trim() && !draft.body.trim()) return true;
       setState("saving");
       const res = await saveNote({ id: note.id, ...draft }).catch(() => null);
@@ -196,7 +534,7 @@ function NoteEditor({ note, onClose, onDelete }: { note: Note; onClose: () => vo
     const timer = setTimeout(() => void save(), SAVE_AFTER_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, body]);
+  }, [title, body, folder]);
 
   async function close() {
     if (empty) {
@@ -215,44 +553,145 @@ function NoteEditor({ note, onClose, onDelete }: { note: Note; onClose: () => vo
 
   const status =
     state === "saving" ? t("সেভ হচ্ছে…", "Saving…") : state === "saved" ? t("সেভ হয়েছে", "Saved") : state === "failed" ? t("সেভ হয়নি", "Not saved") : "";
+  const topBtn = "flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 transition hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent";
 
   return (
-    <Sheet title={exists ? t("নোট", "Note") : t("নতুন নোট", "New note")} onClose={() => void close()}>
-      <div className="space-y-2 px-5 pb-3 pt-3">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={exists ? t("নোট", "Note") : t("নতুন নোট", "New note")}
+      onKeyDown={(e) => e.key === "Escape" && void close()}
+      className="absolute inset-0 z-50 flex animate-fade flex-col bg-white"
+    >
+      <div className="flex items-center gap-1 px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <button type="button" onClick={() => void close()} aria-label={t("ফিরে যান", "Back")} className={topBtn}>
+          <ArrowLeft className="h-5.5 w-5.5" aria-hidden="true" />
+        </button>
+        <span className="flex-1 text-center text-[11px] text-slate-400" aria-live="polite">
+          {status}
+        </span>
+        <button type="button" onClick={undo} disabled={past.length === 0} aria-label={t("আগের অবস্থায়", "Undo")} className={topBtn}>
+          <Undo2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={redo} disabled={future.length === 0} aria-label={t("আবার করুন", "Redo")} className={topBtn}>
+          <Redo2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => void close()} aria-label={t("রাখুন", "Done")} className={`${topBtn} text-emerald-700`}>
+          <Check className="h-5.5 w-5.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto px-5 pb-3">
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => edit({ title: e.target.value, body })}
           maxLength={120}
           aria-label={t("শিরোনাম", "Title")}
           placeholder={t("শিরোনাম", "Title")}
-          className="w-full bg-transparent text-lg font-bold text-slate-900 placeholder:text-slate-300 focus:outline-hidden"
+          className="w-full bg-transparent pt-2 text-2xl font-bold text-slate-900 placeholder:text-slate-300 focus:outline-hidden"
         />
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+          <span>{stamp}</span>
+          <span aria-hidden="true">|</span>
+          <span>{t(`${bn(words)} শব্দ`, `${words} ${words === 1 ? "word" : "words"}`)}</span>
+          {folderNames && folder && (
+            <>
+              <span aria-hidden="true">|</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-slate-500">
+                <Folder className={`h-3.5 w-3.5 ${folderTone(folder)}`} fill="currentColor" aria-hidden="true" /> {folder}
+              </span>
+            </>
+          )}
+        </p>
+
+        {folderNames && picking && (
+          <div className="mt-3 space-y-2 rounded-2xl border border-slate-200 p-2.5">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("ফোল্ডার বাছুন", "Pick a folder")}>
+              {["", ...new Set([...folderNames, ...(folder ? [folder] : [])])].map((f) => (
+                <button
+                  key={f || "-"}
+                  type="button"
+                  aria-pressed={folder === f}
+                  onClick={() => {
+                    setFolder(f);
+                    setPicking(false);
+                  }}
+                  className={`inline-flex min-h-8 max-w-full items-center gap-1 truncate rounded-full px-3 text-xs font-bold ring-1 transition ${
+                    folder === f ? "bg-emerald-600 text-white ring-emerald-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-emerald-300"
+                  }`}
+                >
+                  {f && <Folder className={`h-3.5 w-3.5 shrink-0 ${folder === f ? "" : folderTone(f)}`} fill="currentColor" aria-hidden="true" />}
+                  {f || t("কোনো ফোল্ডার নয়", "No folder")}
+                </button>
+              ))}
+            </div>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = cleanName(newFolder);
+                if (!name) return;
+                setFolder(name);
+                setNewFolder("");
+                setPicking(false);
+              }}
+            >
+              <input
+                value={newFolder}
+                onChange={(e) => setNewFolder(e.target.value)}
+                maxLength={FOLDER_MAX}
+                aria-label={t("নতুন ফোল্ডারের নাম", "New folder name")}
+                placeholder={t("নতুন ফোল্ডার, যেমন: বাজার", "New folder, e.g. Groceries")}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+              />
+              <button
+                type="submit"
+                disabled={!newFolder.trim()}
+                aria-label={t("ফোল্ডার যোগ করুন", "Add folder")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white disabled:opacity-40"
+              >
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </form>
+          </div>
+        )}
+
         <textarea
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => edit({ title, body: e.target.value })}
           autoFocus={!note.title && !note.body}
           maxLength={5000}
-          rows={9}
           aria-label={t("নোট", "Note")}
           placeholder={t("লিখুন… যেমন: শনিবার বাজার ৪৯০ টাকা, রিকশা ৬০", "Write… e.g. Saturday groceries 490, rickshaw 60")}
-          className="min-h-48 w-full resize-none bg-transparent text-[15px] leading-relaxed text-slate-800 placeholder:text-slate-300 focus:outline-hidden"
+          className="mt-4 min-h-48 w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-slate-800 placeholder:text-slate-300 focus:outline-hidden"
         />
-        <p className="h-4 text-right text-[11px] text-slate-400" aria-live="polite">
-          {status}
-        </p>
         {note.doneAt && (
-          <p className="flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+          <p className="mt-2 flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
             <Check className="h-3.5 w-3.5" aria-hidden="true" /> {t("এই নোট থেকে হিসাব তোলা হয়েছে", "Entries were made from this note")}
           </p>
         )}
       </div>
-      <div className="sticky bottom-0 flex gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+
+      <div className="flex items-center gap-2 border-t border-slate-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
+        {folderNames && (
+          <button
+            type="button"
+            aria-expanded={picking}
+            onClick={() => setPicking((v) => !v)}
+            aria-label={t("ফোল্ডার", "Folder")}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition ${
+              picking || folder ? "bg-yellow-50 text-yellow-700 ring-yellow-200" : "text-slate-600 ring-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            {folder ? <Folder className="h-4.5 w-4.5" fill="currentColor" aria-hidden="true" /> : <FolderOpen className="h-4.5 w-4.5" aria-hidden="true" />}
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => onDelete({ ...note, title, body })}
+          onClick={() => onDelete({ ...note, title, body, folder })}
           disabled={!exists}
           aria-label={t("নোট মুছুন", "Delete note")}
-          className="flex min-h-11 w-11 items-center justify-center rounded-xl text-rose-600 ring-1 ring-slate-200 transition hover:bg-rose-50 disabled:opacity-40"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-rose-600 ring-1 ring-slate-200 transition hover:bg-rose-50 disabled:opacity-40"
         >
           <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
         </button>
@@ -266,6 +705,6 @@ function NoteEditor({ note, onClose, onDelete }: { note: Note; onClose: () => vo
           {note.doneAt ? t("আবার হিসাবে তুলুন", "Add as entries again") : t("হিসাবে তুলুন", "Add as entries")}
         </button>
       </div>
-    </Sheet>
+    </div>
   );
 }
