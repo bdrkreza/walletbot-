@@ -19,6 +19,7 @@ const COLUMNS = {
   transfers: "id, from_wallet, to_wallet, amount, fee, fee_tx_id, note, occurred_on, created_at",
   recurring: "id, kind, amount, category, subcategory, wallet, note, day, last_month, active, created_at",
   goals: "id, name, target, saved, deadline, color, created_at",
+  notes: "id, title, body, done_at, created_at, updated_at",
   user_settings: "monthly_budget, salary_amount, salary_day, salary_last_month",
   wallet_balances: "wallet, amount, set_at, low_at",
 } as const;
@@ -141,6 +142,7 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
     ],
     ["recurring", "created_at, amount, category", (r) => `${time(r.created_at)}|${Number(r.amount)}|${r.category}`, (r) => pick(r, "recurring")],
     ["goals", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "goals")],
+    ["notes", "created_at, title", (r) => `${time(r.created_at)}|${r.title}`, (r) => pick(r, "notes")],
   ];
   for (const [table, keyCols, key, shape] of simple) {
     const have = new Set((await readAll(supabase, table, keyCols)).map(key));

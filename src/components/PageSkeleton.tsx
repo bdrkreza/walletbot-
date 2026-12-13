@@ -19,6 +19,7 @@ export type SkeletonVariant =
   | "emi"
   | "events"
   | "goals"
+  | "notes"
   | "recurring"
   | "search"
   | "split"
@@ -345,6 +346,16 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
       <Bone className="h-28 rounded-3xl" />
       {[0, 1, 2].map((i) => (
         <ProgressCard key={i} i={i} />
+      ))}
+    </div>
+  ),
+
+  notes: () => (
+    <div className="space-y-3.5 px-4 pt-3">
+      <Title back sub />
+      <Bone className="h-10.5 rounded-xl" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <Bone key={i} className="h-18 rounded-2xl" />
       ))}
     </div>
   ),
