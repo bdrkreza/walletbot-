@@ -8,13 +8,16 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  ListChecks,
   MoreHorizontal,
   NotebookPen,
   Pencil,
   Redo2,
   RotateCcw,
   Search,
+  Share2,
   Sparkles,
+  TextAlignStart,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -23,13 +26,15 @@ import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, 
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { FloatCard, Sheet } from "@/components/Sheet";
-import { bn, shortDate } from "@/lib/format";
+import { bn, shortDate, taka } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
 import { sessionUserId } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import { isList, listForChat, listTotals, moneyIn, readable, toList, toText } from "@/lib/note-list";
+import ListEditor from "./ListEditor";
 
 export interface Note {
   id: string;
@@ -79,7 +84,8 @@ function when(iso: string, today: string, lang: Lang) {
 const yearText = (day: string, lang: Lang) => (lang === "en" ? day.slice(0, 4) : day.slice(0, 4).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]));
 
 /** What a card shows: the title, or the first line of the text. */
-const headline = (n: Pick<Note, "title" | "body">) => n.title.trim() || n.body.trim().split("\n")[0] || "";
+// A list's first item reads "☐ চাল ৮০০", not "- [ ] চাল ৮০০".
+const headline = (n: Pick<Note, "title" | "body">) => n.title.trim() || readable(n.body.trim().split("\n")[0] || "");
 
 /** The colours a folder can be given, as stored in note_folder_colors. */
 const FOLDER_COLORS: Record<string, string> = {
@@ -611,6 +617,15 @@ export default function NotesClient({
                             <span className="truncate">{n.folder}</span>
                           </span>
                         ) : null,
+                        isList(n.body) ? (
+                          <span key="list" className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-slate-500">
+                            <ListChecks className="h-3 w-3" aria-hidden="true" />
+                            {(() => {
+                              const l = listTotals(n.body);
+                              return t(`${bn(l.bought, lang)}/${bn(l.items, lang)} কেনা`, `${l.bought}/${l.items} bought`);
+                            })()}
+                          </span>
+                        ) : null,
                         n.doneAt ? (
                           <span key="done" className="shrink-0 font-semibold text-emerald-700">
                             ✓ {t("হিসাবে তোলা", "Added as entries")}
@@ -1108,8 +1123,11 @@ function NoteEditor({
   // Saves run one after another, so an older one never lands after a newer one.
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
 
-  const empty = !title.trim() && !body.trim();
-  const words = `${title} ${body}`.trim().split(/\s+/).filter(Boolean).length;
+  const list = isList(body);
+  const empty = !title.trim() && !(list ? toText(body) : body).trim();
+  const words = `${title} ${list ? toText(body) : body}`.trim().split(/\s+/).filter(Boolean).length;
+  const money = list ? null : moneyIn(body);
+  const listSum = list ? listTotals(body) : null;
   const stamp = new Date(note.createdAt).toLocaleString(lang === "en" ? "en-US" : "bn-BD", {
     month: "long",
     day: "numeric",
@@ -1201,9 +1219,33 @@ function NoteEditor({
     // The AI chat needs the internet; the note stays saved on the phone meanwhile.
     if (!navigator.onLine) return toast(t(...NEED_NET));
     await markNoteDone(note.id).catch(() => null);
-    const text = [title.trim(), body.trim()].filter(Boolean).join("\n").slice(0, CHAT_MAX);
+    // A list goes in as one entry for what was bought; a plain note as it is written.
+    const text = (list ? listForChat(title, body, lang) : [title.trim(), body.trim()].filter(Boolean).join("\n")).slice(0, CHAT_MAX);
     onClose();
     router.push(`/chat?text=${encodeURIComponent(text)}`);
+  }
+
+  /** Sends the note on with the phone's share menu (WhatsApp, Messenger…), or copies it. */
+  async function share() {
+    const lines = body.split("\n").map(readable);
+    if (listSum && listSum.total) {
+      lines.push("", t(`মোট ${taka(listSum.total, lang)}`, `Total ${taka(listSum.total, lang)}`));
+    }
+    const text = [title.trim(), lines.join("\n").trim()].filter(Boolean).join("\n\n");
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: title.trim() || undefined, text });
+      } catch {
+        // Closed the share menu: nothing to do.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(t("নোট কপি হয়েছে, যেখানে চান পেস্ট করুন", "Note copied: paste it wherever you like"));
+    } catch {
+      toast(t("এই ব্রাউজারে শেয়ার করা যায় না", "This browser can't share"));
+    }
   }
 
   const status =
@@ -1311,15 +1353,28 @@ function NoteEditor({
           </div>
         )}
 
-        <textarea
-          value={body}
-          onChange={(e) => edit({ title, body: e.target.value })}
-          {...focusOnOpen(!note.title && !note.body)}
-          maxLength={5000}
-          aria-label={t("নোট", "Note")}
-          placeholder={t("লিখুন… যেমন: শনিবার বাজার ৪৯০ টাকা, রিকশা ৬০", "Write… e.g. Saturday groceries 490, rickshaw 60")}
-          className="mt-4 min-h-48 w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-slate-800 placeholder:text-slate-300 focus:outline-hidden"
-        />
+        {list ? (
+          <ListEditor body={body} onChange={(next) => edit({ title, body: next.slice(0, 5000) })} />
+        ) : (
+          <>
+            <textarea
+              value={body}
+              onChange={(e) => edit({ title, body: e.target.value })}
+              {...focusOnOpen(!note.title && !note.body)}
+              maxLength={5000}
+              aria-label={t("নোট", "Note")}
+              placeholder={t("লিখুন… যেমন: শনিবার বাজার ৪৯০ টাকা, রিকশা ৬০", "Write… e.g. Saturday groceries 490, rickshaw 60")}
+              className="mt-4 min-h-48 w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-slate-800 placeholder:text-slate-300 focus:outline-hidden"
+            />
+            {/* The money the note mentions, added up as it is typed. */}
+            {money && money.count > 0 && (
+              <p className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600" aria-live="polite">
+                <span>{t(`এই নোটে ${bn(money.count, lang)}টি টাকার অঙ্ক`, `${money.count} ${money.count === 1 ? "amount" : "amounts"} in this note`)}</span>
+                <span className="font-num text-sm font-extrabold text-slate-900">{t("মোট", "Total")} {taka(money.total, lang)}</span>
+              </p>
+            )}
+          </>
+        )}
         {note.doneAt && (
           <p className="mt-2 flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
             <Check className="h-3.5 w-3.5" aria-hidden="true" /> {t("এই নোট থেকে হিসাব তোলা হয়েছে", "Entries were made from this note")}
@@ -1346,12 +1401,38 @@ function NoteEditor({
         )}
         <button
           type="button"
+          onClick={() => edit({ title, body: list ? toText(body) : toList(body) })}
+          aria-pressed={list}
+          aria-label={list ? t("সাধারণ লেখায় ফিরুন", "Back to plain text") : t("বাজারের তালিকা বানান", "Make a shopping list")}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${list ? "bg-emerald-50 text-emerald-700" : "text-emerald-700 hover:bg-slate-50"}`}
+        >
+          {list ? <TextAlignStart className="h-5 w-5" aria-hidden="true" /> : <ListChecks className="h-5 w-5" aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
           onClick={() => void toEntries()}
           disabled={empty}
-          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-violet-50 px-4 text-sm font-bold text-violet-700 transition hover:bg-violet-100 disabled:opacity-50"
+          className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-full bg-violet-50 px-3.5 text-sm font-bold text-violet-700 transition hover:bg-violet-100 disabled:opacity-50"
         >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {note.doneAt ? t("আবার হিসাবে তুলুন", "Add as entries again") : t("হিসাবে তুলুন", "Add as entries")}
+          <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            {list
+              ? listSum?.bought
+                ? t("কেনাগুলো খরচে তুলুন", "Add what I bought")
+                : t("তালিকা খরচে তুলুন", "Add the list")
+              : note.doneAt
+                ? t("আবার হিসাবে তুলুন", "Add as entries again")
+                : t("হিসাবে তুলুন", "Add as entries")}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void share()}
+          disabled={empty}
+          aria-label={t("শেয়ার করুন", "Share")}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-emerald-700 transition hover:bg-slate-50 disabled:opacity-40"
+        >
+          <Share2 className="h-5 w-5" aria-hidden="true" />
         </button>
         <button
           type="button"
