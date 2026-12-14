@@ -36,6 +36,7 @@ import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, re
 import { focusField, focusOnOpen } from "@/lib/focus";
 import { useSpeech } from "@/lib/useSpeech";
 import { useBackClose } from "@/lib/use-back-close";
+import { haptic } from "@/lib/haptic";
 import { addSpoken, isList, listForChat, listTotals, moneyIn, readable, toList, toText } from "@/lib/note-list";
 import ListEditor from "./ListEditor";
 
@@ -940,7 +941,7 @@ function useLongPress(onHold: (id: string) => void) {
   };
   const hold = (id: string) => {
     held.current = true;
-    navigator.vibrate?.(12);
+    haptic("hold");
     onHold(id);
   };
   return {

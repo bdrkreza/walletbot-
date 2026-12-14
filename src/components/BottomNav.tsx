@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
+import { haptic } from "@/lib/haptic";
 import { bigSlot, getNavLayout, getServerNavLayout, subscribeNavLayout, type NavLayout } from "@/lib/nav-layout";
 import { useAppUI } from "./AppUI";
 import { useT } from "./LangProvider";
@@ -41,13 +42,30 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
     }
     if (w.add) {
       return (
-        <button key={i} type="button" onClick={() => openEntry(w.add)} aria-label={label} className={className}>
+        <button
+          key={i}
+          type="button"
+          onClick={() => {
+            haptic("tap");
+            openEntry(w.add);
+          }}
+          aria-label={label}
+          className={className}
+        >
           {children}
         </button>
       );
     }
     return (
-      <Link key={i} href={w.href!} aria-label={label} aria-current={lit === i ? "page" : undefined} className={className}>
+      <Link
+        key={i}
+        href={w.href!}
+        aria-label={label}
+        aria-current={lit === i ? "page" : undefined}
+        // A light tick when moving to another screen; none for the one already open.
+        onClick={() => lit !== i && haptic("tap")}
+        className={className}
+      >
         {children}
       </Link>
     );
@@ -75,11 +93,14 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
             ? dock(ctx)
             : classic(ctx);
 
+  // Clear of the phone's gesture bar or buttons when the page is drawn under them (edge to
+  // edge), and the usual gap when it isn't. Not in a preview, which sits inside a page.
+  const pb = preview ? "pb-2.5" : "pb-[max(0.625rem,env(safe-area-inset-bottom))]";
   const outer =
     style === "floating" || style === "dock"
       ? // Floats above the screen's background, with a gap below.
-        "px-3 pb-2.5 pt-1 sm:pb-3"
-      : "border-t border-slate-900/6 bg-white/88 px-2 pb-2.5 pt-1.5 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] backdrop-blur-lg backdrop-saturate-[1.4] sm:pb-3";
+        `px-3 ${pb} pt-1 sm:pb-3`
+      : `border-t border-slate-900/6 bg-white/88 px-2 ${pb} pt-1.5 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] backdrop-blur-lg backdrop-saturate-[1.4] sm:pb-3`;
 
   if (preview) {
     return (
