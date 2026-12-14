@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
@@ -11,9 +12,11 @@ type Params = Promise<{ m?: string }>;
 
 export default function BudgetPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="budget" />}>
-      <Budget searchParams={searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="budget" />}>
+        <Budget searchParams={searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLang, useT } from "@/components/LangProvider";
+import { haptic } from "./haptic";
 import { getSpeechCtor, joinHeard, noopSubscribe, voiceErrors, VOICE_LANG, type SpeechRecognitionLike } from "./speech";
 
 /** How many times in a row listening may restart without hearing anything new before it gives up. */
@@ -97,6 +98,8 @@ export function useSpeech(onHeard: (text: string) => void, { keepGoing = false }
     setListening(true);
     try {
       listen();
+      // Felt once when the mic opens, not again when it quietly restarts through a pause.
+      haptic("tap");
     } catch {
       recRef.current = null;
       setListening(false);

@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
@@ -7,9 +8,11 @@ import DuesClient from "./DuesClient";
 
 export default function DuesPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="dues" />}>
-      <Dues />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="dues" />}>
+        <Dues />
+      </Suspense>
+    </PageTransition>
   );
 }
 

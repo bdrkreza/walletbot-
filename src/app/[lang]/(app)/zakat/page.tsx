@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { getOpenDebts, getWalletTotals } from "@/lib/queries";
@@ -6,9 +7,11 @@ import ZakatClient from "./ZakatClient";
 
 export default function ZakatPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="zakat" />}>
-      <Zakat />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="zakat" />}>
+        <Zakat />
+      </Suspense>
+    </PageTransition>
   );
 }
 

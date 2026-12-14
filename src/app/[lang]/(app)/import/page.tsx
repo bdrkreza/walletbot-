@@ -1,5 +1,10 @@
+import PageTransition from "@/components/PageTransition";
 import ImportClient from "./ImportClient";
 
 export default function ImportPage() {
-  return <ImportClient />;
+  return (
+    <PageTransition>
+      <ImportClient />
+    </PageTransition>
+  );
 }

@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { getCatalog } from "@/lib/custom-categories";
@@ -8,9 +9,11 @@ import type { Usage } from "./DeleteDialog";
 
 export default function CategoriesPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="categories" />}>
-      <Categories />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="categories" />}>
+        <Categories />
+      </Suspense>
+    </PageTransition>
   );
 }
 

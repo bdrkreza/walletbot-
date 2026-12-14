@@ -45,6 +45,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { setLanguage } from "../account/actions";
 import { cancelChatMessage, clearChatHistory } from "../chat-actions";
+import { haptic } from "@/lib/haptic";
 
 export interface ChatContext {
   income: number;
@@ -550,6 +551,7 @@ export default function ChatClient({
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
+      haptic("success");
       patch(m.id, { status: "saved" });
       const data: { warnings?: string[] } = await res.json().catch(() => ({}));
       if (data.warnings?.length) {
@@ -564,6 +566,7 @@ export default function ChatClient({
         ]);
       }
     } catch {
+      haptic("error");
       patch(m.id, { status: "error" });
     }
   }

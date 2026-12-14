@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
@@ -7,9 +8,11 @@ import NotesClient, { type Note } from "./NotesClient";
 
 export default function NotesPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="notes" />}>
-      <Notes />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="notes" />}>
+        <Notes />
+      </Suspense>
+    </PageTransition>
   );
 }
 

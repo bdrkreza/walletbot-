@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
@@ -16,9 +17,11 @@ const addDays = (date: string, n: number) => {
 
 export default function BalancePage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="balance" />}>
-      <Balance searchParams={searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="balance" />}>
+        <Balance searchParams={searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

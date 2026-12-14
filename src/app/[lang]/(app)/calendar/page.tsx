@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { currentMonth, isMonth, todayDhaka } from "@/lib/format";
@@ -7,9 +8,11 @@ import CalendarClient from "./CalendarClient";
 
 export default function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="calendar" />}>
-      <Calendar searchParams={searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="calendar" />}>
+        <Calendar searchParams={searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

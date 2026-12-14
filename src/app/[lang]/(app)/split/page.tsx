@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
@@ -7,9 +8,11 @@ import SplitClient from "./SplitClient";
 
 export default function SplitPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="split" />}>
-      <Split />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="split" />}>
+        <Split />
+      </Suspense>
+    </PageTransition>
   );
 }
 

@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
@@ -7,9 +8,11 @@ import YearClient from "./YearClient";
 
 export default function YearPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="year" />}>
-      <Year searchParams={searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="year" />}>
+        <Year searchParams={searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

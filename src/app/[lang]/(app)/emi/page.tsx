@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
@@ -7,9 +8,11 @@ import EmiClient from "./EmiClient";
 
 export default function EmiPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="emi" />}>
-      <Emi />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="emi" />}>
+        <Emi />
+      </Suspense>
+    </PageTransition>
   );
 }
 

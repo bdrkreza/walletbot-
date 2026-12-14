@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
@@ -17,9 +18,11 @@ const addDays = (date: string, n: number) => {
 
 export default function HomePage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="home" />}>
-      <Home searchParams={searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="home" />}>
+        <Home searchParams={searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

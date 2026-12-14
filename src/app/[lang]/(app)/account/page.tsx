@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { bn, money } from "@/lib/format";
@@ -13,9 +14,11 @@ import AccountClient, { type RecoveryInfo } from "./AccountClient";
 
 export default function AccountPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="account" />}>
-      <Account />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="account" />}>
+        <Account />
+      </Suspense>
+    </PageTransition>
   );
 }
 

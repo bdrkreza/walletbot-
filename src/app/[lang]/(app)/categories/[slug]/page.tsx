@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
@@ -22,9 +23,11 @@ export function generateStaticParams() {
 
 export default function CategoryPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton variant="category" />}>
-      <Category {...props} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="category" />}>
+        <Category {...props} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

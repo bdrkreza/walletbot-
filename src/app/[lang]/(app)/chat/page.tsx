@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
@@ -8,9 +9,11 @@ import ChatClient, { type ChatContext } from "./ChatClient";
 
 export default function ChatPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="chat" />}>
-      <Chat />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="chat" />}>
+        <Chat />
+      </Suspense>
+    </PageTransition>
   );
 }
 

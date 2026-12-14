@@ -19,6 +19,7 @@ import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
 import { focusOnOpen } from "@/lib/focus";
+import { haptic } from "@/lib/haptic";
 
 type Mode = "expense" | "income" | "due" | "transfer";
 
@@ -124,7 +125,9 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
                   startAsk(async () => {
                     try {
                       await ask.onConfirm();
+                      haptic(ask.kind === "reopen" ? "success" : "delete");
                     } catch {
+                      haptic("error");
                       toast(t("নেট সংযোগ নেই, হয়নি। আবার চেষ্টা করুন।", "No connection, nothing changed. Please try again."));
                     }
                     setAsk(null);
@@ -215,7 +218,12 @@ function EntrySheet({
   const [dueWallet, setDueWallet] = useState<WalletId | "none">(qe?.mode === "due" ? (qWallet(qe.wallet) ?? "none") : "cash");
   const [date, setDate] = useState(tx?.date ?? queued?.input.date ?? todayDhaka());
   const [note, setNote] = useState(tx?.note ?? queued?.input.note ?? "");
-  const [error, setError] = useState("");
+  const [error, setErrorText] = useState("");
+  /** Shows what went wrong, felt as well as seen. */
+  const setError = (message: string) => {
+    if (message) haptic("error");
+    setErrorText(message);
+  };
   const [pending, start] = useTransition();
   const offline = useIsOffline();
 
@@ -241,6 +249,7 @@ function EntrySheet({
   /** No connection: keep it in this browser; OfflineSync sends it once the app is back online. */
   function keepOffline(item: Parameters<typeof enqueue>[0]) {
     void enqueue(item);
+    haptic("success");
     onClose();
     toast(t("অফলাইনে রাখা হলো, নেট এলে নিজে থেকে সেভ হবে", "Kept offline; it will save when you're back online"));
   }
@@ -252,6 +261,7 @@ function EntrySheet({
       setError(t("এটি এর মধ্যেই সেভ হয়ে গেছে। এখন হিসাবের তালিকা থেকে এডিট করুন।", "This was saved meanwhile. Edit it from your entries now."));
       return;
     }
+    haptic("success");
     onClose();
     toast(t("বদল রাখা হলো, নেট এলে এভাবেই সেভ হবে", "Changed; it will save like this when you're back online"));
   }
@@ -285,6 +295,7 @@ function EntrySheet({
         return;
       }
       if (!res.ok) return setError(res.message);
+      haptic("delete");
       onClose();
       toast(res.message, {
         label: t("ফেরান", "Undo"),
@@ -356,6 +367,7 @@ function EntrySheet({
           return keepOffline({ kind: "transfer", input: transfer, id: clientId });
         }
         if (!res.ok) return setError(res.message);
+        haptic("success");
         onClose();
         toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
       });
@@ -396,6 +408,7 @@ function EntrySheet({
         setError(res.message);
         return;
       }
+      haptic("success");
       onClose();
       toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
       if (mode === "due") router.push("/dues");
