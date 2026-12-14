@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
+import { recentChat } from "@/lib/chat-context";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
 import { ParseError, parseEntries } from "@/lib/parse";
@@ -38,7 +39,23 @@ export async function POST(request: Request) {
   if (guard === "failed") return NextResponse.json({ error: "unavailable" }, { status: 503 });
 
   try {
-    const result = await parseEntries(text, todayInDhaka(), await getCatalog(), await actionLang());
+    // The last few turns, read before this message is saved, so the AI sees what came before it.
+    const recent = await recentChat(supabase);
+    const result = await parseEntries(text, todayInDhaka(), await getCatalog(), await actionLang(), recent.text);
+
+    // A correction of the card still waiting ("না, ৬০০ ছিল"): the old card is set aside and the
+    // corrected one shown in its place, so the same spending is never offered twice.
+    let replacedId: string | null = null;
+    if (result.replaces && result.entries.length > 0 && recent.pendingId) {
+      const { data: gone } = await supabase
+        .from("chat_messages")
+        .update({ status: "cancelled" })
+        .eq("id", recent.pendingId)
+        // Saved meanwhile: it stays saved, and the new card is just a new card.
+        .eq("status", "pending")
+        .select("id");
+      if (gone?.length) replacedId = recent.pendingId;
+    }
 
     // Persist the exchange so the chat survives a reload. If this fails the chat still
     // works for this session, so don't fail the request.
@@ -67,7 +84,7 @@ export async function POST(request: Request) {
       messageId = saved?.find((r) => r.kind === "entries")?.id ?? null;
     }
 
-    return NextResponse.json({ ...result, messageId });
+    return NextResponse.json({ ...result, messageId, replacedId });
   } catch (error) {
     if (error instanceof ParseError && error.code === "rate_limited") {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });

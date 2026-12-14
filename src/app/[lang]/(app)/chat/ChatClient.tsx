@@ -63,7 +63,14 @@ type Msg =
       at: number | null;
       voice?: boolean;
     }
-  | { id: number; kind: "bot"; text: string; at: number | null }
+  | {
+      id: number;
+      kind: "bot";
+      text: string;
+      at: number | null;
+      /** Messages to send with one tap, offered while this is the last thing said. */
+      suggestions?: string[];
+    }
   | {
       id: number;
       kind: "entries";
@@ -72,6 +79,8 @@ type Msg =
       source: "text" | "voice";
       dbId: string | null; // chat_messages row, so status survives a reload
       status: "pending" | "saving" | "saved" | "cancelled" | "error";
+      /** Set aside for a corrected card further down. */
+      replaced?: boolean;
       at: number | null;
     };
 
@@ -496,12 +505,19 @@ export default function ChatClient({
     const data: {
       entries: ParsedEntry[];
       reply: string;
+      suggestions?: string[];
       messageId: string | null;
+      /** The waiting card this answer corrects: it is shown as set aside. */
+      replacedId?: string | null;
     } = await res.json();
     const at = Date.now();
     setMsgs((all) => [
-      ...all,
-      { id: id(), kind: "bot", text: data.reply, at },
+      ...all.map((m) =>
+        data.replacedId && m.kind === "entries" && m.dbId === data.replacedId && m.status === "pending"
+          ? { ...m, status: "cancelled" as const, replaced: true }
+          : m,
+      ),
+      { id: id(), kind: "bot", text: data.reply, at, suggestions: data.suggestions ?? [] },
       ...(data.entries.length > 0
         ? [
             {
@@ -826,17 +842,36 @@ export default function ChatClient({
                   </div>
                 );
               } else if (m.kind === "bot") {
+                // Only the newest reply offers its suggestions: older ones answered older questions.
+                const offer = m.suggestions?.length && m.id === msgs.at(-1)?.id && !busy ? m.suggestions : null;
                 bubble = (
-                  <div className="flex animate-msg items-end gap-2.5">
-                    <BotAvatar />
-                    <div className="max-w-[88%] whitespace-pre-wrap wrap-break-word text-[15px] leading-relaxed">
-                      {m.text}
-                      {m.at !== null && (
-                        <span className="ml-2 align-bottom text-[10px] text-muted">
-                          {timeLabel(m.at, lang)}
-                        </span>
-                      )}
+                  <div className="animate-msg">
+                    <div className="flex items-end gap-2.5">
+                      <BotAvatar />
+                      <div className="max-w-[88%] whitespace-pre-wrap wrap-break-word text-[15px] leading-relaxed">
+                        {m.text}
+                        {m.at !== null && (
+                          <span className="ml-2 align-bottom text-[10px] text-muted">
+                            {timeLabel(m.at, lang)}
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    {offer && (
+                      <div role="group" aria-label={t("পাঠানোর পরামর্শ", "Suggested replies")} className="mt-2 flex flex-wrap gap-1.5 pl-7.5">
+                        {offer.map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => send(q)}
+                            disabled={offline}
+                            className="min-h-9 rounded-full border border-line bg-card px-3.5 py-1.5 text-left text-[13px] font-semibold leading-snug text-brand transition hover:border-brand disabled:opacity-60"
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               } else {
@@ -900,7 +935,9 @@ export default function ChatClient({
                               ? t("সেভ হচ্ছে…", "Saving…")
                               : m.status === "saved"
                                 ? t("সংরক্ষিত হয়েছে", "Saved")
-                                : t("বাতিল করা হয়েছে", "Cancelled")}
+                                : m.replaced
+                                  ? t("ঠিক করে নিচে নতুন কার্ড দিয়েছি", "Corrected in the card below")
+                                  : t("বাতিল করা হয়েছে", "Cancelled")}
                           </span>
                         ) : (
                           <>
