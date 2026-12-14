@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useBackClose } from "@/lib/use-back-close";
+import { addScrim } from "@/lib/status-bar";
 import { useT } from "./LangProvider";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -49,6 +50,19 @@ function escapeCloses(e: ReactKeyboardEvent<HTMLElement>, onClose: () => void) {
   if (e.key !== "Escape") return;
   e.preventDefault();
   onClose();
+}
+
+/**
+ * While a dialog is open, the status bar darkens with its backdrop, as Android dims it under a
+ * dialog: the backdrop's own colour, laid over the bar's (lib/status-bar).
+ */
+function useScrim(ref: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    // In the phone frame on a computer the backdrop covers only the frame, not the window's top.
+    if (!el || matchMedia("(min-width: 640px)").matches) return;
+    return addScrim(getComputedStyle(el).backgroundColor);
+  }, [ref]);
 }
 
 /** Below this, a touch that moves is still a tap or a small wobble, not a pull. */
@@ -190,11 +204,13 @@ export function Sheet({
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const grip = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
   useBackClose(onClose);
   useSwipeDown(box, onClose, grip);
+  useScrim(backdrop);
   return (
-    <div className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 backdrop-blur-[2px]">
+    <div ref={backdrop} className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
       <div
         ref={box}
@@ -251,10 +267,12 @@ export function Modal({
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
   useBackClose(onClose);
+  useScrim(backdrop);
   return (
-    <div className="absolute inset-0 z-50 flex animate-fade items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]">
+    <div ref={backdrop} className="absolute inset-0 z-50 flex animate-fade items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
       <div
         ref={box}
@@ -275,11 +293,13 @@ export function Modal({
 export function FloatCard({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
   useBackClose(onClose);
   useSwipeDown(box, onClose);
+  useScrim(backdrop);
   return (
-    <div className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px]">
+    <div ref={backdrop} className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
       <div
         ref={box}

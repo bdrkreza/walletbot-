@@ -48,6 +48,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
+import FileLink from "@/components/FileLink";
 import { useLang, useT } from "@/components/LangProvider";
 import NavCustomizer from "@/components/NavCustomizer";
 import { Sheet } from "@/components/Sheet";
@@ -145,9 +146,10 @@ function Row({
   const cls = "flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50";
   if (href && file) {
     return (
-      <a href={href} download className={cls}>
+      // On a phone: the share sheet with the file (components/FileLink).
+      <FileLink href={href} name="my-wallet.csv" className={cls}>
         {body}
-      </a>
+      </FileLink>
     );
   }
   return href ? (
