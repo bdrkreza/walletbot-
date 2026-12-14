@@ -120,12 +120,24 @@ Key `lib/` modules:
   `csv-import.ts`, `backup.ts`: the features their names say.
 - `supabase/server.ts` (per request, with cookies), `client.ts` (browser), `admin.ts`
   (service role, bypasses RLS: only after the code has checked who may do what), `proxy.ts`.
+- Android feel: `use-back-close.ts` (`useBackClose`: the back button closes what is open, through
+  the browser's CloseWatcher), `haptic.ts` (`haptic("tap" | "hold" | "success" | "delete" | "error")`),
+  `status-bar.ts` (the status bar's colour per screen: `BARS`, `PATH_BARS`, `addScrim`), `share.ts`
+  (share sheet for text and files, copy or download where there is none), `badge.ts` (count on the
+  app icon), `use-wake-lock.ts` (screen stays on while the mic listens, used by `useSpeech`).
 
 Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picker; `useAppUI()`),
 `Sheet.tsx` (bottom sheet with focus trapping), `CategoryPicker.tsx`, `CategoryForm.tsx`,
 `AiScreen.tsx` (chat and voice frame), `HeaderBar.tsx`/`AppHeader.tsx` (header and notifications bell),
 `BottomNav.tsx`, `PageSkeleton.tsx` (one loading shape per screen), `ErrorScreen.tsx`,
 `UpdateNotice.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `AppSplash.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
+`Sheet.tsx` also holds `Modal` and `FloatCard`; all three close on back, darken the status bar,
+and `Sheet`/`FloatCard` close when pulled down. Mounted once for the whole app and working on
+their own: `TouchRipple.tsx` (ripple on anything pressable), `KeyboardHints.tsx` (Enter key says
+Next / Done / Search and Next moves on), `StatusBarColor.tsx`, `PullToRefresh.tsx` (on `<main data-pull>`).
+Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
+sideways to edit or delete), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
+`ContactButton.tsx` (names from the phone's contacts).
 
 ## Data model (Supabase, all tables RLS "own rows only")
 
@@ -153,7 +165,7 @@ migration has run, as `queries.ts` does for optional columns.
    not on the allowlist, sends signed-out users to `/login` (public: `/login`, `/auth`, `/api/cron/`,
    `/api/version`), and rewrites `/budget` to `/bn/budget` or `/en/budget` by the `lang` cookie.
    URLs never show the language; `/en/x` sets the cookie and redirects to `/x`.
-2. A page (`page.tsx`) is a Server Component that renders a `<Suspense fallback={<PageSkeleton variant=… />}>`
+2. A page (`page.tsx`) is a Server Component that renders `<PageTransition>` around a `<Suspense fallback={<PageSkeleton variant=… />}>`
    and inside it an async component that calls `await createClient()` first (that marks the rest as
    request-time work under Cache Components; read the clock only after it), loads data in parallel
    with `Promise.all`, and passes plain props to a `"use client"` `<Feature>Client.tsx`.
@@ -180,6 +192,21 @@ migration has run, as `queries.ts` does for optional columns.
 - Accessibility is taken seriously: real buttons and links, `aria-*`, focus handling in sheets,
   `radioKeys` for button radio groups.
 - Every page has a loading skeleton in its own shape (`PageSkeleton`); failures show `ErrorScreen` through the `error.tsx` boundaries in `[lang]/` and `(app)/`.
+- **It should feel like an Android app.** For new screens and controls:
+  - A new page goes inside `<PageTransition>` (in `page.tsx`, not a layout). Leave out a page whose
+    address changes as you type, as `/search` does.
+  - Use `Sheet`, `Modal` or `FloatCard` for anything that opens over the screen. Anything else that
+    opens over it (a menu, a full-screen editor) calls `useBackClose(close, open)`. Its own Esc
+    handler calls `e.preventDefault()`, so one key press doesn't close it twice.
+  - `haptic()` only where it matters (saved, deleted, failed, a tab, a long press), never on every tap:
+    the ripple already answers those.
+  - A screen whose top isn't the header needs its colour in `PATH_BARS` (`lib/status-bar.ts`).
+    So does a changed header colour, in `BARS`, or the status bar and the screen stop matching.
+  - Only `HeaderBar` and `BottomNav` carry the view-transition names `app-header` and `app-nav`.
+    A second element with either name stops every page transition.
+  - Leave things out with `data-no-ripple`, `data-no-pull` or `data-no-swipe`. Set `enterKeyHint` on a
+    field whose Enter does something special (the chat box: `"send"`); `KeyboardHints` leaves those alone.
+  - Delete by swipe still asks first. A file to send uses `FileLink`; text uses `shareText`.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes.
