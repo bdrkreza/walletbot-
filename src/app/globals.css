@@ -151,6 +151,12 @@
   }
 }
 
+/* A sheet with a footer pinned to its bottom: the footer keeps clear of the navigation bar
+   itself, so the room at the sheet's end (components/Sheet.tsx) would only add a gap. */
+[role="dialog"]:has([data-sheet-footer]) > .sheet-end {
+  display: none;
+}
+
 /* ---------- Touch ripple (components/TouchRipple.tsx) ---------- */
 /* Drawn over what was touched, in a layer of its own, so no button's layout changes. Its colour
    is the button's text colour, faint: dark on light buttons, light on green ones, either theme. */

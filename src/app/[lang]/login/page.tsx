@@ -597,7 +597,7 @@ export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
-      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto overscroll-y-contain bg-shell px-6 pt-6 pb-8 sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto overscroll-y-contain bg-shell px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         <UpdateNotice className="-mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
         <Suspense>
           <LoginCard />

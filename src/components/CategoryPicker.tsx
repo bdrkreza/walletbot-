@@ -391,7 +391,7 @@ export default function CategoryPicker({
       </div>
 
       {/* Choice and confirm, pinned to the sheet's bottom */}
-      <div className="sticky bottom-0 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-sm">
+      <div data-sheet-footer className="sticky bottom-0 border-t border-slate-100 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
         <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-2 pl-2.5">
           <CatIcon name={cat} size="lg" />
           <div className="min-w-0 flex-1">
