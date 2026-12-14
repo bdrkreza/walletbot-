@@ -309,6 +309,7 @@ function TypeList({ name }: { name: string }) {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && add()}
+              enterKeyHint="done"
               maxLength={24}
               aria-label={t("নতুন ধরনের নাম", "New type name")}
               placeholder={t("নতুন ধরন যোগ করুন", "Add a new type")}

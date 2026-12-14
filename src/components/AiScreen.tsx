@@ -208,6 +208,8 @@ export function AiControls({
           {...focusOnOpen()}
           value={draft}
           maxLength={500}
+          // Enter sends here, so the keyboard's key says so.
+          enterKeyHint="send"
           onChange={(e) => {
             setDraft(e.target.value);
             e.target.style.height = "auto";
