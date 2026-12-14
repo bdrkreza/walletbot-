@@ -45,9 +45,6 @@ export function useSpeech(onHeard: (text: string) => void, { keepGoing = false }
     cancelled.current = false;
     stopping.current = false;
 
-    // Android Chrome repeats earlier words in continuous mode, so there each sentence is its own
-    // session and the restart below joins them.
-    const android = /Android/i.test(navigator.userAgent);
     /** What earlier sessions heard (keepGoing only). */
     let kept = "";
     let quiet = 0;
@@ -57,7 +54,9 @@ export function useSpeech(onHeard: (text: string) => void, { keepGoing = false }
       const rec = new Ctor();
       rec.lang = lang === "en" ? "en-IN" : VOICE_LANG;
       rec.interimResults = true;
-      rec.continuous = keepGoing && !android;
+      // Listens on through pauses. Android Chrome sends earlier words again in this mode;
+      // joinHeard drops the repeats, so there is no restart (and gap) after every sentence.
+      rec.continuous = keepGoing;
 
       let heard = "";
       rec.onresult = (e) => {

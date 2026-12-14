@@ -9,7 +9,6 @@ import {
   FolderOpen,
   FolderPlus,
   ListChecks,
-  Mic,
   MoreHorizontal,
   NotebookPen,
   Pencil,
@@ -1094,6 +1093,17 @@ type Snap = { title: string; body: string };
  * stops; ← and ✓ both close it, and closing an emptied note removes it. ↶ ↷ step back and forth
  * through the typing. "হিসাবে তুলুন" hands the text to the AI chat, which turns it into entries.
  */
+/** The voice button's mic: a thin outline with a rounded head, a cradle and a short stem. */
+function MicGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6.5 w-6.5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true">
+      <rect x="9" y="2.75" width="6" height="11.5" rx="3" />
+      <path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0" />
+      <path d="M12 17.5v3.75" />
+    </svg>
+  );
+}
+
 function NoteEditor({
   note,
   folderNames,
@@ -1472,9 +1482,9 @@ function NoteEditor({
               onPointerDown={(e) => e.preventDefault()}
               onClick={startSpeaking}
               aria-label={list ? t("মুখে বলে আইটেম যোগ করুন", "Say an item to add") : t("মুখে বলে লিখুন", "Speak to write")}
-              className="absolute bottom-full right-4 mb-3 flex h-13 w-13 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition hover:bg-emerald-700 active:scale-95"
+              className="absolute bottom-full right-4 mb-3 flex h-13 w-13 items-center justify-center rounded-full bg-[#2c2c2e]/90 text-white shadow-lg ring-1 ring-white/15 backdrop-blur transition hover:bg-[#3a3a3c] active:scale-95"
             >
-              <Mic className="h-6 w-6" aria-hidden="true" />
+              <MicGlyph />
             </button>
           )}
         </div>
