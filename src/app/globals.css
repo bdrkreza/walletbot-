@@ -176,6 +176,50 @@
   opacity: 0;
 }
 
+/* ---------- Page transitions (components/PageTransition.tsx) ---------- */
+/* Android's "fade through": the old screen fades out fast, the new one fades in, rising a
+   little, once it has gone. Short, so a tap on the next screen is never kept waiting. */
+::view-transition-old(.page-out) {
+  animation: 90ms cubic-bezier(0.4, 0, 1, 1) both page-out;
+}
+::view-transition-new(.page-in) {
+  animation: 210ms cubic-bezier(0, 0, 0.2, 1) 90ms both page-in;
+}
+@keyframes page-out {
+  to { opacity: 0; }
+}
+@keyframes page-in {
+  from { opacity: 0; translate: 0 10px; }
+}
+/* The header and the bottom bar don't move. They also sit above the fading screens, which are
+   drawn whole for the moment, so a long screen doesn't show over them. */
+::view-transition-group(app-header),
+::view-transition-group(app-nav) {
+  animation: none;
+  z-index: 10;
+}
+::view-transition-old(app-header),
+::view-transition-old(app-nav) {
+  display: none;
+}
+::view-transition-new(app-header),
+::view-transition-new(app-nav) {
+  animation: none;
+}
+/* Taps during the moment reach the new screen instead of being lost. */
+::view-transition {
+  pointer-events: none;
+}
+/* None in the phone frame on a computer (the screens would show outside it), nor for people who
+   asked their phone for less motion. */
+@media (min-width: 640px), (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 /* ---------- AI screen: voice wave and mic ---------- */
 .wave {
   display: flex;

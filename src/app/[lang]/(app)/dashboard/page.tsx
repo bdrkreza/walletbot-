@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { catOf } from "@/lib/category-stats";
@@ -12,9 +13,11 @@ type Params = Promise<{ m?: string; from?: string; to?: string }>;
 
 export default function DashboardPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="dashboard" />}>
-      <Dashboard searchParams={searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="dashboard" />}>
+        <Dashboard searchParams={searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }
 

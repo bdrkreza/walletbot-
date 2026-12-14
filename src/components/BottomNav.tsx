@@ -110,7 +110,13 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
     );
   }
   return (
-    <nav data-main-nav aria-label={t("প্রধান নেভিগেশন", "Main navigation")} className={`relative z-45 shrink-0 touch-none ${outer}`}>
+    <nav
+      data-main-nav
+      aria-label={t("প্রধান নেভিগেশন", "Main navigation")}
+      // Holds still above the screens fading under it (page transitions, globals.css). Only here:
+      // two elements with one name would stop every transition.
+      style={{ viewTransitionName: "app-nav" }}
+      className={`relative z-45 shrink-0 touch-none ${outer}`}>
       {bar}
     </nav>
   );

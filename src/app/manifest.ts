@@ -3,6 +3,10 @@ import type { MetadataRoute } from "next";
 /** Makes the app installable: Add to Home screen on phones, Install on desktop Chrome and Edge. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    // The app's identity on the phone. The same as Chrome worked out before ("/", from start_url),
+    // so phones that installed it already keep it; written down so a new start_url never makes
+    // it a second app.
+    id: "/",
     name: "My Wallet",
     short_name: "My Wallet",
     description: "কথা বলেই হিসাব রাখুন",
@@ -11,6 +15,10 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
+    categories: ["finance", "productivity"],
+    // A shortcut, a share or a link opens in the app already running, as on Android, instead of
+    // starting a second window of it.
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     background_color: "#f4f7f6",
     theme_color: "#f4f7f6",
     icons: [

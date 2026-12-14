@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { getRecurring } from "@/lib/recurring";
@@ -7,9 +8,11 @@ import RecurringClient from "./RecurringClient";
 
 export default function RecurringPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="recurring" />}>
-      <RecurringList />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="recurring" />}>
+        <RecurringList />
+      </Suspense>
+    </PageTransition>
   );
 }
 

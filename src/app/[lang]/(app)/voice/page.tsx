@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
@@ -8,9 +9,11 @@ import VoiceClient from "./VoiceClient";
 
 export default function VoicePage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="voice" />}>
-      <Voice />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="voice" />}>
+        <Voice />
+      </Suspense>
+    </PageTransition>
   );
 }
 

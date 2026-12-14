@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { byCategory, eventRows, getEventBudgets } from "@/lib/events";
@@ -14,9 +15,11 @@ const addDays = (date: string, n: number) => {
 
 export default function EventsPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="events" />}>
-      <Events />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="events" />}>
+        <Events />
+      </Suspense>
+    </PageTransition>
   );
 }
 

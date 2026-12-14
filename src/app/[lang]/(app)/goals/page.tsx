@@ -1,3 +1,4 @@
+import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
@@ -7,9 +8,11 @@ import GoalsClient, { type Goal } from "./GoalsClient";
 
 export default function GoalsPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="goals" />}>
-      <Goals />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton variant="goals" />}>
+        <Goals />
+      </Suspense>
+    </PageTransition>
   );
 }
 
