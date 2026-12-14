@@ -83,7 +83,7 @@ export default function HeaderBar({
   // Named for page transitions (globals.css): it holds still above the screens fading under it.
   return (
     <>
-      <header style={{ viewTransitionName: "app-header" }} className="relative z-20 shrink-0 touch-none border-b border-slate-100 bg-white/82 px-4 pb-3 pt-3 backdrop-blur-[14px] backdrop-saturate-[1.4]">
+      <header style={{ viewTransitionName: "app-header" }} className="relative z-20 shrink-0 touch-none border-b border-slate-100 bg-white/82 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-[14px] backdrop-saturate-[1.4]">
         <div className="flex items-center justify-between gap-2">
           <Link href="/account" aria-label={`${t("অ্যাকাউন্ট খুলুন", "Open account")}${name ? `: ${name}` : ""}`} className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-700 text-base font-bold text-white shadow-sm">

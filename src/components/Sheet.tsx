@@ -247,6 +247,9 @@ export function Sheet({
           )}
         </div>
         {children}
+        {/* Room under the last button for the phone's navigation bar (edge to edge). A sheet
+            whose footer stays pinned to the bottom pads that footer instead (data-sheet-footer). */}
+        <div aria-hidden="true" className="sheet-end h-[env(safe-area-inset-bottom)]" />
       </div>
       {overlay}
     </div>

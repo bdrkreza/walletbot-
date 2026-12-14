@@ -709,7 +709,7 @@ export default function ChatClient({
   return (
     <section
       aria-label={t("AI চ্যাট", "AI chat")}
-      className="flex h-full flex-col bg-shell text-ai-ink"
+      className="flex h-full flex-col bg-shell pt-[env(safe-area-inset-top)] text-ai-ink"
     >
       <input
         ref={photoRef}

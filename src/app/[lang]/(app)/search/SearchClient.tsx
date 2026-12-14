@@ -490,7 +490,7 @@ function FilterSheet({
           </label>
         </div>
       </div>
-      <div className="sticky bottom-0 flex gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+      <div data-sheet-footer className="sticky bottom-0 flex gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <button
           type="button"
           onClick={reset}

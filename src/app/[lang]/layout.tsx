@@ -46,6 +46,11 @@ export const viewport: Viewport = {
   // The on-screen keyboard shrinks the page instead of covering it, so a text box at the bottom
   // (the AI chat's) sits right above the keyboard. Chrome on Android; Safari ignores it.
   interactiveWidget: "resizes-content",
+  // Edge to edge: the app is drawn under the phone's navigation bar (Chrome 135+ on Android), so
+  // that strip shows the app's own colours rather than the phone's light or dark theme. Whatever
+  // sits at an edge keeps clear of it with env(safe-area-inset-*): the bottom nav, sheets, the
+  // header (globals.css: .sheet-end).
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

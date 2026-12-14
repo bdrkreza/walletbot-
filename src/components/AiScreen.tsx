@@ -42,7 +42,7 @@ export function AiScreen({
   const back = backProp ?? { href: "/", label: t("হোম", "Home") };
 
   return (
-    <section aria-label={title} className={`flex h-full flex-col bg-ai text-ai-ink ${listening ? "listening" : ""}`}>
+    <section aria-label={title} className={`flex h-full flex-col bg-ai pt-[env(safe-area-inset-top)] text-ai-ink ${listening ? "listening" : ""}`}>
       <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4">
         <Link href={back.href} aria-label={t(`ফিরে যান: ${back.label}`, `Back to ${back.label}`)} className="round-btn h-11! w-11! shrink-0">
           <ArrowLeft className="h-5 w-5" />
