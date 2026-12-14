@@ -26,7 +26,7 @@ function categoryFor(raw: string, rawSub: string, kind: "expense" | "income", ca
   const subIn = (category: string, w: string) =>
     w ? (catalog.subsOf(category).find((s) => norm(s.name) === w || norm(s.id) === w || s.en.toLowerCase().split(" ").includes(w))?.id ?? null) : null;
   if (want) {
-    const hit = names.find((n) => norm(n) === want || norm(nameIn(n, "en")) === want);
+    const hit = names.find((n) => norm(n) === want || norm(nameIn(n, "en")) === want || norm(nameIn(n, "bn")) === want);
     if (hit) return { category: hit, sub: subIn(hit, wantSub) };
     // "Rickshaw" as the category: one of the types.
     for (const n of names) {

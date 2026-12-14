@@ -24,8 +24,11 @@ export interface TransferInput {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The app's category a transfer charge is filed under, with its "fee" type. */
-const FEE_CATEGORY = "অন্যান্য";
+/**
+ * The app's category a transfer charge is filed under: a bank's charge, or a mobile wallet's
+ * cash-out charge. Charges saved before this category existed stay under "অন্যান্য".
+ */
+const FEE_CATEGORY = "ট্যাক্স ও চার্জ";
 
 const refreshAll = () => revalidatePath("/[lang]", "layout");
 
@@ -88,7 +91,7 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
         source: "text",
         occurred_on: input.date,
         wallet: input.from,
-        subcategory: catalog.validSub(FEE_CATEGORY, "fee"),
+        subcategory: catalog.validSub(FEE_CATEGORY, input.from === "bank" ? "bank-charge" : "cashout"),
       },
       (v) => supabase.from("transactions").insert(v).select("id").single(),
     );

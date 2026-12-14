@@ -200,7 +200,8 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
   const [paidCount, setPaidCount] = useState(item ? String(item.paidCount) : "0");
   const [startMonth, setStartMonth] = useState(item?.startMonth ?? today.slice(0, 7));
   const [day, setDay] = useState(item?.day ?? Number(today.slice(8, 10)));
-  const [category, setCategory] = useState(item?.category ?? "অন্যান্য");
+  // A new installment is a loan being repaid, unless the user picks what it bought.
+  const [category, setCategory] = useState(item?.category ?? "ঋণ পরিশোধ");
   const [sub, setSub] = useState<string | null>(item?.sub ?? null);
   const [picking, setPicking] = useState(false);
   const [wallet, setWallet] = useState<WalletId>(item?.wallet ?? "cash");

@@ -15,7 +15,7 @@ export function matchesQuery(r: TxRow, query: string, catalog: Catalog, lang: La
   if (tag) return tagsIn(r.note).includes(tag);
   const cat = catOf(r);
   const w = walletMeta(r.wallet);
-  const texts = [r.note ?? "", cat, catalog.subName(cat, r.sub) ?? "", w.label];
+  const texts = [r.note ?? "", cat, nameIn(cat, "bn"), catalog.subName(cat, r.sub) ?? "", w.label];
   if (lang === "en") texts.push(nameIn(cat, "en"), catalog.subName(cat, r.sub, "en") ?? "", walletLabel(w, "en"));
   // Amounts too: "500" finds every ৳500 entry.
   const digits = q.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));

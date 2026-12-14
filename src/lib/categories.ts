@@ -30,6 +30,11 @@ export interface CategoryDef {
   /** The categories row id of a user's own category. */
   customId?: string;
   subs: SubCategory[];
+  /**
+   * Types that moved to a category of their own. Entries saved with them still show the type,
+   * but they are not offered any more (pickers, the AI's list, search).
+   */
+  old?: SubCategory[];
 }
 
 export interface CategoryGroup {
@@ -46,7 +51,7 @@ const sub = (id: string, name: string, en: string): SubCategory => ({ id, name, 
 export const GROUPS: CategoryGroup[] = [
   {
     id: "essentials",
-    name: "দরকারি",
+    name: "ঘর ও বিল",
     kind: "expense",
     dot: "bg-sky-500",
     categories: [
@@ -82,6 +87,55 @@ export const GROUPS: CategoryGroup[] = [
           sub("tv", "ডিশ / টিভি", "dish tv cable"),
         ],
       },
+    ],
+  },
+  {
+    id: "food",
+    name: "খাবার-দাবার",
+    kind: "expense",
+    dot: "bg-orange-500",
+    categories: [
+      {
+        name: "বাজার",
+        slug: "groceries",
+        en: "bazar grocery market",
+        kind: "expense",
+        icon: "basket",
+        color: "#16A34A",
+        tile: "bg-emerald-50 text-emerald-600",
+        subs: [
+          sub("staples", "চাল-ডাল", "rice lentil chal dal"),
+          sub("fish-meat", "মাছ-মাংস", "fish meat chicken beef mach mangsho"),
+          sub("vegetables", "সবজি-ফল", "vegetables fruit sobji"),
+          sub("grocery", "মুদি", "grocery oil salt sugar mudi"),
+          sub("dairy", "দুধ-ডিম", "milk egg dudh dim"),
+        ],
+      },
+      {
+        name: "খাবার",
+        slug: "food",
+        en: "eating out dining bahire khawa food eating khabar",
+        kind: "expense",
+        icon: "utensils",
+        color: "#F29F4B",
+        tile: "bg-orange-50 text-orange-600",
+        subs: [
+          sub("breakfast", "নাস্তা", "breakfast nasta snacks"),
+          sub("lunch", "দুপুরের খাবার", "lunch"),
+          sub("dinner", "রাতের খাবার", "dinner"),
+          sub("restaurant", "রেস্টুরেন্ট", "restaurant hotel dine"),
+          sub("tea", "চা-কফি", "tea coffee cha"),
+          sub("delivery", "ফুড ডেলিভারি", "foodpanda delivery order"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "transport",
+    name: "যাতায়াত ও ভ্রমণ",
+    kind: "expense",
+    dot: "bg-blue-500",
+    categories: [
       {
         name: "যাতায়াত",
         slug: "transport",
@@ -99,6 +153,28 @@ export const GROUPS: CategoryGroup[] = [
           sub("car", "গাড়ি মেরামত", "car bike repair servicing parking"),
         ],
       },
+      {
+        name: "ভ্রমণ",
+        slug: "travel",
+        en: "travel trip tour vromon",
+        kind: "expense",
+        icon: "plane",
+        color: "#0284C7",
+        tile: "bg-sky-50 text-sky-600",
+        subs: [
+          sub("ticket", "টিকিট", "ticket bus air plane flight"),
+          sub("hotel", "হোটেল", "hotel resort room"),
+          sub("tour", "ট্যুর প্যাকেজ", "tour package"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "health",
+    name: "স্বাস্থ্য ও শিক্ষা",
+    kind: "expense",
+    dot: "bg-rose-500",
+    categories: [
       {
         name: "চিকিৎসা",
         slug: "health",
@@ -129,6 +205,14 @@ export const GROUPS: CategoryGroup[] = [
           sub("course", "কোর্স", "course online class"),
         ],
       },
+    ],
+  },
+  {
+    id: "family",
+    name: "পরিবার ও পোষা প্রাণী",
+    kind: "expense",
+    dot: "bg-amber-500",
+    categories: [
       {
         name: "পরিবার",
         slug: "family",
@@ -144,45 +228,17 @@ export const GROUPS: CategoryGroup[] = [
           sub("relatives", "আত্মীয়স্বজন", "relatives"),
         ],
       },
-    ],
-  },
-  {
-    id: "food",
-    name: "খাবার-দাবার",
-    kind: "expense",
-    dot: "bg-orange-500",
-    categories: [
       {
-        name: "বাজার",
-        slug: "groceries",
-        en: "bazar grocery market",
+        name: "পোষা প্রাণী",
+        slug: "pets",
+        en: "pet cat dog bird posha",
         kind: "expense",
-        icon: "basket",
-        color: "#16A34A",
-        tile: "bg-emerald-50 text-emerald-600",
-        subs: [
-          sub("staples", "চাল-ডাল", "rice lentil chal dal"),
-          sub("fish-meat", "মাছ-মাংস", "fish meat chicken beef mach mangsho"),
-          sub("vegetables", "সবজি-ফল", "vegetables fruit sobji"),
-          sub("grocery", "মুদি", "grocery oil salt sugar mudi"),
-          sub("dairy", "দুধ-ডিম", "milk egg dudh dim"),
-        ],
-      },
-      {
-        name: "খাবার",
-        slug: "food",
-        en: "food eating khabar",
-        kind: "expense",
-        icon: "utensils",
-        color: "#F29F4B",
+        icon: "paw",
+        color: "#EA580C",
         tile: "bg-orange-50 text-orange-600",
         subs: [
-          sub("breakfast", "নাস্তা", "breakfast nasta snacks"),
-          sub("lunch", "দুপুরের খাবার", "lunch"),
-          sub("dinner", "রাতের খাবার", "dinner"),
-          sub("restaurant", "রেস্টুরেন্ট", "restaurant hotel dine"),
-          sub("tea", "চা-কফি", "tea coffee cha"),
-          sub("delivery", "ফুড ডেলিভারি", "foodpanda delivery order"),
+          sub("pet-food", "খাদ্য", "pet food khabar"),
+          sub("vet", "ডাক্তার", "vet doctor"),
         ],
       },
     ],
@@ -240,10 +296,76 @@ export const GROUPS: CategoryGroup[] = [
     ],
   },
   {
-    id: "other",
-    name: "অন্যান্য",
+    id: "money",
+    name: "টাকা-পয়সা",
     kind: "expense",
-    dot: "bg-slate-400",
+    dot: "bg-emerald-500",
+    categories: [
+      {
+        name: "সঞ্চয় ও বিনিয়োগ",
+        slug: "savings",
+        en: "savings investment sonchoy",
+        kind: "expense",
+        icon: "piggy",
+        color: "#059669",
+        tile: "bg-emerald-50 text-emerald-700",
+        subs: [
+          sub("dps", "DPS", "dps deposit pension scheme"),
+          sub("sanchayapatra", "সঞ্চয়পত্র", "sanchayapatra savings certificate"),
+          sub("fdr", "FDR", "fdr fixed deposit"),
+          sub("shares", "শেয়ার", "shares stock share market"),
+          sub("gold", "সোনা", "gold sona"),
+        ],
+      },
+      {
+        name: "বীমা",
+        slug: "insurance",
+        en: "insurance bima premium",
+        kind: "expense",
+        icon: "shield",
+        color: "#4F46E5",
+        tile: "bg-indigo-50 text-indigo-600",
+        subs: [
+          sub("life", "জীবন বীমা", "life insurance"),
+          sub("health", "স্বাস্থ্য বীমা", "health insurance"),
+          sub("vehicle", "গাড়ির বীমা", "car vehicle insurance"),
+        ],
+      },
+      {
+        name: "ট্যাক্স ও চার্জ",
+        slug: "tax-charges",
+        en: "tax charges fee",
+        kind: "expense",
+        icon: "landmark",
+        color: "#DC2626",
+        tile: "bg-red-50 text-red-600",
+        subs: [
+          sub("income-tax", "আয়কর", "income tax return"),
+          sub("bank-charge", "ব্যাংক চার্জ", "bank charge excise duty"),
+          sub("cashout", "ক্যাশআউট চার্জ", "cash out charge bkash nagad"),
+          sub("card-fee", "কার্ড ফি", "card fee annual"),
+        ],
+      },
+      {
+        name: "ঋণ পরিশোধ",
+        slug: "loan-payment",
+        en: "loan repayment emi installment credit card",
+        kind: "expense",
+        icon: "card",
+        color: "#C026D3",
+        tile: "bg-fuchsia-50 text-fuchsia-600",
+        subs: [
+          sub("loan", "লোনের কিস্তি", "loan installment emi kisti"),
+          sub("credit-card", "ক্রেডিট কার্ডের বিল", "credit card bill"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "giving",
+    name: "দান ও সামাজিকতা",
+    kind: "expense",
+    dot: "bg-lime-500",
     categories: [
       {
         name: "দান-সদকা",
@@ -260,6 +382,43 @@ export const GROUPS: CategoryGroup[] = [
         ],
       },
       {
+        name: "ধর্মীয় খরচ",
+        slug: "religious",
+        en: "religious qurbani fitra hajj",
+        kind: "expense",
+        icon: "moon",
+        color: "#0D9488",
+        tile: "bg-teal-50 text-teal-600",
+        subs: [
+          sub("qurbani", "কুরবানি", "qurbani korbani sacrifice"),
+          sub("fitra", "ফিতরা", "fitra fitrah"),
+          sub("hajj", "হজ / ওমরাহ", "hajj umrah"),
+          sub("milad", "মিলাদ", "milad"),
+        ],
+      },
+      {
+        name: "সামাজিকতা",
+        slug: "social",
+        en: "social wedding birthday invitation",
+        kind: "expense",
+        icon: "party",
+        color: "#DB2777",
+        tile: "bg-pink-50 text-pink-600",
+        subs: [
+          sub("invite", "দাওয়াত", "invitation dawat"),
+          sub("gift-out", "উপহার", "gift wedding birthday"),
+          sub("chanda", "অনুষ্ঠানের চাঁদা", "chanda contribution event"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "other",
+    name: "অন্যান্য খরচ",
+    kind: "expense",
+    dot: "bg-slate-400",
+    categories: [
+      {
         name: "অন্যান্য",
         slug: "other",
         en: "other misc",
@@ -268,10 +427,10 @@ export const GROUPS: CategoryGroup[] = [
         color: "#64748B",
         tile: "bg-slate-100 text-slate-600",
         subs: [
-          sub("gift", "উপহার দেওয়া", "gift give"),
           sub("fee", "ফি / জরিমানা", "fee fine charge"),
           sub("misc", "বিবিধ", "misc"),
         ],
+        old: [sub("gift", "উপহার দেওয়া", "gift give")],
       },
     ],
   },
@@ -306,14 +465,41 @@ export const GROUPS: CategoryGroup[] = [
         subs: [
           sub("sales", "বিক্রি", "sales sell bikri"),
           sub("freelance", "ফ্রিল্যান্সিং", "freelance upwork fiverr"),
-          sub("rent-in", "ভাড়া আদায়", "rent income"),
+        ],
+        old: [sub("rent-in", "ভাড়া আদায়", "rent income")],
+      },
+      {
+        name: "ভাড়া থেকে আয়",
+        slug: "rent-income",
+        en: "rent income received vara",
+        kind: "income",
+        icon: "key",
+        color: "#7C3AED",
+        tile: "bg-violet-50 text-violet-600",
+        subs: [
+          sub("house", "বাসা", "house flat"),
+          sub("shop", "দোকান", "shop"),
+          sub("vehicle", "গাড়ি", "car vehicle"),
+        ],
+      },
+      {
+        name: "টিউশনি ও পার্ট-টাইম",
+        slug: "tuition",
+        en: "tuition tutor part time",
+        kind: "income",
+        icon: "book",
+        color: "#2563EB",
+        tile: "bg-blue-50 text-blue-700",
+        subs: [
+          sub("tuition", "টিউশনি", "tuition tutor private"),
+          sub("part-time", "পার্ট-টাইম", "part time job"),
         ],
       },
     ],
   },
   {
     id: "extra",
-    name: "অন্যান্য আয়",
+    name: "বাড়তি আয়",
     kind: "income",
     dot: "bg-pink-500",
     categories: [
@@ -331,6 +517,34 @@ export const GROUPS: CategoryGroup[] = [
         ],
       },
       {
+        name: "মুনাফা ও সুদ",
+        slug: "profit",
+        en: "profit interest dividend",
+        kind: "income",
+        icon: "trending",
+        color: "#CA8A04",
+        tile: "bg-yellow-50 text-yellow-700",
+        subs: [
+          sub("sanchayapatra", "সঞ্চয়পত্রের মুনাফা", "sanchayapatra profit"),
+          sub("bank", "ব্যাংকের সুদ", "bank interest"),
+          sub("dividend", "ডিভিডেন্ড", "dividend share"),
+        ],
+      },
+      {
+        name: "ফেরত ও ক্যাশব্যাক",
+        slug: "refund",
+        en: "refund cashback return",
+        kind: "income",
+        icon: "undo",
+        color: "#0891B2",
+        tile: "bg-cyan-50 text-cyan-600",
+        subs: [
+          sub("refund", "রিফান্ড", "refund"),
+          sub("cashback", "ক্যাশব্যাক", "cashback"),
+          sub("sold", "পুরোনো জিনিস বিক্রি", "sold old used"),
+        ],
+      },
+      {
         name: "অন্যান্য আয়",
         slug: "other-income",
         en: "other income",
@@ -339,10 +553,10 @@ export const GROUPS: CategoryGroup[] = [
         color: "#12805A",
         tile: "bg-emerald-50 text-emerald-600",
         subs: [
-          sub("profit", "সুদ / মুনাফা", "interest profit bank"),
-          sub("refund", "ফেরত", "refund cashback"),
+          sub("pension", "পেনশন / ভাতা", "pension allowance vata"),
           sub("misc", "বিবিধ", "misc"),
         ],
+        old: [sub("profit", "সুদ / মুনাফা", "interest profit bank"), sub("refund", "ফেরত", "refund cashback")],
       },
     ],
   },
@@ -352,10 +566,17 @@ export const GROUPS: CategoryGroup[] = [
 
 /** English for the app's own groups, categories and types, keyed by their Bangla name. */
 const EN_NAMES: Record<string, string> = {
-  "দরকারি": "Essentials",
+  "ঘর ও বিল": "Home & bills",
   "খাবার-দাবার": "Food & drink",
+  "যাতায়াত ও ভ্রমণ": "Transport & travel",
+  "স্বাস্থ্য ও শিক্ষা": "Health & education",
+  "পরিবার ও পোষা প্রাণী": "Family & pets",
   "জীবনযাপন": "Lifestyle",
+  "টাকা-পয়সা": "Money",
+  "দান ও সামাজিকতা": "Giving & social",
+  "অন্যান্য খরচ": "Other spending",
   "নিয়মিত আয়": "Regular income",
+  "বাড়তি আয়": "Extra income",
   "বাসা ভাড়া": "Rent",
   "বিল": "Bills",
   "যাতায়াত": "Transport",
@@ -363,7 +584,7 @@ const EN_NAMES: Record<string, string> = {
   "শিক্ষা": "Education",
   "পরিবার": "Family",
   "বাজার": "Groceries",
-  "খাবার": "Food",
+  "খাবার": "Eating out",
   "কেনাকাটা": "Shopping",
   "বিনোদন": "Entertainment",
   "ব্যক্তিগত যত্ন": "Personal care",
@@ -439,13 +660,67 @@ const EN_NAMES: Record<string, string> = {
   "ঈদ সালামি": "Eid salami",
   "সুদ / মুনাফা": "Interest / profit",
   "ফেরত": "Refunds",
+  "পেনশন / ভাতা": "Pension / allowance",
+  "ভ্রমণ": "Travel",
+  "টিকিট": "Tickets",
+  "হোটেল": "Hotels",
+  "ট্যুর প্যাকেজ": "Tour packages",
+  "পোষা প্রাণী": "Pets",
+  "খাদ্য": "Food",
+  "সঞ্চয় ও বিনিয়োগ": "Savings & investments",
+  "সঞ্চয়পত্র": "Savings certificates",
+  "শেয়ার": "Shares",
+  "সোনা": "Gold",
+  "বীমা": "Insurance",
+  "জীবন বীমা": "Life insurance",
+  "স্বাস্থ্য বীমা": "Health insurance",
+  "গাড়ির বীমা": "Vehicle insurance",
+  "ট্যাক্স ও চার্জ": "Taxes & charges",
+  "আয়কর": "Income tax",
+  "ব্যাংক চার্জ": "Bank charges",
+  "ক্যাশআউট চার্জ": "Cash-out charges",
+  "কার্ড ফি": "Card fees",
+  "ঋণ পরিশোধ": "Loan repayments",
+  "লোনের কিস্তি": "Loan instalments",
+  "ক্রেডিট কার্ডের বিল": "Credit card bills",
+  "ধর্মীয় খরচ": "Religious",
+  "কুরবানি": "Qurbani",
+  "ফিতরা": "Fitra",
+  "হজ / ওমরাহ": "Hajj / Umrah",
+  "মিলাদ": "Milad",
+  "সামাজিকতা": "Social",
+  "দাওয়াত": "Invitations",
+  "অনুষ্ঠানের চাঁদা": "Event contributions",
+  "ভাড়া থেকে আয়": "Rental income",
+  "বাসা": "House",
+  "দোকান": "Shop",
+  "গাড়ি": "Vehicle",
+  "টিউশনি ও পার্ট-টাইম": "Tuition & part-time",
+  "টিউশনি": "Tuition",
+  "পার্ট-টাইম": "Part-time",
+  "মুনাফা ও সুদ": "Profit & interest",
+  "সঞ্চয়পত্রের মুনাফা": "Savings certificate profit",
+  "ব্যাংকের সুদ": "Bank interest",
+  "ডিভিডেন্ড": "Dividends",
+  "ফেরত ও ক্যাশব্যাক": "Refunds & cashback",
+  "রিফান্ড": "Refunds",
+  "ক্যাশব্যাক": "Cashback",
+  "পুরোনো জিনিস বিক্রি": "Sold used items",
+};
+
+/**
+ * Bangla names shown in place of the stored one, where the stored name says too little.
+ * The database keeps the old name, so no entry moves.
+ */
+const BN_NAMES: Record<string, string> = {
+  "খাবার": "বাইরে খাওয়া",
 };
 
 /**
  * A group, category or type name in the page's language. Names stay Bangla in the
  * database; the user's own categories keep the name they gave.
  */
-export const nameIn = (name: string, lang: Lang) => (lang === "en" ? (EN_NAMES[name] ?? name) : name);
+export const nameIn = (name: string, lang: Lang) => (lang === "en" ? EN_NAMES[name] : BN_NAMES[name]) ?? name;
 
 /* ---------- The user's own categories ---------- */
 
@@ -504,9 +779,11 @@ const tintOf = (color: string) =>
 const fallbackGroup = (kind: Kind) => GROUPS.filter((g) => g.kind === kind).at(-1)!;
 
 const BUILT_IN = new Set(GROUPS.flatMap((g) => g.categories.map((c) => c.name)));
+// Shown names too: a category of the user's own called "বাইরে খাওয়া" would look like a twin.
+const TAKEN = new Set([...BUILT_IN].flatMap((n) => [n, nameIn(n, "bn")]));
 
-/** True for a name the app's own catalog already uses. */
-export const isBuiltIn = (name: string) => BUILT_IN.has(name);
+/** True for a name the app's own catalog already uses (or shows). */
+export const isBuiltIn = (name: string) => TAKEN.has(name);
 
 function customDef(c: CustomCategory): CategoryDef {
   return {
@@ -605,8 +882,11 @@ function build(custom: CustomCategory[]): Catalog {
   const other = byName.get("অন্যান্য")!;
 
   const subsOf = (name: string) => byName.get(name)?.subs ?? [];
+  // Offered types, then retired ones that entries saved before may still carry.
+  const knownSub = (name: string, id: string) =>
+    subsOf(name).find((s) => s.id === id) ?? byName.get(name)?.old?.find((s) => s.id === id);
   const subName = (category: string, id: string | null | undefined, lang: Lang = "bn") => {
-    const name = (id && subsOf(category).find((s) => s.id === id)?.name) || null;
+    const name = (id && knownSub(category, id)?.name) || null;
     return name && nameIn(name, lang);
   };
 
@@ -626,7 +906,8 @@ function build(custom: CustomCategory[]): Catalog {
       return { icon: c.icon, tile: c.tile, color: c.tint ? c.color : undefined, tint: c.tint, short: byName.has(name) ? c.name : name };
     },
     subsOf,
-    validSub: (category, id) => (typeof id === "string" && subsOf(category).some((s) => s.id === id) ? id : null),
+    // A retired type stays valid, so editing an old entry keeps it.
+    validSub: (category, id) => (typeof id === "string" && knownSub(category, id) ? id : null),
     subName,
     categoryLabel: (category, sub, lang = "bn") => {
       const s = subName(category, sub, lang);
@@ -643,7 +924,7 @@ function build(custom: CustomCategory[]): Catalog {
       const hits: SearchHit[] = [];
       for (const c of all) {
         if (c.kind !== kind || hidden.has(c.name)) continue;
-        if (has(c.name, c.en, nameIn(c.name, "en"))) hits.push({ category: c, sub: null });
+        if (has(c.name, c.en, nameIn(c.name, "en"), nameIn(c.name, "bn"))) hits.push({ category: c, sub: null });
         for (const s of c.subs) if (has(s.name, s.en, nameIn(s.name, "en"))) hits.push({ category: c, sub: s });
       }
       return hits;
@@ -676,24 +957,24 @@ export const colorFor = BASE_CATALOG.colorFor;
 const HINTS: { words: string[]; icon: (typeof CUSTOM_ICONS)[number]; group: string }[] = [
   { words: ["internet", "wifi", "ইন্টারনেট", "ওয়াইফাই", "net", "broadband"], icon: "wifi", group: "essentials" },
   { words: ["mobile", "phone", "মোবাইল", "ফোন", "recharge", "রিচার্জ"], icon: "phone", group: "essentials" },
-  { words: ["pet", "cat", "dog", "বিড়াল", "কুকুর", "পোষা", "পাখি"], icon: "paw", group: "lifestyle" },
+  { words: ["pet", "cat", "dog", "বিড়াল", "কুকুর", "পোষা", "পাখি"], icon: "paw", group: "family" },
   { words: ["gym", "জিম", "fitness", "ব্যায়াম", "খেলা", "sport"], icon: "dumbbell", group: "lifestyle" },
-  { words: ["baby", "child", "বাচ্চা", "শিশু", "সন্তান"], icon: "baby", group: "essentials" },
-  { words: ["travel", "tour", "trip", "ভ্রমণ", "ট্যুর", "বেড়ানো", "plane", "বিমান"], icon: "plane", group: "lifestyle" },
-  { words: ["gift", "উপহার", "গিফট"], icon: "gift", group: "other" },
+  { words: ["baby", "child", "বাচ্চা", "শিশু", "সন্তান"], icon: "baby", group: "family" },
+  { words: ["travel", "tour", "trip", "ভ্রমণ", "ট্যুর", "বেড়ানো", "plane", "বিমান"], icon: "plane", group: "transport" },
+  { words: ["gift", "উপহার", "গিফট"], icon: "gift", group: "giving" },
   { words: ["tea", "coffee", "চা", "কফি", "নাস্তা", "snack"], icon: "coffee", group: "food" },
   { words: ["music", "গান", "spotify"], icon: "music", group: "lifestyle" },
   { words: ["game", "গেম", "gaming"], icon: "game", group: "lifestyle" },
   { words: ["salon", "সেলুন", "চুল", "hair", "parlour", "পার্লার"], icon: "scissors", group: "lifestyle" },
   { words: ["repair", "মেরামত", "সার্ভিস", "mechanic", "মিস্ত্রি"], icon: "wrench", group: "essentials" },
   { words: ["cloth", "কাপড়", "জামা", "পোশাক", "dress"], icon: "shirt", group: "lifestyle" },
-  { words: ["fuel", "petrol", "তেল", "পেট্রোল", "অকটেন", "gas", "গ্যাস"], icon: "fuel", group: "essentials" },
+  { words: ["fuel", "petrol", "তেল", "পেট্রোল", "অকটেন", "gas", "গ্যাস"], icon: "fuel", group: "transport" },
   { words: ["tv", "netflix", "dish", "ডিশ", "টিভি"], icon: "tv", group: "lifestyle" },
   { words: ["garden", "বাগান", "গাছ", "plant"], icon: "leaf", group: "lifestyle" },
   { words: ["laptop", "computer", "কম্পিউটার", "software", "app"], icon: "laptop", group: "lifestyle" },
-  { words: ["medicine", "ওষুধ", "pharmacy"], icon: "pill", group: "essentials" },
-  { words: ["course", "কোর্স", "tuition", "টিউশন", "বই", "book"], icon: "school", group: "essentials" },
-  { words: ["car", "গাড়ি", "bike", "বাইক"], icon: "car", group: "essentials" },
+  { words: ["medicine", "ওষুধ", "pharmacy"], icon: "pill", group: "health" },
+  { words: ["course", "কোর্স", "tuition", "টিউশন", "বই", "book"], icon: "school", group: "health" },
+  { words: ["car", "গাড়ি", "bike", "বাইক"], icon: "car", group: "transport" },
   { words: ["office", "অফিস", "কাজ", "business"], icon: "briefcase", group: "essentials" },
 ];
 
