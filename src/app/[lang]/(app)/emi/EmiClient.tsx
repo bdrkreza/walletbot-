@@ -16,6 +16,7 @@ import { isFinished, nextDue, remaining, type Installment } from "@/lib/installm
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteInstallment, payInstallment, saveInstallment } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import { safeAction } from "@/lib/safe-action";
 
 export default function EmiClient({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
   const t = useT();
@@ -219,18 +220,22 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
     const paid = Number(parseAmountInput(paidCount) ?? 0);
     setError("");
     start(async () => {
-      const res = await saveInstallment({
-        id: item?.id,
-        name,
-        monthly: monthlyValue,
-        months: monthsValue,
-        paidCount: paid,
-        startMonth,
-        day,
-        category: validCategory,
-        sub,
-        wallet,
-      });
+      const res = await safeAction(
+        () =>
+          saveInstallment({
+            id: item?.id,
+            name,
+            monthly: monthlyValue,
+            months: monthsValue,
+            paidCount: paid,
+            startMonth,
+            day,
+            category: validCategory,
+            sub,
+            wallet,
+          }),
+        t,
+      );
       if (res.ok) onSaved(res.message);
       else setError(res.message);
     });
@@ -353,7 +358,7 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
           const value = parseAmountInput(amount);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
           start(async () => {
-            const res = await payInstallment(item.id, value, date);
+            const res = await safeAction(() => payInstallment(item.id, value, date), t);
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

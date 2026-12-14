@@ -16,6 +16,13 @@ import { isStandIn, standInName } from "@/lib/split-names";
 import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import { safeAction } from "@/lib/safe-action";
+
+/** One person, however their name was typed: "Rahim" and "rahim " are the same. */
+const nameKey = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** A typed part in whole paisa, as the server counts it, so the parts add up the same on both sides. */
+const toPaisa = (x: number | null) => (x !== null && Number.isFinite(x) ? Math.round(x * 100) / 100 : 0);
 
 /** Equal parts in whole paisa; the paisa left over go to the first parts, so they add up exactly. */
 function equalParts(total: number, n: number): number[] {
@@ -57,8 +64,8 @@ export default function SplitClient({ today, known }: { today: string; known: st
       const parts = equalParts(totalValue!, people.length + (meIn ? 1 : 0));
       return meIn ? { mine: parts[0], others: parts.slice(1) } : { mine: 0, others: parts };
     }
-    const others = people.map((p) => parseAmountInput(custom[p] ?? "") ?? 0);
-    const rest = Math.round((totalValue! - others.reduce((s, x) => s + (Number.isFinite(x) ? x : 0), 0)) * 100) / 100;
+    const others = people.map((p) => toPaisa(parseAmountInput(custom[p] ?? "")));
+    const rest = Math.round((totalValue! - others.reduce((s, x) => s + x, 0)) * 100) / 100;
     return { mine: rest, others };
   })();
 
@@ -75,10 +82,26 @@ export default function SplitClient({ today, known }: { today: string; known: st
   }
 
   function add(raw: string) {
-    const n = raw.trim().slice(0, 60);
-    if (!n || people.includes(n)) return setName("");
+    const n = raw.trim().replace(/\s+/g, " ").slice(0, 60);
+    if (!n || people.some((p) => nameKey(p) === nameKey(n))) return setName("");
     setPeople([...people, n]);
     setName("");
+  }
+
+  /** A clean form for the next bill: after a save, coming back here starts fresh. */
+  function reset() {
+    setTitle("");
+    setTotal("");
+    setDate(today);
+    setCategory("খাবার");
+    setSub(null);
+    setWallet("cash");
+    setPeople([]);
+    setName("");
+    setMeIn(true);
+    setEqual(true);
+    setCustom({});
+    setError("");
   }
 
   function submit(e: React.FormEvent) {
@@ -90,18 +113,26 @@ export default function SplitClient({ today, known }: { today: string; known: st
     if (shares.others.some((x) => !(x > 0))) return setError(t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part."));
     setError("");
     start(async () => {
-      const res = await splitBill({
-        title,
-        total: totalValue!,
-        date,
-        category: validCategory,
-        sub,
-        wallet,
-        mine: shares.mine,
-        people: people.map((p, i) => ({ name: p, amount: shares.others[i] })),
-      });
+      const res = await safeAction(
+        () =>
+          splitBill({
+            title,
+            total: totalValue!,
+            date,
+            category: validCategory,
+            sub,
+            wallet,
+            mine: shares.mine,
+            people: people.map((p, i) => ({ name: p, amount: shares.others[i] })),
+          }),
+        t,
+      );
+      // Not saved: everything typed stays, with the reason under the form.
       if (!res.ok) return setError(res.message);
-      toast(res.message);
+      toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
+      // The page stays alive in the background (Next keeps visited pages): without this, the
+      // next visit would show this bill again.
+      reset();
       router.push("/dues");
     });
   }
@@ -233,10 +264,10 @@ export default function SplitClient({ today, known }: { today: string; known: st
               </button>
             </div>
           </div>
-          {known.some((k) => !people.includes(k)) && (
+          {known.some((k) => !people.some((p) => nameKey(p) === nameKey(k))) && (
             <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
               {known
-                .filter((k) => !people.includes(k))
+                .filter((k) => !people.some((p) => nameKey(p) === nameKey(k)))
                 .map((k) => (
                   <button key={k} type="button" onClick={() => add(k)} className="shrink-0 rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:text-emerald-700 hover:ring-emerald-300">
                     + {k}

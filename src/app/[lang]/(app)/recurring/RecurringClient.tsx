@@ -17,6 +17,7 @@ import { salaryDate } from "@/lib/salary";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteRecurring, saveRecurring, setRecurringActive } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import { safeAction } from "@/lib/safe-action";
 
 const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
 
@@ -106,7 +107,7 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => start(async () => toast((await setRecurringActive(r.id, !r.active)).message))}
+                      onClick={() => start(async () => toast((await safeAction(() => setRecurringActive(r.id, !r.active), t)).message))}
                       className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-amber-600"
                     >
                       {r.active ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
@@ -200,7 +201,7 @@ function RecurringSheet({
     if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
     setError("");
     start(async () => {
-      const res = await saveRecurring({ id: item?.id, kind, amount: value, category: validCategory, sub, wallet, note, day, addNow: !item && passed && addNow });
+      const res = await safeAction(() => saveRecurring({ id: item?.id, kind, amount: value, category: validCategory, sub, wallet, note, day, addNow: !item && passed && addNow }), t);
       if (res.ok) onSaved(res.message);
       else setError(res.message);
     });

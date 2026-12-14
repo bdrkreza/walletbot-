@@ -30,7 +30,9 @@ async function EditDebt({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-5 px-5 py-5">
       <h1 className="text-2xl font-bold">{t("ধার এডিট", "Edit due")}</h1>
+      {/* Keyed by the due: Next keeps visited pages alive, so the form must start over for another due. */}
       <EditDebtForm
+        key={debt.id}
         debt={{
           id: debt.id,
           direction: debt.direction,
