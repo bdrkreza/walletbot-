@@ -35,6 +35,7 @@ import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
 import { focusField, focusOnOpen } from "@/lib/focus";
 import { useSpeech } from "@/lib/useSpeech";
+import { useBackClose } from "@/lib/use-back-close";
 import { addSpoken, isList, listForChat, listTotals, moneyIn, readable, toList, toText } from "@/lib/note-list";
 import ListEditor from "./ListEditor";
 
@@ -761,6 +762,7 @@ function FolderMenu({ onRename, onRemove }: { onRename: () => void; onRemove: ()
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  useBackClose(() => setOpen(false), open);
 
   useEffect(() => {
     if (!open) return;
@@ -770,6 +772,7 @@ function FolderMenu({ onRename, onRemove }: { onRename: () => void; onRemove: ()
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         setOpen(false);
         button.current?.focus();
       }
@@ -1121,6 +1124,8 @@ function NoteEditor({
   const lang = useLang();
   const { toast } = useAppUI();
   const router = useRouter();
+  // Back on Android leaves the note as the arrow at the top does: saved first.
+  useBackClose(() => void close());
   const [title, setTitle] = useState(note.title);
   const [body, setBody] = useState(note.body);
   const [folder, setFolder] = useState(note.folder);
@@ -1299,7 +1304,11 @@ function NoteEditor({
       role="dialog"
       aria-modal="true"
       aria-label={exists ? t("নোট", "Note") : t("নতুন নোট", "New note")}
-      onKeyDown={(e) => e.key === "Escape" && void close()}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        void close();
+      }}
       className="absolute inset-0 z-50 flex animate-fade flex-col bg-white"
     >
       <div className="flex items-center gap-1 px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]">

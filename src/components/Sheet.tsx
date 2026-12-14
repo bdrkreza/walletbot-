@@ -1,7 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useBackClose } from "@/lib/use-back-close";
 import { useT } from "./LangProvider";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -41,6 +42,130 @@ function useDialogFocus(ref: RefObject<HTMLDivElement | null>) {
 }
 
 /**
+ * Esc closes the dialog. preventDefault tells the browser the key was handled, so its own close
+ * request (useBackClose's CloseWatcher, which also listens for Esc) doesn't close a second time.
+ */
+function escapeCloses(e: ReactKeyboardEvent<HTMLElement>, onClose: () => void) {
+  if (e.key !== "Escape") return;
+  e.preventDefault();
+  onClose();
+}
+
+/** Below this, a touch that moves is still a tap or a small wobble, not a pull. */
+const SLOP = 8;
+
+/**
+ * Pull a sheet down to close it, as on Android: by its top bar (the handle and the title), or
+ * anywhere in it when its list is already scrolled to the top, so a pull further down can mean
+ * nothing else. Let go past a third of its height, or with a quick flick, and it slides away;
+ * otherwise it springs back. A sideways move is left to whatever scrolls sideways (chips, tabs),
+ * and a text box or a slider keeps its own drag. Touch only: on a computer there is the X and Esc.
+ */
+function useSwipeDown(ref: RefObject<HTMLDivElement | null>, onClose: () => void, grip?: RefObject<HTMLElement | null>) {
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    let start: { x: number; y: number; fromGrip: boolean; atTop: boolean } | null = null;
+    let dragging = false;
+    let closing = false;
+    let pulled = 0;
+    let lastY = 0;
+    let lastT = 0;
+    let speed = 0;
+
+    /** Whether the touch began where nothing between it and the sheet is scrolled down. */
+    const atTop = (target: Element) => {
+      for (let el: Element | null = target; el && el !== box.parentElement; el = el.parentElement) {
+        if (el.scrollTop > 0) return false;
+      }
+      return true;
+    };
+
+    const onStart = (e: TouchEvent) => {
+      start = null;
+      if (closing || e.touches.length !== 1) return;
+      const target = e.target as Element;
+      if (target.closest("textarea, input[type=range], [data-no-swipe]")) return;
+      const touch = e.touches[0];
+      start = {
+        x: touch.clientX,
+        y: touch.clientY,
+        fromGrip: !grip || !!grip.current?.contains(target),
+        atTop: atTop(target),
+      };
+      lastY = touch.clientY;
+      lastT = e.timeStamp;
+      speed = 0;
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (!start) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (!dragging) {
+        if (Math.abs(dx) > SLOP && Math.abs(dx) > dy) return void (start = null); // sideways
+        if (dy < -SLOP) return void (start = null); // up: the list scrolls as usual
+        if (dy < SLOP) return;
+        // Pulling down inside a list that is not at its top scrolls the list back up instead.
+        if (!start.fromGrip && !(start.atTop && box.scrollTop <= 0)) return void (start = null);
+        // Too late if the browser has already started scrolling with this touch.
+        if (!e.cancelable) return void (start = null);
+        dragging = true;
+        // The opening animation holds a transform of its own; it would win over the pull.
+        box.style.animation = "none";
+        box.style.transition = "none";
+      }
+      e.preventDefault();
+      if (e.timeStamp > lastT) speed = (touch.clientY - lastY) / (e.timeStamp - lastT);
+      lastY = touch.clientY;
+      lastT = e.timeStamp;
+      pulled = Math.max(0, dy - SLOP);
+      box.style.transform = `translateY(${pulled}px)`;
+    };
+
+    const onEnd = () => {
+      start = null;
+      if (!dragging) return;
+      dragging = false;
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (pulled > box.offsetHeight / 3 || (speed > 0.6 && pulled > 40)) {
+        closing = true;
+        const done = () => {
+          close();
+          // Kept open after all (the screen said no): bring it back into view.
+          setTimeout(() => {
+            if (!box.isConnected) return;
+            closing = false;
+            box.style.transition = "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
+            box.style.transform = "";
+          }, 300);
+        };
+        if (still) return done();
+        box.style.transition = "transform 0.2s ease-in";
+        box.style.transform = "translateY(110%)";
+        setTimeout(done, 200);
+      } else {
+        box.style.transition = still ? "none" : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
+        box.style.transform = "";
+      }
+    };
+
+    box.addEventListener("touchstart", onStart, { passive: true });
+    box.addEventListener("touchmove", onMove, { passive: false });
+    box.addEventListener("touchend", onEnd);
+    box.addEventListener("touchcancel", onEnd);
+    return () => {
+      box.removeEventListener("touchstart", onStart);
+      box.removeEventListener("touchmove", onMove);
+      box.removeEventListener("touchend", onEnd);
+      box.removeEventListener("touchcancel", onEnd);
+    };
+  }, [ref, grip]);
+}
+
+/**
  * Bottom sheet over the app shell, as in the design. Positioned against the shell
  * (the nearest positioned ancestor), so on desktop it stays inside the phone frame.
  */
@@ -64,7 +189,10 @@ export function Sheet({
   const t = useT();
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
+  const grip = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
+  useBackClose(onClose);
+  useSwipeDown(box, onClose, grip);
   return (
     <div className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
@@ -74,10 +202,10 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={(e) => escapeCloses(e, onClose)}
         className={`no-scrollbar relative w-full outline-none animate-sheet overflow-y-auto rounded-t-3xl bg-white shadow-2xl ${tall ? "max-h-[90%]" : "max-h-[85%]"}`}
       >
-        <div className="sticky top-0 z-10 border-b border-slate-100 bg-white px-5 pb-3 pt-2.5">
+        <div ref={grip} className="sticky top-0 z-10 border-b border-slate-100 bg-white px-5 pb-3 pt-2.5">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-200" aria-hidden="true" />
           {header ? (
             <>
@@ -124,6 +252,7 @@ export function Modal({
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
+  useBackClose(onClose);
   return (
     <div className="absolute inset-0 z-50 flex animate-fade items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
@@ -133,7 +262,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={(e) => escapeCloses(e, onClose)}
         className={`relative w-full animate-pop outline-none rounded-3xl border border-slate-100 bg-white p-5 shadow-2xl ${narrow ? "max-w-xs" : "max-w-sm"}`}
       >
         {children}
@@ -147,6 +276,8 @@ export function FloatCard({ onClose, children, label }: { onClose: () => void; c
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
+  useBackClose(onClose);
+  useSwipeDown(box, onClose);
   return (
     <div className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
@@ -156,7 +287,7 @@ export function FloatCard({ onClose, children, label }: { onClose: () => void; c
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={(e) => escapeCloses(e, onClose)}
         className="relative w-full animate-sheet rounded-3xl bg-white p-4 shadow-2xl outline-none"
       >
         {children}
