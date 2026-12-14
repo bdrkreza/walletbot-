@@ -1058,7 +1058,7 @@ function NameFolder({
 
   return (
     <Sheet title={title} onClose={onClose} tall={false}>
-      <form
+      <form autoComplete="off"
         className="space-y-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1375,7 +1375,7 @@ function NoteEditor({
                 </button>
               ))}
             </div>
-            <form
+            <form autoComplete="off"
               className="flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();

@@ -265,7 +265,7 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
         )
       }
     >
-      <form onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-4">
+      <form autoComplete="off" onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-4">
         <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100">
           <label className={row}>
             <span className={rowLabel}>{t("কিসের", "What for")}</span>
@@ -352,7 +352,7 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
 
   return (
     <Sheet title={t(`${item.name}: কিস্তি ${bn(n)}/${bn(item.months)}`, `${item.name}: installment ${n}/${item.months}`)} onClose={onClose} tall={false}>
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           const value = parseAmountInput(amount);

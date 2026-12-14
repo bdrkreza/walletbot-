@@ -126,7 +126,7 @@ export default function CategoryForm({
 
   return (
     <Sheet title={initial ? t("খাত বদলান", "Edit category") : t("নতুন খাত", "New category")} onClose={onClose}>
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           save();

@@ -201,7 +201,7 @@ function GoalSheet({ goal, today, onClose, onSaved }: { goal: Goal | null; today
 
   return (
     <Sheet title={goal ? t("লক্ষ্য বদলান", "Edit goal") : t("নতুন লক্ষ্য", "New goal")} onClose={onClose} tall={false}>
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           const value = parseAmountInput(target);
@@ -266,7 +266,7 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
 
   return (
     <Sheet title={out ? t(`${goal.name} থেকে তুলুন`, `Take out of ${goal.name}`) : t(`${goal.name}-এ জমা করুন`, `Add to ${goal.name}`)} onClose={onClose} tall={false}>
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           const value = parseAmountInput(amount);

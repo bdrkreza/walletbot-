@@ -482,7 +482,7 @@ function EntrySheet({
         )
       }
     >
-      <form onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-5">
+      <form autoComplete="off" onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-5">
         {queued && (
           <p className="flex items-center gap-2 rounded-xl bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">
             <CloudOff className="h-4 w-4 shrink-0" />

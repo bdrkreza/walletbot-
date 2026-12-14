@@ -46,7 +46,7 @@ export default function EditForm({ tx }: { tx: EditDefaults }) {
   }
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form autoComplete="off" action={action} className="flex flex-col gap-5">
       <input type="hidden" name="id" value={tx.id} />
       <input type="hidden" name="kind" value={kind} />
 

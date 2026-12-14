@@ -321,7 +321,7 @@ export default function AccountClient({
 
       <LanguagePicker />
 
-      <form
+      <form autoComplete="off"
         action="/auth/signout"
         method="post"
         onSubmit={() => {
@@ -686,7 +686,7 @@ function LockSheet({ state, onClose, onDone }: { state: "none" | "pin" | "bio"; 
           )}
         </div>
       ) : (
-        <form onSubmit={submit} className="space-y-3 p-5">
+        <form autoComplete="off" onSubmit={submit} className="space-y-3 p-5">
           <label htmlFor="lockPin" className="block text-center text-sm font-bold text-slate-700">
             {step === "new" ? t("নতুন PIN দিন (৪-৬ সংখ্যা)", "Choose a PIN (4-6 digits)") : step === "confirm" ? t("PIN আবার দিন", "Enter the PIN again") : t("বর্তমান PIN দিন", "Enter your current PIN")}
           </label>
@@ -1026,7 +1026,7 @@ function NameSheet({ name, onClose, onSaved }: { name: string; onClose: () => vo
 
   return (
     <Sheet title={name ? t("নাম বদলান", "Change name") : t("আপনার নাম দিন", "Add your name")} onClose={onClose} tall={false}>
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           start(async () => {
@@ -1300,7 +1300,7 @@ function RecoverySheet({ info, onClose, onDone }: { info: RecoveryInfo; onClose:
   return (
     <Sheet title={t("রিকভারি ইমেইল", "Recovery email")} onClose={onClose} tall={false}>
       {step === "email" ? (
-        <form onSubmit={send} className="space-y-3 p-5">
+        <form autoComplete="off" onSubmit={send} className="space-y-3 p-5">
           <p className="text-xs text-slate-500">
             {t(
               "পাসওয়ার্ড ভুলে গেলে লগইন পেজে \"পাসওয়ার্ড ভুলে গেছেন?\" চাপলে এই ইমেইলে নতুন পাসওয়ার্ড দেওয়ার লিংক যাবে।",

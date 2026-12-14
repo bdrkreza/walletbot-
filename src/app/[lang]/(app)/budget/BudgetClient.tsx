@@ -569,7 +569,7 @@ function SalarySheet({
       color={BRAND}
       onClose={onClose}
     >
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           if (amount === null) {
@@ -774,7 +774,7 @@ function EditSheet({
       onClose={onClose}
       jar={<Jar name={row.name} pct={newPct} mark={changed ? oldPct : null} big icon={jarIcon} />}
     >
-        <form
+        <form autoComplete="off"
           onSubmit={(e) => {
             e.preventDefault();
             if (amount === null) {

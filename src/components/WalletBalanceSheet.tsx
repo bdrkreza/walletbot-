@@ -59,7 +59,7 @@ export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: 
 
   return (
     <Sheet title={t("ওয়ালেটে এখন কত আছে?", "How much is in each wallet now?")} onClose={onClose} tall={false}>
-      <form onSubmit={save} className="space-y-3 p-5">
+      <form autoComplete="off" onSubmit={save} className="space-y-3 p-5">
         <p className="text-xs leading-relaxed text-slate-500">
           {t(
             "এখন যা আছে লিখুন। এরপর যত হিসাব আর ট্রান্সফার যোগ করবেন, ব্যালেন্স নিজে থেকে বদলাবে। যে ওয়ালেট ব্যবহার করেন না সেটা খালি রাখুন। \"সতর্কতা\"-র অঙ্কের নিচে নামলে জানাবে।",

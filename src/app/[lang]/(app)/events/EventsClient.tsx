@@ -202,7 +202,7 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
 
   return (
     <Sheet title={event ? t("বাজেট বদলান", "Edit budget") : t("নতুন ইভেন্ট বাজেট", "New event budget")} onClose={onClose}>
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           const value = parseAmountInput(budget);

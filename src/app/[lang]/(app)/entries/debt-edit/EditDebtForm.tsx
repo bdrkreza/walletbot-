@@ -32,7 +32,7 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
   const personRef = useRef<HTMLInputElement>(null);
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form autoComplete="off" action={action} className="flex flex-col gap-5">
       <input type="hidden" name="id" value={debt.id} />
       <input type="hidden" name="direction" value={direction} />
 

@@ -170,7 +170,7 @@ export function AiControls({
 
   if (writing) {
     return (
-      <form
+      <form autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           send();
