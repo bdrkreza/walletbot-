@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/components/LangProvider";
 import { focusOnOpen } from "@/lib/focus";
+import { useBackClose } from "@/lib/use-back-close";
 
 export interface MenuItem {
   label: string;
@@ -37,6 +38,7 @@ export function AiScreen({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  useBackClose(() => setOpen(false), open);
   const back = backProp ?? { href: "/", label: t("হোম", "Home") };
 
   return (

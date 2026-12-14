@@ -59,6 +59,7 @@ import type { Unusual } from "@/lib/unusual";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
 import { deleteTransfer } from "./transfer-actions";
+import { useBackClose } from "@/lib/use-back-close";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -178,6 +179,7 @@ export default function HomeClient({
   const [moreCats, setMoreCats] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>();
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  useBackClose(() => setMenuFor(null), menuFor !== null);
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
@@ -782,7 +784,11 @@ export default function HomeClient({
                                 />
                                 <div
                                   role="menu"
-                                  onKeyDown={(e) => e.key === "Escape" && setMenuFor(null)}
+                                  onKeyDown={(e) => {
+                                    if (e.key !== "Escape") return;
+                                    e.preventDefault();
+                                    setMenuFor(null);
+                                  }}
                                   className="absolute right-1 top-full z-30 -mt-1 w-36 animate-pop overflow-hidden rounded-2xl border border-slate-100 bg-white py-1 shadow-xl"
                                 >
                                   <button
