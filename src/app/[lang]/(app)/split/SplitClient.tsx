@@ -175,7 +175,7 @@ export default function SplitClient({ today, known }: { today: string; known: st
           )}</p>
       </div>
 
-      <form onSubmit={submit} className="space-y-4">
+      <form autoComplete="off" onSubmit={submit} className="space-y-4">
         <div className="flex items-baseline justify-center gap-1">
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
           <input

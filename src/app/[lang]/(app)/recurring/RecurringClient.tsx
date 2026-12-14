@@ -230,7 +230,7 @@ function RecurringSheet({
         )
       }
     >
-      <form onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-4">
+      <form autoComplete="off" onSubmit={submit} className="space-y-4 bg-slate-50 px-4 pb-6 pt-4">
         <div className="mx-auto flex w-fit rounded-xl bg-slate-100 p-0.5" role="group" aria-label={t("ধরন", "Type")}>
           {(["expense", "income"] as const).map((k) => (
             <button

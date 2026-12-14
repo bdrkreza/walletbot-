@@ -1087,7 +1087,7 @@ export default function ChatClient({
                   )}
                 </Link>
               )}
-              <form
+              <form autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault();
                   submit();

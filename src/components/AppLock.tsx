@@ -118,7 +118,7 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
         </button>
       </div>
 
-      <form
+      <form autoComplete="off"
         action="/auth/signout"
         method="post"
         onSubmit={() => {

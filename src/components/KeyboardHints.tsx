@@ -27,12 +27,19 @@ function nextField(el: HTMLInputElement) {
  *
  * A field that names its own (enterKeyHint="send" on the chat box) keeps it, and so does Enter
  * there. Boxes of several lines are left alone: Enter starts a new line in them.
+ *
+ * It also turns off Chrome's autofill strip above the keyboard for fields outside a form (below).
  */
 export default function KeyboardHints() {
   useEffect(() => {
     const onFocus = (e: FocusEvent) => {
       const el = e.target;
       if (!(el instanceof HTMLInputElement) || !el.matches(LINE)) return;
+      // Amounts, notes and names are not addresses or cards: without this, Chrome on Android puts
+      // its autofill strip (key, card, pin) over the keyboard, taking a finger's height from the
+      // screen. The app's forms say so themselves; this catches fields outside a form (search
+      // boxes). A field that asks for autofill (login's email and password) says so and is kept.
+      if (!el.hasAttribute("autocomplete") && !el.form?.hasAttribute("autocomplete")) el.setAttribute("autocomplete", "off");
       // Set by the screen itself: not ours to change.
       if (el.hasAttribute("enterkeyhint") && el.dataset.autoHint === undefined) return;
       const hint = el.type === "search" ? "search" : nextField(el) ? "next" : "done";
