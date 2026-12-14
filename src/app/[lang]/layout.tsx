@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Hind_Siliguri, Plus_Jakarta_Sans } from "next/font/google";
 import AppSplash from "@/components/AppSplash";
 import { LangProvider } from "@/components/LangProvider";
+import TouchRipple from "@/components/TouchRipple";
 import { LANGS } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
 import { LOCK_SCRIPT } from "@/lib/app-lock";
@@ -53,6 +54,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body className="min-h-full">
         <AppSplash />
+        <TouchRipple />
         <LangProvider lang={lang}>{children}</LangProvider>
       </body>
     </html>
