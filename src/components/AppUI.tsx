@@ -14,6 +14,7 @@ import { isWallet, WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
 import { dequeue, enqueue, restoreQueued, updateQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import CategoryPicker from "./CategoryPicker";
+import ContactButton from "./ContactButton";
 import { useIsOffline } from "@/lib/use-offline";
 import CatIcon from "./CatIcon";
 import { Modal, Sheet } from "./Sheet";
@@ -591,6 +592,7 @@ function EntrySheet({
                   placeholder={t("নাম লিখুন", "Name")}
                   className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
                 />
+                <ContactButton onPick={([n]) => setPerson(n)} className="-my-1.5 -mr-1.5 h-9 w-9" />
               </label>
               <WalletChoice
                 label={direction === "lent" ? t("দিলাম", "From") : t("এলো", "Into")}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLang, useT } from "@/components/LangProvider";
 import { haptic } from "./haptic";
+import { useWakeLock } from "./use-wake-lock";
 import { getSpeechCtor, joinHeard, noopSubscribe, voiceErrors, VOICE_LANG, type SpeechRecognitionLike } from "./speech";
 
 /** How many times in a row listening may restart without hearing anything new before it gives up. */
@@ -20,6 +21,8 @@ export function useSpeech(onHeard: (text: string) => void, { keepGoing = false }
   const lang = useLang();
   const supported = useSyncExternalStore(noopSubscribe, () => getSpeechCtor() !== null, () => true);
   const [listening, setListening] = useState(false);
+  // The screen stays on while the mic is open, so it doesn't go dark mid-sentence.
+  useWakeLock(listening);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState("");
   const recRef = useRef<SpeechRecognitionLike | null>(null);

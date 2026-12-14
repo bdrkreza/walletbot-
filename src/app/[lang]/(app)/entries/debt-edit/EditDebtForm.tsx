@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import ContactButton from "@/components/ContactButton";
 import { useLang, useT } from "@/components/LangProvider";
 import { WALLETS, walletLabel } from "@/lib/wallets";
 import { updateDebt, type DebtEditState } from "./actions";
@@ -28,6 +29,7 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
   const lang = useLang();
   const [state, action, pending] = useActionState(updateDebt, initial);
   const [direction, setDirection] = useState(debt.direction);
+  const personRef = useRef<HTMLInputElement>(null);
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -62,16 +64,25 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
         <label htmlFor="person" className="mb-1.5 block text-sm font-semibold">
           {t("কার সাথে", "With whom")}
         </label>
-        <input
-          id="person"
-          name="person"
-          type="text"
-          maxLength={60}
-          defaultValue={debt.person}
-          placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")}
-          required
-          className={field}
-        />
+        <div className="flex gap-2">
+          <input
+            ref={personRef}
+            id="person"
+            name="person"
+            type="text"
+            maxLength={60}
+            defaultValue={debt.person}
+            placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")}
+            required
+            className={field}
+          />
+          <ContactButton
+            onPick={([n]) => {
+              if (personRef.current) personRef.current.value = n;
+            }}
+            className="w-12 ring-1 ring-slate-200"
+          />
+        </div>
       </div>
 
       <div>
