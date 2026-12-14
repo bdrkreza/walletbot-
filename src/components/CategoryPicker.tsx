@@ -544,10 +544,10 @@ function TypeChips({
     <div
       className="col-span-4 animate-fade rounded-2xl bg-slate-50 p-3"
       role="group"
-      aria-label={t(`${def.name}: ধরন`, `${defName}: types`)}
+      aria-label={t(`${nameIn(def.name, "bn")}: ধরন`, `${defName}: types`)}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{t(`${def.name}: ধরন`, `${defName}: types`)}</p>
+        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{t(`${nameIn(def.name, "bn")}: ধরন`, `${defName}: types`)}</p>
         {def.subs.length > 0 && (
           <button
             type="button"
