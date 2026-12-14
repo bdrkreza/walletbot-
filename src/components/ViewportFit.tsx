@@ -12,8 +12,8 @@ import { useEffect } from "react";
  * which the app shell in (app)/layout uses for its top and height. Where the page already
  * resizes, the visible area is the whole page and nothing changes.
  *
- * It also marks <html data-keyboard> while an on-screen keyboard is up, so the AI chat can hide
- * the nav for it (globals.css) and bring the nav back when the keyboard goes. Focus alone can't
+ * It also marks <html data-keyboard> while an on-screen keyboard is up, so the nav steps aside
+ * for it on every screen (globals.css) and comes back when the keyboard goes. Focus alone can't
  * tell: on Android, closing the keyboard with Back leaves the cursor in the text box. A keyboard
  * is taken to be up when the visible area is well short of the tallest it has been at this
  * width; the browser's address bar sliding away moves it far less than that.
