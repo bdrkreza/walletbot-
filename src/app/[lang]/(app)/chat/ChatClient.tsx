@@ -90,8 +90,8 @@ function welcome(t: T): Msg {
     kind: "bot",
     at: null,
     text: t(
-      `আজকের হিসাব লিখুন বা মাইকে বলুন, আমি ক্যাটাগরি অনুযায়ী সাজিয়ে দেব। যেমন: “বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা”।`,
-      `Type or say today's spending and I'll sort it into categories. For example: "Groceries 500, rickshaw 60".`,
+      `আজকের হিসাব লিখুন বা মাইকে বলুন, আমি ক্যাটাগরি অনুযায়ী সাজিয়ে দেব। যেমন: “বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা”। জিজ্ঞেসও করতে পারেন: “আজ কত খরচ হলো?”`,
+      `Type or say today's spending and I'll sort it into categories. For example: "Groceries 500, rickshaw 60". You can ask too: "How much did I spend today?"`,
     ),
   };
 }
@@ -116,7 +116,8 @@ function fromHistory(h: HistoryMsg, id: number): Msg {
 
 const QUICK = (t: T) => [
   t("রিকশা ভাড়া ৬০ টাকা", "Rickshaw fare 60"),
-  t("চা নাস্তা ৩০ টাকা", "Tea and snacks 30"),
+  // A question too, so people find out they can ask.
+  t("এই মাসে কত খরচ হলো?", "How much have I spent this month?"),
   t("বাজারে ৫০০ টাকা খরচ করলাম", "Spent 500 on groceries"),
   t("বেতন পেলাম ৪২০০০ টাকা", "Got my salary, 42000"),
 ];

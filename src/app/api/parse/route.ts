@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
+import { answerQuery } from "@/lib/chat-answer";
 import { recentChat } from "@/lib/chat-context";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
+import { tFor } from "@/lib/i18n";
 import { ParseError, parseEntries } from "@/lib/parse";
 
 // A provider call can take several seconds, and a fallback may follow; don't let the platform default cut it off.
@@ -41,7 +43,15 @@ export async function POST(request: Request) {
   try {
     // The last few turns, read before this message is saved, so the AI sees what came before it.
     const recent = await recentChat(supabase);
-    const result = await parseEntries(text, todayInDhaka(), await getCatalog(), await actionLang(), recent.text);
+    const [catalog, lang] = await Promise.all([getCatalog(), actionLang()]);
+    const result = await parseEntries(text, todayInDhaka(), catalog, lang, recent.text);
+
+    // A question about their own money ("আজ কত খরচ হলো?"): answered from their records, not by the AI.
+    if (result.entries.length === 0 && result.query) {
+      result.reply =
+        (await answerQuery(supabase, result.query, lang, catalog)) ??
+        tFor(lang)("এখন হিসাব খুঁজে দেখতে পারলাম না। একটু পরে আবার জিজ্ঞেস করুন।", "Couldn't look that up right now. Please ask again in a bit.");
+    }
 
     // A correction of the card still waiting ("না, ৬০০ ছিল"): the old card is set aside and the
     // corrected one shown in its place, so the same spending is never offered twice.
