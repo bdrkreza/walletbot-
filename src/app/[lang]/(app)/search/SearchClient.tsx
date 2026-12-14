@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
+import FileLink from "@/components/FileLink";
 import RangeCalendar from "@/components/RangeCalendar";
 import { Sheet } from "@/components/Sheet";
 import CatIcon from "@/components/CatIcon";
@@ -141,12 +142,14 @@ export default function SearchClient({
               </span>
             )}
           </button>
-          <a
+          {/* On a phone: the share sheet with the file. */}
+          <FileLink
             href={`/api/export?${exportQuery}`}
+            name="my-wallet.csv"
             className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 transition hover:text-emerald-700 hover:ring-emerald-300"
           >
             <Download className="h-3.5 w-3.5" /> CSV
-          </a>
+          </FileLink>
         </div>
       </div>
 

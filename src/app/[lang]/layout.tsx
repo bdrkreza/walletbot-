@@ -4,11 +4,13 @@ import { Hind_Siliguri, Plus_Jakarta_Sans } from "next/font/google";
 import AppSplash from "@/components/AppSplash";
 import { LangProvider } from "@/components/LangProvider";
 import KeyboardHints from "@/components/KeyboardHints";
+import StatusBarColor from "@/components/StatusBarColor";
 import TouchRipple from "@/components/TouchRipple";
 import { LANGS } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
 import { LOCK_SCRIPT } from "@/lib/app-lock";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { BARS } from "@/lib/status-bar";
 import "../globals.css";
 
 const hind = Hind_Siliguri({
@@ -39,7 +41,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f4f7f6",
+  // Most screens open with the header at the top; THEME_SCRIPT and StatusBarColor set the rest.
+  themeColor: BARS.header[0],
   // The on-screen keyboard shrinks the page instead of covering it, so a text box at the bottom
   // (the AI chat's) sits right above the keyboard. Chrome on Android; Safari ignores it.
   interactiveWidget: "resizes-content",
@@ -57,6 +60,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <AppSplash />
         <TouchRipple />
         <KeyboardHints />
+        <StatusBarColor />
         <LangProvider lang={lang}>{children}</LangProvider>
       </body>
     </html>

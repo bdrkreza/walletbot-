@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Minus, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Minus, Plus, Share2, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -17,6 +17,7 @@ import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
 import { safeAction } from "@/lib/safe-action";
+import { shareText } from "@/lib/share";
 
 /** One person, however their name was typed: "Rahim" and "rahim " are the same. */
 const nameKey = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
@@ -68,6 +69,15 @@ export default function SplitClient({ today, known }: { today: string; known: st
     const rest = Math.round((totalValue! - others.reduce((s, x) => s + x, 0)) * 100) / 100;
     return { mine: rest, others };
   })();
+
+  /** The split in a few lines, to send to the people in it. */
+  function splitText() {
+    return [
+      `${title.trim() || t("বিল ভাগ", "Split bill")} · ${t("মোট", "Total")} ${money(totalValue ?? 0)}`,
+      ...(meIn ? [`${t("আমার ভাগ", "My share")}: ${money(shares.mine)}`] : []),
+      ...people.map((p, i) => `${p}: ${money(shares.others[i] ?? 0)}`),
+    ].join("\n");
+  }
 
   // People without a name: "বন্ধু ১", "বন্ধু ২" in the list, owed like anyone else.
   const standIns = people.filter(isStandIn).length;
@@ -319,12 +329,27 @@ export default function SplitClient({ today, known }: { today: string; known: st
             ))}
           </ul>
           {people.length > 0 && hasTotal && (
-            <p className="text-[11px] text-slate-500">
-              {t(
-                `${bn(people.length)} জনের কাছে মোট ${money(shares.others.reduce((s, x) => s + (x > 0 ? x : 0), 0))} পাওনা হবে`,
-                `${people.length} ${people.length === 1 ? "person owes" : "people owe"} you ${money(shares.others.reduce((s, x) => s + (x > 0 ? x : 0), 0))} in all`,
-              )}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-500">
+                {t(
+                  `${bn(people.length)} জনের কাছে মোট ${money(shares.others.reduce((s, x) => s + (x > 0 ? x : 0), 0))} পাওনা হবে`,
+                  `${people.length} ${people.length === 1 ? "person owes" : "people owe"} you ${money(shares.others.reduce((s, x) => s + (x > 0 ? x : 0), 0))} in all`,
+                )}
+              </p>
+              {/* Who pays what, to the group's WhatsApp, say, before or after saving. */}
+              <button
+                type="button"
+                onClick={async () => {
+                  const result = await shareText(splitText(), "My Wallet");
+                  if (result === "copied") toast(t("কপি হয়েছে, যেখানে চান পেস্ট করুন", "Copied: paste it wherever you like"));
+                  else if (result === "failed") toast(t("শেয়ার করা যায়নি", "Couldn't share"));
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+              >
+                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("শেয়ার", "Share")}
+              </button>
+            </div>
           )}
         </section>
 

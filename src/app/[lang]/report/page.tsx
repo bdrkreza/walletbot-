@@ -60,13 +60,24 @@ async function Report({ searchParams }: { searchParams: Params }) {
   const cats = (kind: "income" | "expense") =>
     [...byCat.entries()].filter(([, c]) => c.kind === kind).sort((a, b) => b[1].total - a[1].total);
   const sorted = [...rows].sort((a, b) => (a.occurred_on < b.occurred_on ? -1 : 1));
+  // The month in a few lines, for the share button: what fits in a WhatsApp message.
+  const spent = cats("expense");
+  const summary = [
+    `My Wallet · ${monthLabel(month, lang)}`,
+    `${t("মোট আয়", "Total income")}: ${money(income)}`,
+    `${t("মোট ব্যয়", "Total expense")}: ${money(expense)}`,
+    `${t("ব্যালেন্স", "Balance")}: ${money(income - expense)}`,
+    ...(spent.length
+      ? ["", `${t("খাত অনুযায়ী ব্যয়", "Spending by category")}:`, ...spent.slice(0, 8).map(([name, c]) => `• ${nameIn(name, lang)}: ${money(c.total)}`)]
+      : []),
+  ].join("\n");
 
   const th = "border-b border-slate-300 py-1.5 text-left text-xs font-bold text-slate-600";
   const td = "border-b border-slate-100 py-1.5 text-sm";
 
   return (
     <main className="mx-auto max-w-3xl bg-white p-6 text-slate-900 print:max-w-none print:p-0">
-      <PrintBar back={month === currentMonth() ? "/" : `/?m=${month}`} />
+      <PrintBar back={month === currentMonth() ? "/" : `/?m=${month}`} summary={summary} />
 
       <header className="mb-6 flex items-end justify-between border-b-2 border-emerald-700 pb-3">
         <div>
