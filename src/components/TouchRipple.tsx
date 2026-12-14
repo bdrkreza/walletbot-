@@ -22,7 +22,7 @@ const AT_LEAST_MS = 180;
 export default function TouchRipple() {
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let current: { layer: HTMLDivElement; since: number; timer: number; shown: boolean } | null = null;
+    let current: { layer: HTMLDivElement; since: number; timer: number; shown: boolean; x: number; y: number } | null = null;
 
     const show = (layer: HTMLDivElement) => {
       document.body.appendChild(layer);
@@ -81,7 +81,7 @@ export default function TouchRipple() {
       Object.assign(wave.style, { left: `${x - r}px`, top: `${y - r}px`, width: `${r * 2}px`, height: `${r * 2}px` });
       layer.appendChild(wave);
 
-      const press = { layer, since: performance.now(), shown: false, timer: 0 };
+      const press = { layer, since: performance.now(), shown: false, timer: 0, x: e.clientX, y: e.clientY };
       press.timer = window.setTimeout(() => {
         press.shown = true;
         show(layer);
@@ -90,17 +90,23 @@ export default function TouchRipple() {
     };
 
     const onUp = () => release(false);
+    // The finger moved off the spot: a drag (a row pushed sideways, a pull to refresh), not a press.
+    const onMove = (e: PointerEvent) => {
+      if (current && Math.hypot(e.clientX - current.x, e.clientY - current.y) > 10) release(true);
+    };
     // The browser took the touch for scrolling, or the finger slid off: no press.
     const onCancel = () => release(true);
 
     document.addEventListener("pointerdown", onDown, { passive: true });
     document.addEventListener("pointerup", onUp, { passive: true });
+    document.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointercancel", onCancel, { passive: true });
     window.addEventListener("scroll", onCancel, { passive: true, capture: true });
     return () => {
       release(true);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("scroll", onCancel, { capture: true });
     };

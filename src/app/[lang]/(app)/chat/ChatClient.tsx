@@ -1104,6 +1104,8 @@ export default function ChatClient({
                   rows={1}
                   value={draft}
                   maxLength={500}
+                  // Enter sends here, so the keyboard's key says so.
+                  enterKeyHint="send"
                   onChange={(e) => setDraft(e.target.value)}
                   // Once the keyboard is up and the screen has shrunk, show the latest message again.
                   onFocus={() =>

@@ -3,7 +3,8 @@
 import { Bell, BellOff, ChartPie, CheckCheck, ChevronDown, Clock, HandCoins, WalletMinimal, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { setIconBadge } from "@/lib/badge";
 import { markNotificationsSeen } from "@/app/[lang]/(app)/notification-actions";
 import { bn, currentMonth, isMonth, shiftMonth, shortMonth } from "@/lib/format";
 import { noticeTime, noticeView, type Notice, type NoticeKind, type NoticeView } from "@/lib/notifications";
@@ -60,9 +61,11 @@ export default function HeaderBar({
     setSeenNow(false);
   }
 
-  if (AI_PATHS.includes(pathname)) return null;
-
   const count = seenNow ? 0 : unread;
+  // The same number on the app's icon, cleared once the bell has been opened.
+  useEffect(() => setIconBadge(count), [count]);
+
+  if (AI_PATHS.includes(pathname)) return null;
 
   function openBell() {
     // Already seen on this visit: nothing is new any more, though the list still says unread.

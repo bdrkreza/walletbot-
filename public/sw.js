@@ -259,6 +259,13 @@ self.addEventListener("push", (event) => {
   } catch {
     msg = { body: event.data ? event.data.text() : "" };
   }
+  // A dot on the app's icon until the app is opened, which then shows the true count
+  // (components/HeaderBar, lib/badge) or clears it.
+  try {
+    self.navigator.setAppBadge?.().catch(() => {});
+  } catch {
+    // Icons here can't carry a badge.
+  }
   event.waitUntil(
     self.registration.showNotification(msg.title || "My Wallet", {
       body: msg.body || "",

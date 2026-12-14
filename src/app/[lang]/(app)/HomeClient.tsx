@@ -60,6 +60,7 @@ import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTx } from "./entry-actions";
 import { deleteTransfer } from "./transfer-actions";
 import { useBackClose } from "@/lib/use-back-close";
+import SwipeRow from "@/components/SwipeRow";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -746,33 +747,50 @@ export default function HomeClient({
                         const sub = catalog.subName(g.name, r.sub, lang);
                         const title = entryTitle(r, label);
                         const queued = waiting.get(r.id)?.item;
+                        const edit = () => {
+                          if (queued) return editQueued(queued);
+                          openEntry(r.kind, {
+                            id: r.id,
+                            kind: r.kind,
+                            amount: r.amount,
+                            category: g.name,
+                            sub: r.sub,
+                            wallet: r.wallet,
+                            date: r.occurred_on,
+                            note: r.note ?? "",
+                          });
+                        };
+                        const remove = () => (queued ? dropWaiting(queued) : askDelete(r));
                         return (
-                          <li key={r.id} className="relative flex items-center gap-2 border-t border-slate-100">
-                            <span className="h-2 w-2 shrink-0 rounded-xs" style={{ background: shade(i) }} aria-hidden="true" />
-                            <div className="min-w-0 flex-1 py-2">
-                              <p className="truncate text-[13px] font-semibold text-slate-900">{title}</p>
-                              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
-                                <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
-                                {queued && (
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
-                                    <CloudOff className="h-3 w-3" aria-hidden="true" />
-                                    {t("অপেক্ষায়", "Waiting")}
-                                  </span>
-                                )}
-                                {r.note && sub && <span className="truncate">{sub}</span>}
-                              </p>
-                            </div>
-                            <span className="font-num shrink-0 text-[13px] font-bold text-slate-900">{shown(r.amount)}</span>
-                            <button
-                              type="button"
-                              aria-haspopup="menu"
-                              aria-expanded={menuFor === r.id}
-                              aria-label={t(`${title}: এডিট বা মুছুন`, `${title}: edit or delete`)}
-                              onClick={() => setMenuFor(menuFor === r.id ? null : r.id)}
-                              className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                            >
-                              <MoreVertical className="h-4 w-4" />
-                            </button>
+                          <li key={r.id} className="relative border-t border-slate-100">
+                            {/* Pushed right to edit, left to delete (still asked first); the ⋮ menu does both too. */}
+                            <SwipeRow className="flex items-center gap-2" onEdit={edit} onDelete={remove}>
+                              <span className="h-2 w-2 shrink-0 rounded-xs" style={{ background: shade(i) }} aria-hidden="true" />
+                              <div className="min-w-0 flex-1 py-2">
+                                <p className="truncate text-[13px] font-semibold text-slate-900">{title}</p>
+                                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                                  <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
+                                  {queued && (
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
+                                      <CloudOff className="h-3 w-3" aria-hidden="true" />
+                                      {t("অপেক্ষায়", "Waiting")}
+                                    </span>
+                                  )}
+                                  {r.note && sub && <span className="truncate">{sub}</span>}
+                                </p>
+                              </div>
+                              <span className="font-num shrink-0 text-[13px] font-bold text-slate-900">{shown(r.amount)}</span>
+                              <button
+                                type="button"
+                                aria-haspopup="menu"
+                                aria-expanded={menuFor === r.id}
+                                aria-label={t(`${title}: এডিট বা মুছুন`, `${title}: edit or delete`)}
+                                onClick={() => setMenuFor(menuFor === r.id ? null : r.id)}
+                                className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </button>
+                            </SwipeRow>
                             {menuFor === r.id && (
                               <>
                                 <button
@@ -797,17 +815,7 @@ export default function HomeClient({
                                     autoFocus
                                     onClick={() => {
                                       setMenuFor(null);
-                                      if (queued) return editQueued(queued);
-                                      openEntry(r.kind, {
-                                        id: r.id,
-                                        kind: r.kind,
-                                        amount: r.amount,
-                                        category: g.name,
-                                        sub: r.sub,
-                                        wallet: r.wallet,
-                                        date: r.occurred_on,
-                                        note: r.note ?? "",
-                                      });
+                                      edit();
                                     }}
                                     className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                                   >
@@ -819,8 +827,7 @@ export default function HomeClient({
                                     role="menuitem"
                                     onClick={() => {
                                       setMenuFor(null);
-                                      if (queued) return dropWaiting(queued);
-                                      askDelete(r);
+                                      remove();
                                     }}
                                     className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50"
                                   >

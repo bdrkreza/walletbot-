@@ -11,6 +11,7 @@ import InstallPrompt from "@/components/InstallPrompt";
 import NavSync from "@/components/NavSync";
 import OfflineSync from "@/components/OfflineSync";
 import PhoneFrameBar from "@/components/PhoneFrameBar";
+import PullToRefresh from "@/components/PullToRefresh";
 import UpdateNotice from "@/components/UpdateNotice";
 import ViewportFit from "@/components/ViewportFit";
 
@@ -32,7 +33,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Suspense fallback={<HeaderFallback />}>
               <AppHeader />
             </Suspense>
-            <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-y-contain">{children}</main>
+            <main data-pull className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-y-contain">{children}</main>
+            <PullToRefresh />
             <BottomNav />
             {/* The bar saved to the account, for when it was arranged on another phone. */}
             <Suspense fallback={null}>
