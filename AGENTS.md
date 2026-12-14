@@ -207,6 +207,8 @@ migration has run, as `queries.ts` does for optional columns.
   - Leave things out with `data-no-ripple`, `data-no-pull` or `data-no-swipe`. Set `enterKeyHint` on a
     field whose Enter does something special (the chat box: `"send"`); `KeyboardHints` leaves those alone.
   - Delete by swipe still asks first. A file to send uses `FileLink`; text uses `shareText`.
+  - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
+    the keyboard. Only fields that need autofill (login's email and password) name their own.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes.
