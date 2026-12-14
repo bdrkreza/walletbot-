@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { useAppUI, WalletChoice } from "@/components/AppUI";
 import CategoryPicker from "@/components/CategoryPicker";
 import CatIcon from "@/components/CatIcon";
+import ContactButton from "@/components/ContactButton";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { parseAmountInput } from "@/lib/budget";
@@ -96,6 +97,16 @@ export default function SplitClient({ today, known }: { today: string; known: st
     if (!n || people.some((p) => nameKey(p) === nameKey(n))) return setName("");
     setPeople([...people, n]);
     setName("");
+  }
+
+  /** Names ticked in the phone's contacts: added once each, up to the 30 a bill can hold. */
+  function addMany(names: string[]) {
+    const next = [...people];
+    for (const n of names) {
+      if (next.length >= 30) break;
+      if (!next.some((p) => nameKey(p) === nameKey(n))) next.push(n);
+    }
+    setPeople(next);
   }
 
   /** A clean form for the next bill: after a save, coming back here starts fresh. */
@@ -244,6 +255,7 @@ export default function SplitClient({ today, known }: { today: string; known: st
               aria-label={t("নাম", "Name")}
               className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
             />
+            <ContactButton multiple onPick={addMany} className="w-11 ring-1 ring-slate-200" />
             <button type="button" onClick={() => add(name)} aria-label={t("যোগ করুন", "Add")} className="rounded-xl bg-emerald-600 px-3 text-white hover:bg-emerald-700">
               <Plus className="h-4 w-4" />
             </button>
