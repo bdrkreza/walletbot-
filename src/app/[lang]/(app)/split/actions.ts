@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { budgetWarnings } from "@/lib/budget-alert";
 import { getCatalog } from "@/lib/custom-categories";
-import { bn, isDate } from "@/lib/format";
-import { actionT } from "@/lib/i18n-action";
+import { bn, isDate, todayDhaka } from "@/lib/format";
+import { actionLang, actionT } from "@/lib/i18n-action";
+import { lowBalanceWarnings } from "@/lib/low-balance";
 import { missingColumn, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
@@ -33,10 +35,15 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const total = Number(input.total);
   if (!Number.isFinite(total) || total < 0.005 || total >= 1e9) return { ok: false, message: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total.") };
   if (!isDate(input.date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
+  // A bill already paid: not a day still to come (the form offers up to today, and so does this).
+  if (input.date > todayDhaka()) return { ok: false, message: t("আজকের পরের তারিখ দেওয়া যায় না।", "The date can't be after today.") };
   const people = (input.people ?? [])
-    .map((p) => ({ name: String(p.name ?? "").trim().slice(0, 60), amount: Number(p.amount) }))
+    .map((p) => ({ name: String(p.name ?? "").trim().replace(/\s+/g, " ").slice(0, 60), amount: Number(p.amount) }))
     .filter((p) => p.name);
   if (people.length === 0) return { ok: false, message: t("অন্তত একজনের নাম দিন।", "Add at least one person.") };
+  // "Rahim" and "rahim " are one person: two dues for them would be counted twice.
+  const keys = people.map((p) => p.name.toLowerCase().replace(/\s+/g, " "));
+  if (new Set(keys).size !== keys.length) return { ok: false, message: t("একই নাম দুবার দেওয়া হয়েছে।", "The same name is in twice.") };
   if (people.length > 30) return { ok: false, message: t("৩০ জনের বেশি নয়।", "At most 30 people.") };
   if (people.some((p) => !Number.isFinite(p.amount) || p.amount < 0.005 || p.amount >= 1e9)) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
   const mine = Number(input.mine) || 0;
@@ -66,9 +73,11 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   if (missingColumn(debtError, "wallet")) ({ data: debts, error: debtError } = await supabase.from("debts").insert(debtRows(false)).select("id"));
   if (debtError) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
 
+  // Filed under this when there is an expense part; also what the budget warning looks at.
+  let category: string | null = null;
   if (mine > 0) {
     const catalog = await getCatalog();
-    const category = catalog.names("expense").includes(input.category) ? input.category : "অন্যান্য";
+    category = catalog.names("expense").includes(input.category) ? input.category : "অন্যান্য";
     const undo = () => supabase.from("debts").delete().in("id", (debts ?? []).map((d) => d.id));
     const { data: cat, error: catError } = await supabase
       .from("categories")
@@ -98,8 +107,19 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
     }
   }
   revalidatePath("/[lang]", "layout");
+
+  // The whole bill left the wallet: the same warnings as for any expense (a budget nearly used,
+  // a wallet now under its low amount). A failure here never undoes the split.
+  const lang = await actionLang();
+  const [budget, low] = await Promise.all([
+    category ? budgetWarnings(supabase, [{ category, date: input.date }], lang).catch(() => []) : Promise.resolve([]),
+    lowBalanceWarnings(supabase, [wallet], lang).catch(() => []),
+  ]);
+  const warning = [budget[0], ...low].filter(Boolean).join(" · ") || undefined;
+
   return {
     ok: true,
     message: t(`বিল ভাগ হয়েছে: ${bn(people.length)} জনের কাছে পাওনা যোগ হয়েছে`, `Bill split: ${people.length} ${people.length === 1 ? "person owes" : "people owe"} you`),
+    warning,
   };
 }

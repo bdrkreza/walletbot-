@@ -14,6 +14,7 @@ import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteDebtById, setDebtSettled } from "../entry-actions";
+import { safeAction } from "@/lib/safe-action";
 
 type Debt = DebtRow & { settled: boolean };
 type Filter = "all" | "lent" | "borrowed";
@@ -43,7 +44,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
 
   function settle(d: Debt, settled: boolean, wallet: WalletId | null = null) {
     start(async () => {
-      const res = await setDebtSettled(d.id, settled, wallet);
+      const res = await safeAction(() => setDebtSettled(d.id, settled, wallet), t);
       setSettling(null);
       if (!res.ok || !settled) return toast(res.message);
       const where = wallet && res.moved ? walletLabel(walletMeta(wallet), lang) : null;

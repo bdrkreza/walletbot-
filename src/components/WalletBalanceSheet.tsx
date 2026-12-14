@@ -9,6 +9,7 @@ import { useAppUI } from "./AppUI";
 import { useLang, useT } from "./LangProvider";
 import { Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
+import { safeAction } from "@/lib/safe-action";
 
 const field =
   "font-num w-24 rounded-lg bg-slate-50 px-2.5 py-1.5 text-right text-sm font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
@@ -49,7 +50,7 @@ export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: 
       input.push({ wallet: w.id, amount, low, changed: values[w.id].trim() !== shown(totals[w.id]) });
     }
     start(async () => {
-      const res = await setWalletBalances(input);
+      const res = await safeAction(() => setWalletBalances(input), t);
       if (!res.ok) return setError(res.message);
       onClose();
       toast(res.message);

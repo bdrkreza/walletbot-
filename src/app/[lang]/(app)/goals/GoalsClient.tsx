@@ -11,6 +11,7 @@ import { CUSTOM_COLORS } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { addToGoal, deleteGoal, saveGoal } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import { safeAction } from "@/lib/safe-action";
 
 export interface Goal {
   id: string;
@@ -206,7 +207,7 @@ function GoalSheet({ goal, today, onClose, onSaved }: { goal: Goal | null; today
           const value = parseAmountInput(target);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("লক্ষ্যের অঙ্ক দিন।", "Enter the target amount."));
           start(async () => {
-            const res = await saveGoal({ id: goal?.id, name, target: value, deadline, color });
+            const res = await safeAction(() => saveGoal({ id: goal?.id, name, target: value, deadline, color }), t);
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });
@@ -272,7 +273,7 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
           if (out && value > goal.saved) return setError(t(`জমা আছে ${money(goal.saved)}।`, `Only ${money(goal.saved)} is saved.`));
           start(async () => {
-            const res = await addToGoal(goal.id, out ? -value : value);
+            const res = await safeAction(() => addToGoal(goal.id, out ? -value : value), t);
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

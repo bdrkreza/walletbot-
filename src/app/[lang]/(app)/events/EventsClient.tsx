@@ -13,6 +13,7 @@ import type { EventBudget } from "@/lib/events";
 import { bn, money, shortDate } from "@/lib/format";
 import { deleteEvent, saveEvent } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import { safeAction } from "@/lib/safe-action";
 
 export interface EventView extends EventBudget {
   spent: number;
@@ -207,7 +208,7 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
           const value = parseAmountInput(budget);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("বাজেটের অঙ্ক দিন।", "Enter the budget amount."));
           start(async () => {
-            const res = await saveEvent({ id: event?.id, name, budget: value, startOn, endOn, categories: cats, tag });
+            const res = await safeAction(() => saveEvent({ id: event?.id, name, budget: value, startOn, endOn, categories: cats, tag }), t);
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

@@ -30,7 +30,9 @@ async function EditEntry({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-5 px-5 py-5">
       <h1 className="text-2xl font-bold">{t("এন্ট্রি এডিট", "Edit entry")}</h1>
+      {/* Keyed by the entry: Next keeps visited pages alive, so the form must start over for another entry. */}
       <EditForm
+        key={tx.id}
         tx={{
           id: tx.id,
           kind: tx.kind,
