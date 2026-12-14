@@ -30,6 +30,22 @@ export function getSpeechCtor(): SpeechCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/**
+ * Joins the pieces a recognizer hands back. Some phones (Android Chrome) send each piece again
+ * with more words on it, "বাজারে" then "বাজারে ৫০০ টাকা"; such a piece replaces the one before
+ * instead of repeating it, and a piece already at the end is not added twice.
+ */
+export function joinHeard(pieces: string[]): string {
+  let text = "";
+  for (const raw of pieces) {
+    const piece = raw.replace(/\s+/g, " ").trim();
+    if (!piece) continue;
+    if (!text || piece.startsWith(text)) text = piece;
+    else if (!text.endsWith(piece)) text = `${text} ${piece}`;
+  }
+  return text;
+}
+
 export const noopSubscribe = () => () => {};
 
 export const voiceErrors = (t: T): Record<string, string> => ({
