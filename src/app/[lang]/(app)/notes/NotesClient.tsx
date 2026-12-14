@@ -9,6 +9,7 @@ import {
   FolderOpen,
   FolderPlus,
   ListChecks,
+  Mic,
   MoreHorizontal,
   NotebookPen,
   Pencil,
@@ -20,6 +21,7 @@ import {
   TextAlignStart,
   Trash2,
   Undo2,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -32,8 +34,9 @@ import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox
 import { sessionUserId } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
-import { focusOnOpen } from "@/lib/focus";
-import { isList, listForChat, listTotals, moneyIn, readable, toList, toText } from "@/lib/note-list";
+import { focusField, focusOnOpen } from "@/lib/focus";
+import { useSpeech } from "@/lib/useSpeech";
+import { addSpoken, isList, listForChat, listTotals, moneyIn, readable, toList, toText } from "@/lib/note-list";
 import ListEditor from "./ListEditor";
 
 export interface Note {
@@ -1122,12 +1125,41 @@ function NoteEditor({
   const saved = useRef({ title: note.title, body: note.body, folder: note.folder, exists: !!(note.title || note.body) });
   // Saves run one after another, so an older one never lands after a newer one.
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
+  const textRef = useRef<HTMLTextAreaElement | null>(null);
+  /** Where the cursor was in the text, so spoken words go there even after the mic took the tap. */
+  const caret = useRef<number | null>(null);
+  /** Where the words go while the mic listens: the cursor, or the end. Set when the mic starts. */
+  const spokenAt = useRef<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const speech = useSpeech((heard) => {
+    const next = addSpoken(body, heard, spokenAt.current ?? body.length);
+    lastEdit.current = 0; // Each thing said is its own undo step.
+    edit({ title, body: next.body.slice(0, 5000) });
+    caret.current = next.caret;
+    const el = textRef.current;
+    if (el && el === document.activeElement) requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
+  }, { keepGoing: true });
+  // Words appear in the note as they are said; the note itself changes (one undo step) when done.
+  const shown = speech.listening && speech.interim ? addSpoken(body, speech.interim, spokenAt.current ?? body.length).body.slice(0, 5000) : body;
+
+  function startSpeaking() {
+    spokenAt.current = isList(body) ? body.length : (caret.current ?? body.length);
+    speech.start();
+  }
+
+  // Keeps the words being said in sight when they go at the end of a long note.
+  useEffect(() => {
+    if (!speech.listening || !speech.interim) return;
+    const el = textRef.current;
+    if (el && (spokenAt.current ?? 0) >= body.length) el.scrollTop = el.scrollHeight;
+    if (isList(body) || (spokenAt.current ?? 0) >= body.length) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [speech.listening, speech.interim, body]);
 
   const list = isList(body);
   const empty = !title.trim() && !(list ? toText(body) : body).trim();
-  const words = `${title} ${list ? toText(body) : body}`.trim().split(/\s+/).filter(Boolean).length;
-  const money = list ? null : moneyIn(body);
-  const listSum = list ? listTotals(body) : null;
+  const words = `${title} ${list ? toText(shown) : shown}`.trim().split(/\s+/).filter(Boolean).length;
+  const money = list ? null : moneyIn(shown);
+  const listSum = list ? listTotals(shown) : null;
   const stamp = new Date(note.createdAt).toLocaleString(lang === "en" ? "en-US" : "bn-BD", {
     month: "long",
     day: "numeric",
@@ -1278,7 +1310,8 @@ function NoteEditor({
         </button>
       </div>
 
-      <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto px-5 pb-3">
+      {/* Room at the bottom so the mic button never sits on the last line. */}
+      <div ref={scrollRef} className={`no-scrollbar flex flex-1 flex-col overflow-y-auto px-5 ${speech.supported ? "pb-20" : "pb-3"}`}>
         <input
           value={title}
           onChange={(e) => edit({ title: e.target.value, body })}
@@ -1354,13 +1387,19 @@ function NoteEditor({
         )}
 
         {list ? (
-          <ListEditor body={body} onChange={(next) => edit({ title, body: next.slice(0, 5000) })} />
+          <ListEditor body={shown} onChange={(next) => !speech.listening && edit({ title, body: next.slice(0, 5000) })} />
         ) : (
           <>
             <textarea
-              value={body}
+              value={shown}
+              readOnly={speech.listening}
               onChange={(e) => edit({ title, body: e.target.value })}
-              {...focusOnOpen(!note.title && !note.body)}
+              onSelect={(e) => (caret.current = e.currentTarget.selectionStart)}
+              ref={(el) => {
+                textRef.current = el;
+                if (!note.title && !note.body) focusField(el);
+              }}
+              data-autofocus={!note.title && !note.body ? "" : undefined}
               maxLength={5000}
               aria-label={t("নোট", "Note")}
               placeholder={t("লিখুন… যেমন: শনিবার বাজার ৪৯০ টাকা, রিকশা ৬০", "Write… e.g. Saturday groceries 490, rickshaw 60")}
@@ -1381,6 +1420,65 @@ function NoteEditor({
           </p>
         )}
       </div>
+
+      {/* Speaking instead of typing: a round mic above the bottom row, and while it listens, what it hears. */}
+      {speech.supported && (
+        <div className="relative">
+          {speech.listening ? (
+            <div
+              role="status"
+              className="absolute inset-x-3 bottom-full mb-2 flex animate-pop items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 pl-3 shadow-lg"
+            >
+              <span className="relative flex h-3 w-3 shrink-0" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-rose-500" />
+              </span>
+              <p className="min-w-0 flex-1 text-sm text-slate-700">
+                {speech.interim ? t("নোটে লেখা হচ্ছে… শেষ হলে ✓ চাপুন", "Writing into the note… tap ✓ when done") : t("বলুন, শুনছি…", "Speak, I'm listening…")}
+              </p>
+              <button
+                type="button"
+                onClick={speech.cancel}
+                aria-label={t("বাদ দিন", "Cancel")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={speech.stop}
+                aria-label={t("লেখা শেষ, নোটে বসান", "Done, put it in the note")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white"
+              >
+                <Check className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : speech.error ? (
+            <div role="alert" className="absolute inset-x-3 bottom-full mb-2 flex items-center gap-2 rounded-2xl bg-rose-50 p-2 pl-3 text-sm text-rose-700">
+              <p className="min-w-0 flex-1">{speech.error}</p>
+              <button
+                type="button"
+                onClick={speech.clearError}
+                aria-label={t("বন্ধ করুন", "Close")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl hover:bg-rose-100"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              // Keeps the cursor (and keyboard) in the text, so the words land where it was.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={startSpeaking}
+              aria-label={list ? t("মুখে বলে আইটেম যোগ করুন", "Say an item to add") : t("মুখে বলে লিখুন", "Speak to write")}
+              className="absolute bottom-full right-4 mb-3 flex h-13 w-13 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition hover:bg-emerald-700 active:scale-95"
+            >
+              <Mic className="h-6 w-6" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* A slim row of icons, like the phone's notes app: folder on the left, Add as entries in the middle, delete on the right. */}
       <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">

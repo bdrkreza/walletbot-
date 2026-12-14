@@ -130,3 +130,28 @@ export function listForChat(title: string, body: string, lang: "bn" | "en") {
     ? `${what} ${total} taka in one entry (${names})`
     : `${what} ${total} টাকা, এক হিসাবে (${names})`;
 }
+
+/**
+ * Puts words said into the microphone into a note. In a list each phrase (split at commas or
+ * a দাঁড়ি) becomes an item to buy, filling an empty last row first. In plain text the words go
+ * where the cursor was, with a space on each side when the text there has none; `at` is that
+ * place, the end when not known. Gives the new text and where the cursor goes after the words.
+ */
+export function addSpoken(body: string, heard: string, at = body.length): { body: string; caret: number } {
+  const words = heard.replace(/\s+/g, " ").trim();
+  if (!words) return { body, caret: at };
+  if (isList(body)) {
+    const items = itemsOf(body);
+    if (items.length && !items[items.length - 1].text.trim()) items.pop();
+    const parts = words.split(/\s*[,،।]+\s*/).filter(Boolean);
+    const next = writeItems([...items, ...parts.map((text) => ({ done: false, text }))]);
+    return { body: next, caret: next.length };
+  }
+  const place = Math.min(Math.max(at, 0), body.length);
+  const before = body.slice(0, place);
+  const after = body.slice(place);
+  const lead = before && !/\s$/.test(before) ? " " : "";
+  const tail = after && !/^\s/.test(after) ? " " : "";
+  const inserted = `${lead}${words}${tail}`;
+  return { body: before + inserted + after, caret: place + lead.length + words.length };
+}
