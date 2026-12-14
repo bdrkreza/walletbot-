@@ -61,6 +61,7 @@ import { deleteTx } from "./entry-actions";
 import { deleteTransfer } from "./transfer-actions";
 import { useBackClose } from "@/lib/use-back-close";
 import SwipeRow from "@/components/SwipeRow";
+import { useScrollShrink } from "@/lib/use-scroll-shrink";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -181,6 +182,7 @@ export default function HomeClient({
   const [openKey, setOpenKey] = useState<string | null>();
   const [menuFor, setMenuFor] = useState<string | null>(null);
   useBackClose(() => setMenuFor(null), menuFor !== null);
+  const fabSmall = useScrollShrink();
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
 
@@ -849,15 +851,24 @@ export default function HomeClient({
         )}
       </section>
 
-      {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. */}
+      {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. Scrolling
+          down folds it to a round "+", so its label doesn't cover the cards; up brings it back. */}
       <div className="pointer-events-none sticky bottom-4 z-10 flex justify-end">
         <button
           type="button"
           onClick={() => openEntry()}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition hover:bg-emerald-700 active:scale-95"
+          aria-label={t("নতুন হিসাব", "New entry")}
+          className={`pointer-events-auto inline-flex h-12 items-center rounded-2xl bg-emerald-600 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition-all duration-200 ease-out hover:bg-emerald-700 active:scale-95 ${
+            fabSmall ? "px-3.5" : "gap-1.5 px-4"
+          }`}
         >
-          <Plus className="h-5 w-5" strokeWidth={2.5} />
-          {t("নতুন হিসাব", "New entry")}
+          <Plus className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+          <span
+            aria-hidden="true"
+            className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${fabSmall ? "max-w-0 opacity-0" : "max-w-32 opacity-100"}`}
+          >
+            {t("নতুন হিসাব", "New entry")}
+          </span>
         </button>
       </div>
 
