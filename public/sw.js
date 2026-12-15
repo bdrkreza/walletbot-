@@ -29,7 +29,7 @@
 // "warm" would, the home page at least, so the app opened offline shows yesterday, not last week.
 
 // Raised when a file keeps its name but changes (the app icon): phones then drop the old copies.
-const STATIC = "static-v3";
+const STATIC = "static-v4";
 const PAGES = "pages-v3";
 /** Files kept in STATIC at most: each deploy adds new ones, the oldest go first. */
 const STATIC_MAX = 400;
