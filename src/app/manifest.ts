@@ -43,13 +43,14 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/screenshots/chat.png", sizes: "1080x2340", type: "image/png", form_factor: "narrow", label: "লিখে বা বলে হিসাব, AI সাজিয়ে দেয় · Type or speak, AI turns it into entries" },
       { src: "/screenshots/dashboard.png", sizes: "1080x2340", type: "image/png", form_factor: "narrow", label: "কোন খাতে কত খরচ · Where your money goes" },
     ],
-    // Long-press the app icon: straight to adding an entry. In both languages: the manifest is one
+    // Long-press the app icon: straight to adding an entry, each with its own sign (drawn by
+    // scripts/make-icons.mjs). In both languages: the manifest is one
     // file for everyone, made before the app knows which language a user picked.
     shortcuts: [
-      { name: "খরচ যোগ · Add expense", short_name: "খরচ · Expense", description: "নতুন খরচ লিখুন · Add an expense", url: "/?add=expense", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "আয় যোগ · Add income", short_name: "আয় · Income", description: "নতুন আয় লিখুন · Add income", url: "/?add=income", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "বলে হিসাব · Voice", short_name: "ভয়েস · Voice", description: "কথা বলে হিসাব যোগ করুন · Add by voice", url: "/voice", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "AI চ্যাট · AI chat", short_name: "চ্যাট · Chat", description: "লিখে হিসাব যোগ করুন · Add by typing", url: "/chat?write=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "খরচ যোগ · Add expense", short_name: "খরচ · Expense", description: "নতুন খরচ লিখুন · Add an expense", url: "/?add=expense", icons: [{ src: "/icons/icon-shortcut-expense.png", sizes: "192x192" }] },
+      { name: "আয় যোগ · Add income", short_name: "আয় · Income", description: "নতুন আয় লিখুন · Add income", url: "/?add=income", icons: [{ src: "/icons/icon-shortcut-income.png", sizes: "192x192" }] },
+      { name: "বলে হিসাব · Voice", short_name: "ভয়েস · Voice", description: "কথা বলে হিসাব যোগ করুন · Add by voice", url: "/voice", icons: [{ src: "/icons/icon-shortcut-voice.png", sizes: "192x192" }] },
+      { name: "AI চ্যাট · AI chat", short_name: "চ্যাট · Chat", description: "লিখে হিসাব যোগ করুন · Add by typing", url: "/chat?write=1", icons: [{ src: "/icons/icon-shortcut-chat.png", sizes: "192x192" }] },
     ],
     // Share a bKash/Nagad/bank SMS (or any text), or a receipt photo or payment screenshot, into
     // the app: the AI chat reads it as entries. Posted to /api/share, which the service worker

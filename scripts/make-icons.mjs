@@ -1,4 +1,4 @@
-// Draws the app icon (a wallet with a sound wave, on a green gradient) into every file browsers and phones ask for.
+// Draws the app icon (a wallet, on a green gradient) into every file browsers and phones ask for.
 // Run after changing the drawing: node scripts/make-icons.mjs
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -8,26 +8,49 @@ const root = new URL("../", import.meta.url);
 
 const GRADIENT = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#064e3b"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs>`;
 
-/** A wallet with a sound wave in it: "keep your accounts just by talking". */
-const VOICE = `<path d="M24 38l34-9v9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="22" y="38" width="56" height="38" rx="9" fill="#fff"/>
-<g stroke="#12805a" stroke-width="4.5" stroke-linecap="round"><path d="M36 52v10"/><path d="M44 47v20"/><path d="M52 50v14"/><path d="M60 54v6"/></g>`;
+/**
+ * A wallet: the sign of the Balance tab (lucide's "wallet", the same paths), so the app's icon and
+ * the place its money is shown are one drawing. Drawn in a 24-unit box; `scale` units across here.
+ */
+const WALLET_PATHS = `<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>`;
+const wallet = (scale) =>
+  `<g transform="translate(${50 - 12 * scale} ${50 - 12 * scale}) scale(${scale})" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WALLET_PATHS}</g>`;
+/** On the tiles: well inside the circle Android may crop the icon to. */
+const MARK = wallet(2.7);
 
 const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${GRADIENT}${body}</svg>`;
 
 /** Rounded tile, transparent corners: browser tab and the manifest's ordinary icons. */
-const rounded = svg(`<rect width="100" height="100" rx="22" fill="url(#g)"/>${VOICE}`);
+const rounded = svg(`<rect width="100" height="100" rx="22" fill="url(#g)"/>${MARK}`);
 /** Square tile: iOS and Android round the corners themselves. */
-const square = svg(`<rect width="100" height="100" fill="url(#g)"/>${VOICE}`);
+const square = svg(`<rect width="100" height="100" fill="url(#g)"/>${MARK}`);
 /** For Android to crop (a circle on the splash screen): the square tile, as the wallet already sits inside the safe circle. */
 const maskable = square;
 
 /**
  * The notification badge (the small icon in the status bar): Android keeps only its shape and paints
- * it white, so the full-colour icon became a white square. The wallet alone, its sound wave cut out,
- * enlarged to fill the badge.
+ * it white, so the full-colour icon would be a white square. The wallet alone, on nothing, enlarged
+ * to fill the badge.
  */
-const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g transform="translate(50 52.5) scale(1.4) translate(-50 -52.5)">${VOICE.replace('stroke="#12805a"', 'stroke="#000"')}</g></mask></defs><rect width="100" height="100" fill="#fff" mask="url(#m)"/></svg>`;
+const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${wallet(3.6)}</svg>`;
+
+/**
+ * The shortcuts under a long press on the app icon (manifest.ts): each its own sign in a coloured
+ * circle, as Android apps' shortcuts have, in the colours the app uses for the same things (red for
+ * spending, green for income). A little room around the circle, as Android draws its own.
+ */
+const shortcut = (fill, glyph) =>
+  svg(`<circle cx="50" cy="50" r="46" fill="${fill}"/><g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">${glyph}</g>`);
+const SHORTCUTS = {
+  // An arrow up and out: money leaving.
+  expense: shortcut("#e11d48", `<path d="M36 64L64 36"/><path d="M40 36h24v24"/>`),
+  // An arrow down and in: money arriving.
+  income: shortcut("#059669", `<path d="M64 36L36 64"/><path d="M36 40v24h24"/>`),
+  // A microphone.
+  voice: shortcut("#0f766e", `<rect x="42" y="24" width="16" height="30" rx="8" fill="#fff" stroke="none"/><path d="M32 48a18 18 0 0 0 36 0"/><path d="M50 66v10"/>`),
+  // A speech bubble, on the app icon's own green.
+  chat: shortcut("url(#g)", `<path transform="translate(20 20) scale(2.5)" stroke-width="2.8" d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>`),
+};
 
 const png = (source, size, path) =>
   sharp(Buffer.from(source), { density: (72 * size) / 100 })
@@ -67,5 +90,6 @@ await Promise.all([
   png(badge, 96, "public/icons/icon-badge-96.png"),
   png(square, 180, "src/app/apple-icon.png"),
   ico(rounded, [16, 32, 48], "src/app/favicon.ico"),
+  ...Object.entries(SHORTCUTS).map(([name, source]) => png(source, 192, `public/icons/icon-shortcut-${name}.png`)),
 ]);
 console.log("Icons written.");
