@@ -396,7 +396,7 @@
 }
 
 /* The installed app's opening screen (components/AppSplash): Android's own splash, continued with a
- * turning ring, on the manifest's background (the theme's, in dark). Shown only in the
+ * turning ring, on the app's own background (light, or the theme's in dark). Shown only in the
  * installed app; it hides itself after 8 s even if the app never starts, so it can't cover it. */
 .app-splash {
   position: fixed;
@@ -414,7 +414,8 @@
 }
 .app-splash-out { opacity: 0; pointer-events: none; }
 /* Dark theme: the theme script sets .dark before the first paint, so no light flash from the page.
- * (Android's own splash before it stays the manifest's light background: one colour for everyone.) */
+ * (Android's own splash before it has the manifest's one colour for everyone, dark since the
+ * navigation bar takes it too: in the light theme this one is lighter than that.) */
 .dark .app-splash { background: var(--shell); }
 .dark .app-splash-ring circle:first-child { stroke: #1f3a30; }
 .app-splash-ring { animation: app-splash-turn 1.1s linear infinite; }
