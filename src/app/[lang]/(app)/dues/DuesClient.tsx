@@ -131,6 +131,29 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
     return [...groups.values()].sort((a, b) => b.lent + b.borrowed - (a.lent + a.borrowed) || a.name.localeCompare(b.name));
   }, [list]);
 
+  // The people in two parts, as one asks about them: who owes me, and whom I owe, each with what is
+  // still open that way and its total. Someone with both is in both, under each with that side's
+  // dues. Dues already settled stay with their person: under the other side when nothing of their
+  // own side is open, and those with nothing open at all come last, in a part of their own.
+  const peopleSections = useMemo(() => {
+    const side = (dir: "lent" | "borrowed") => {
+      const other = dir === "lent" ? "borrowed" : "lent";
+      return byPerson
+        .filter((g) => g[dir] > 0)
+        .sort((a, b) => b[dir] - a[dir])
+        .map((g) => ({ key: g.key, name: g.name, amount: g[dir], dues: g.dues.filter((d) => d.direction === dir || g[other] === 0) }));
+    };
+    const total = (rows: { amount: number }[]) => rows.reduce((s, r) => s + r.amount, 0);
+    const toGet = side("lent");
+    const toPay = side("borrowed");
+    const done = byPerson.filter((g) => !g.lent && !g.borrowed).map((g) => ({ key: g.key, name: g.name, amount: 0, dues: g.dues }));
+    return [
+      { key: "lent", label: t("যাদের কাছে পাবো", "They owe me"), tone: "text-emerald-700", avatar: "bg-emerald-50 text-emerald-700", rows: toGet, total: total(toGet) },
+      { key: "borrowed", label: t("যাদের দেবো", "I owe them"), tone: "text-rose-700", avatar: "bg-rose-50 text-rose-700", rows: toPay, total: total(toPay) },
+      { key: "settled", label: t("সব পরিশোধিত", "All settled"), tone: "text-slate-500", avatar: "bg-slate-100 text-slate-500", rows: done, total: 0 },
+    ].filter((s) => s.rows.length > 0);
+  }, [byPerson, t]);
+
   /** One due's card, the same in the list and under its person. */
   const dueCard = (d: Debt) => {
     const isLent = d.direction === "lent";
@@ -295,61 +318,46 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
           </div>
         ) : (
           view === "people" ? (
-            byPerson.map((g) => {
-              const isOpen = g.key === openPerson;
-              const net = g.lent - g.borrowed;
-              const openCount = g.dues.filter((d) => !d.settled).length;
-              return (
-                <div key={g.key} className={`card-shadow rounded-2xl border bg-white ${g.lent || g.borrowed ? "border-slate-900/6" : "border-slate-100"}`}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenPerson(isOpen ? null : g.key)}
-                    className="flex w-full items-center gap-3 p-3.5 text-left"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold ${
-                        !g.lent && !g.borrowed ? "bg-slate-100 text-slate-500" : net >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
-                      }`}
-                    >
-                      {[...g.name][0]}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold text-slate-900">{g.name}</span>
-                      <span className="block truncate text-[11px] text-slate-500">
-                        {openCount
-                          ? t(`${bn(openCount, lang)}টি বাকি`, `${openCount} open`)
-                          : t("সব পরিশোধিত", "All settled")}
-                        {openCount > 0 && g.dues.length > openCount && ` · ${t(`${bn(g.dues.length - openCount, lang)}টি পরিশোধিত`, `${g.dues.length - openCount} settled`)}`}
-                      </span>
-                    </span>
-                    {/* What is still open with this person, each way; both, and what is left of them, when there are both. */}
-                    <span className="flex shrink-0 flex-col items-end gap-0.5">
-                      {g.lent > 0 && (
-                        <span className="font-num text-xs font-extrabold text-emerald-600">
-                          <span className="mr-1 text-[10px] font-bold">{t("পাবো", "To receive")}</span>
-                          {money(g.lent)}
-                        </span>
-                      )}
-                      {g.borrowed > 0 && (
-                        <span className="font-num text-xs font-extrabold text-rose-600">
-                          <span className="mr-1 text-[10px] font-bold">{t("দেবো", "To pay")}</span>
-                          {money(g.borrowed)}
-                        </span>
-                      )}
-                      {g.lent > 0 && g.borrowed > 0 && (
-                        <span className="font-num text-[10px] font-bold text-slate-500">
-                          {net === 0 ? t("সমান সমান", "Even") : `${t("হিসাব মিলিয়ে", "Net")}: ${net > 0 ? t("পাবো", "to receive") : t("দেবো", "to pay")} ${money(Math.abs(net))}`}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-                  </button>
-                  {isOpen && <div className="space-y-2 rounded-b-2xl bg-slate-50/70 p-2">{g.dues.map(dueCard)}</div>}
+            peopleSections.map((s) => (
+              <section key={s.key} aria-label={s.label} className="space-y-1.5">
+                <div className={`flex items-baseline justify-between gap-2 px-1 pt-1 text-[13px] font-bold ${s.tone}`}>
+                  <h2>{s.label}</h2>
+                  {s.total > 0 && <span className="font-num font-extrabold">{money(s.total)}</span>}
                 </div>
-              );
-            })
+                <div className="card-shadow divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-900/6 bg-white">
+                  {s.rows.map((r) => {
+                    const id = `${s.key}:${r.key}`;
+                    const isOpen = id === openPerson;
+                    const openCount = r.dues.filter((d) => !d.settled).length;
+                    return (
+                      <div key={r.key}>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenPerson(isOpen ? null : id)}
+                          className="flex min-h-[60px] w-full items-center gap-3 px-3.5 py-2.5 text-left"
+                        >
+                          <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${s.avatar}`}>
+                            {[...r.name][0]}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-slate-900">{r.name}</span>
+                            <span className="block truncate text-[11px] text-slate-500">
+                              {openCount
+                                ? t(`${bn(openCount, lang)}টি বাকি`, `${openCount} open`)
+                                : t(`${bn(r.dues.length, lang)}টি পরিশোধিত`, `${r.dues.length} settled`)}
+                            </span>
+                          </span>
+                          {r.amount > 0 && <span className={`font-num shrink-0 text-sm font-extrabold ${s.tone}`}>{money(r.amount)}</span>}
+                          <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                        </button>
+                        {isOpen && <div className="space-y-2 bg-slate-50/70 p-2">{r.dues.map(dueCard)}</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))
           ) : (
             list.map(dueCard)
           )
