@@ -147,8 +147,9 @@ with `replace`, so back from any tab goes to Home and back from Home leaves the 
 open tab scrolls it to the top.
 Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
 sideways to edit or delete; `onLongPress` opens the row's menu on press and hold or right-click), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
-`ContactButton.tsx` (names from the phone's contacts). The calendar turns its month by a sideways swipe (`useMonthSwipe`
-in `CalendarClient.tsx`), replacing the address so back still goes Home.
+`ContactButton.tsx` (names from the phone's contacts). The calendar and the year page turn their period by a sideways swipe
+(`usePeriodSwipe`, `lib/use-period-swipe.ts`), replacing the address so back still goes Home.
+Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 
 ## Data model (Supabase, all tables RLS "own rows only")
 

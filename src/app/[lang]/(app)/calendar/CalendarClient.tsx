@@ -2,8 +2,7 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState, type MouseEvent, type RefObject, type TouchEvent } from "react";
+import { useRef, useState } from "react";
 import { useCatalog } from "@/components/CatalogProvider";
 import CatIcon from "@/components/CatIcon";
 import { useLang, useT } from "@/components/LangProvider";
@@ -11,6 +10,7 @@ import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
 import { bn, currentMonth, dayLabel, money, monthLabel, shiftMonth } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
+import { usePeriodSwipe } from "@/lib/use-period-swipe";
 
 /** Bangladesh's week starts on Saturday. */
 const WEEK_BN = ["শনি", "রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র"];
@@ -19,124 +19,9 @@ const WEEK_EN = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"];
 /** Five steps of the blue ramp (globals.css), light for little and dark for a lot. */
 const STEPS = ["var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)", "var(--heat-5)"];
 
-/**
- * The side the next calendar slides in from (1: the right, for the month after; -1: the left),
- * set by a swipe or an arrow just before the month changes. Read once by the new month's
- * calendar as it appears (the page gives each month its own, by key).
- */
-let enterFrom = 0;
-
-const EASE = "cubic-bezier(0.2, 0, 0, 1)";
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** Where a month's calendar lives; this month has the plain address, which the app keeps offline. */
 function monthHref(month: string) {
   return month === currentMonth() ? "/calendar" : `/calendar?m=${month}`;
-}
-
-/**
- * Swipe sideways to turn the month, as Android's calendars do: the card follows the finger, and
- * past a quarter of its width (or on a quick flick) it slides away and the next month slides in
- * from the other side. Left is the month after (none after this month: it only gives a little);
- * right is the month before. Months replace each other in history, so back still leaves the
- * calendar in one step. The arrows stay for those who can't swipe.
- */
-function useMonthSwipe(card: RefObject<HTMLDivElement | null>, month: string, canNext: boolean) {
-  const router = useRouter();
-  const drag = useRef<{ x: number; y: number; t: number; dx: number; side: boolean | null } | null>(null);
-  const swiped = useRef(false);
-
-  useLayoutEffect(() => {
-    const from = enterFrom;
-    enterFrom = 0;
-    if (!from || !card.current || still()) return;
-    card.current.animate([{ transform: `translateX(${from * 35}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: EASE });
-  }, [card]);
-
-  function onTouchStart(e: TouchEvent) {
-    swiped.current = false;
-    if (e.touches.length !== 1) return void (drag.current = null);
-    const p = e.touches[0];
-    drag.current = { x: p.clientX, y: p.clientY, t: e.timeStamp, dx: 0, side: null };
-  }
-
-  function onTouchMove(e: TouchEvent) {
-    const d = drag.current;
-    const el = card.current;
-    if (!d || !el) return;
-    const p = e.touches[0];
-    const dx = p.clientX - d.x;
-    if (d.side === null) {
-      if (Math.abs(dx) < 8 && Math.abs(p.clientY - d.y) < 8) return;
-      d.side = Math.abs(dx) > Math.abs(p.clientY - d.y);
-      if (!d.side) return;
-    }
-    if (!d.side) return;
-    swiped.current = true;
-    // No month after this one: the card only gives a little, then holds.
-    d.dx = dx < 0 && !canNext ? dx * 0.25 : dx;
-    el.style.transition = "none";
-    el.style.transform = `translateX(${d.dx}px)`;
-    el.style.opacity = String(1 - Math.min(0.4, Math.abs(d.dx) / el.offsetWidth));
-  }
-
-  function onTouchEnd(e: TouchEvent) {
-    const d = drag.current;
-    const el = card.current;
-    drag.current = null;
-    if (!d?.side || !el) return;
-    const speed = d.dx / Math.max(1, e.timeStamp - d.t);
-    const step = d.dx < 0 ? 1 : -1;
-    const far = Math.abs(d.dx) > el.offsetWidth / 4 || (Math.abs(d.dx) > 30 && Math.abs(speed) > 0.4);
-    if (!far || (step === 1 && !canNext)) {
-      el.style.transition = `transform 200ms ${EASE}, opacity 200ms ${EASE}`;
-      el.style.transform = "";
-      el.style.opacity = "";
-      return;
-    }
-    turn(step, d.dx);
-  }
-
-  /** Slides this month away and asks for the next; it slides in once it has arrived. */
-  function turn(step: 1 | -1, from = 0) {
-    const el = card.current;
-    enterFrom = step;
-    if (el && !still()) {
-      el.style.transition = "";
-      el.style.transform = "";
-      el.style.opacity = "";
-      const out = el.animate(
-        [{ transform: `translateX(${from}px)`, opacity: 1 - Math.min(0.4, Math.abs(from) / el.offsetWidth) }, { transform: `translateX(${-step * 35}%)`, opacity: 0 }],
-        { duration: 180, easing: EASE, fill: "forwards" },
-      );
-      // No answer (offline, say): this month comes back rather than leaving an empty space.
-      setTimeout(() => {
-        if (el.isConnected) {
-          out.cancel();
-          enterFrom = 0;
-        }
-      }, 4000);
-    }
-    router.replace(monthHref(shiftMonth(month, step)), { scroll: false });
-  }
-
-  return {
-    turn,
-    bind: {
-      onTouchStart,
-      onTouchMove,
-      onTouchEnd,
-      onTouchCancel: onTouchEnd,
-      // A swipe that started on a day doesn't pick it as well.
-      onClickCapture: (e: MouseEvent) => {
-        if (swiped.current) {
-          e.preventDefault();
-          e.stopPropagation();
-          swiped.current = false;
-        }
-      },
-    },
-  };
 }
 
 export default function CalendarClient({ month, rows, today }: { month: string; rows: TxRow[]; today: string }) {
@@ -161,7 +46,8 @@ export default function CalendarClient({ month, rows, today }: { month: string; 
   const dayRows = picked ? rows.filter((r) => r.occurred_on === picked) : [];
   const isNow = month === currentMonth();
   const card = useRef<HTMLDivElement>(null);
-  const swipe = useMonthSwipe(card, month, !isNow);
+  // Left for the month after (none after this one), right for the month before.
+  const swipe = usePeriodSwipe(card, (step) => (step === 1 && isNow ? null : monthHref(shiftMonth(month, step))));
 
   return (
     <div className="space-y-3.5 px-4 pb-6 pt-3" {...swipe.bind}>
@@ -175,11 +61,7 @@ export default function CalendarClient({ month, rows, today }: { month: string; 
             href={monthHref(shiftMonth(month, -1))}
             replace
             scroll={false}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-              e.preventDefault();
-              swipe.turn(-1);
-            }}
+            onClick={swipe.arrow(-1)}
             aria-label={t("আগের মাস", "Previous month")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
             <ChevronLeft className="h-4 w-4" />
           </Link>
@@ -193,11 +75,7 @@ export default function CalendarClient({ month, rows, today }: { month: string; 
               href={monthHref(shiftMonth(month, 1))}
               replace
               scroll={false}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                e.preventDefault();
-                swipe.turn(1);
-              }}
+              onClick={swipe.arrow(1)}
               aria-label={t("পরের মাস", "Next month")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
               <ChevronRight className="h-4 w-4" />
             </Link>
