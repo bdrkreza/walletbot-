@@ -219,7 +219,8 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         <div className="flex shrink-0 items-center gap-1">
         <div className="flex flex-col items-end gap-1.5">
           <span className={`font-num text-xs font-extrabold ${isLent ? "text-emerald-600" : "text-rose-600"}`}>{money(d.amount)}</span>
-          {d.settled ? (
+          {/* An open due is settled from its sheet (the dots, or press and hold): the card only says what is owed. */}
+          {d.settled && (
             <button
               type="button"
               disabled={busy}
@@ -231,15 +232,6 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
               <Check className="h-3 w-3" />
               {t("পরিশোধিত", "Settled")}
               <RotateCcw className="ml-0.5 h-3 w-3" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setSettling(d)}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
-            >
-              <CheckCircle className="h-3 w-3" /> {isLent ? t("পেয়েছি", "Got it") : t("দিয়েছি", "Paid")}
             </button>
           )}
         </div>
