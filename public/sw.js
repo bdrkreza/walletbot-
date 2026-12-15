@@ -23,6 +23,10 @@
 // lib/idb-kv) and asks for a Background Sync. When the connection comes back, even with the app
 // closed, the phone wakes this worker ("sync"), which sends them to /api/offline-sync and notes
 // the ids it sent for the app to take off its list.
+//
+// Kept fresh with the app closed: on an installed app Chrome may wake this worker about once a
+// day (Periodic Background Sync, "warm-pages", asked for by lib/offline-pages). It keeps what
+// "warm" would, the home page at least, so the app opened offline shows yesterday, not last week.
 
 // Raised when a file keeps its name but changes (the app icon): phones then drop the old copies.
 const STATIC = "static-v3";
@@ -291,12 +295,26 @@ async function forget() {
 
 let warming = null;
 
+/** Keeps what is due, one round at a time however many ask (tabs, or the phone). */
+function warmOnce(ask) {
+  if (!warming) warming = warm(ask).finally(() => (warming = null));
+  return warming;
+}
+
+/** The tag lib/offline-pages registers. */
+const WARM_TAG = "warm-pages";
+
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag !== WARM_TAG) return;
+  // Data Saver: only the pages opened are kept, as in the app.
+  if (self.navigator.connection?.saveData) return;
+  event.waitUntil(warmOnce({ core: true }).catch(() => {}));
+});
+
 self.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.type === "warm") {
-    // One at a time, however many tabs ask.
-    if (!warming) warming = warm({ full: !!data.full, core: !!data.core }).finally(() => (warming = null));
-    event.waitUntil(warming);
+    event.waitUntil(warmOnce({ full: !!data.full, core: !!data.core }));
   } else if (data.type === "forget") {
     event.waitUntil(forget());
   }

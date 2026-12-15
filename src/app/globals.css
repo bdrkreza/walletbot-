@@ -498,6 +498,10 @@
 /* White surfaces: cards, sheets, bars. Translucent white on the green hero stays as it is. */
 .dark .bg-white, .dark .bg-white\/95, .dark .bg-white\/90, .dark .bg-white\/88, .dark .bg-white\/82, .dark .focus\:bg-white:focus { background-color: var(--card); }
 .dark .bg-white\/88, .dark .bg-white\/82 { background-color: color-mix(in srgb, var(--card) 88%, transparent); }
+/* The header while the screen under it is scrolled (components/HeaderBar): a green tint and a soft
+   shadow, solid so the status bar (BARS.raised in lib/status-bar) can match it exactly. */
+header[data-scrolled] { background-color: #ebf4ef; border-color: transparent; box-shadow: 0 1px 3px rgb(15 23 42 / 0.08); }
+.dark header[data-scrolled] { background-color: #18241f; border-color: transparent; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
 .dark .hover\:bg-slate-50:hover { background-color: var(--color-slate-50); }
 .dark .hover\:bg-slate-100:hover { background-color: var(--color-slate-100); }
 .dark .hover\:bg-slate-200:hover, .dark .hover\:bg-slate-200\/80:hover { background-color: var(--color-slate-200); }

@@ -13,6 +13,8 @@ export const BARS = {
   shell: ["#f4f7f6", "#0c1311"],
   /** The header of the app's screens. */
   header: ["#fdfefd", "#121b18"],
+  /** The header once the screen under it is scrolled (header[data-scrolled] in globals.css). */
+  raised: ["#ebf4ef", "#18241f"],
   /** The voice screen's own background. */
   ai: ["#f4f6f3", "#111a17"],
   /** White pages: the printable report. */
@@ -34,6 +36,16 @@ export function barFor(pathname: string): Bar {
   // Addresses never show the language, but the first request of a visit may (/en/budget).
   const path = pathname.replace(/^\/(bn|en)(?=\/|$)/, "") || "/";
   return PATH_BARS[path] ?? "header";
+}
+
+/** Whether the screen under the header is scrolled away from its top (components/HeaderBar). */
+let scrolled = false;
+
+/** The header was raised or lowered: the bar follows it. */
+export function setHeaderScrolled(on: boolean) {
+  if (on === scrolled) return;
+  scrolled = on;
+  paintStatusBar();
 }
 
 /** Backdrops open now (newest last), each darkening the bar as it darkens the screen. */
@@ -58,7 +70,8 @@ export function paintStatusBar() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) return;
   const dark = document.documentElement.classList.contains("dark");
-  const base = BARS[barFor(location.pathname)][dark ? 1 : 0];
+  const bar = barFor(location.pathname);
+  const base = BARS[bar === "header" && scrolled ? "raised" : bar][dark ? 1 : 0];
   const scrim = scrims.at(-1);
   meta.setAttribute("content", scrim ? blend(base, scrim) : base);
 }

@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
-import { pageSavedAt, warmPages } from "@/lib/offline-pages";
+import { askForDailyWarm, pageSavedAt, warmPages } from "@/lib/offline-pages";
 import {
   absorbSent,
   askForSync,
@@ -103,7 +103,7 @@ export default function OfflineSync() {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
-    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).then(askForDailyWarm, () => {});
   }, []);
 
   // What the service worker sent while the app was closed or in the background: off the list,
