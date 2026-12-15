@@ -40,7 +40,7 @@ Features (route → what it does):
 | `/dashboard`, `/calendar`, `/year` | Analytics, a calendar of spending, the year at a glance |
 | `/budget`, `/events` | Monthly and category budgets; budgets for occasions (Eid, a wedding, a trip) |
 | `/balance` | Wallets (cash, bKash, Nagad, bank), transfers between them, low-balance alerts |
-| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet |
+| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or one row a person with what is open with them (split bills' shares included) |
 | `/emi` | Installments (কিস্তি) |
 | `/split` | Split a bill: your share as an expense, the others' shares as dues |
 | `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
