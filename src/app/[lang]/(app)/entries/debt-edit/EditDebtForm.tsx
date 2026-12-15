@@ -63,8 +63,9 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
       <input type="hidden" name="wallet" value={wallet} />
       {inSheet && <input type="hidden" name="stay" value="1" />}
 
-      {/* Lent or borrowed, in one track like the wallets below: the picked side raised, with an
-          arrow for which way the money went. */}
+      {/* Lent or borrowed, in one track like the wallets below: the picked side filled in its own
+          colour (green for money to come, as the save button; red for money owed, as on the dues
+          screen), with an arrow for which way the money went. */}
       <div role="group" aria-label={t("ধরন", "Type")} className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
         {(
           [
@@ -78,7 +79,7 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
             aria-pressed={direction === value}
             onClick={() => setDirection(value)}
             className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-sm ${
-              direction === value ? "bg-white font-bold text-emerald-700 shadow-sm" : "font-semibold text-slate-600"
+              direction === value ? `${value === "lent" ? "bg-brand" : "bg-rose-600"} font-bold text-white shadow-sm` : "font-semibold text-slate-600"
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
