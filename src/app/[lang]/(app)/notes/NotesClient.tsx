@@ -81,7 +81,7 @@ function when(iso: string, today: string, lang: Lang) {
   if (day === today) {
     return new Date(iso).toLocaleTimeString(lang === "en" ? "en-US" : "bn-BD", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   }
-  return shortDate(day, lang) + (day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`);
+  return shortDate(day, lang) + (day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${bn(Number(day.slice(0, 4)), lang).replace(/,/g, "")}`);
 }
 
 /** The year of a YYYY-MM-DD day, in Bangla digits for Bangla. */

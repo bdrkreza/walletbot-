@@ -48,9 +48,10 @@ type Kind = "expense" | "income";
 
 const card = "card-shadow rounded-3xl border border-slate-900/6 bg-white p-4";
 
-/** "1 – 9 ডিসে", with the year when it is not this year. */
+/** "১ – ৯ ডিসে", with the year when it is not this year. */
 function rangeLabel(start: string, end: string, today: string, lang: Lang) {
-  const year = (d: string) => (d.slice(0, 4) === today.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`);
+  // The year in the page's digits too, without the thousands comma bn() would put in it.
+  const year = (d: string) => (d.slice(0, 4) === today.slice(0, 4) ? "" : ` ${bn(Number(d.slice(0, 4)), lang).replace(/,/g, "")}`);
   if (start === end) return `${shortDate(start, lang)}${year(start)}`;
   const sameMonth = start.slice(0, 7) === end.slice(0, 7);
   const from = sameMonth ? bn(Number(start.slice(8, 10)), lang) : `${shortDate(start, lang)}${start.slice(0, 4) === end.slice(0, 4) ? "" : year(start)}`;
