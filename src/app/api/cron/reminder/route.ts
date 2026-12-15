@@ -136,15 +136,12 @@ export async function GET(request: Request) {
   if (today === monthEnd(month)) {
     const { data: txs, error: txError } = await admin.from("transactions").select("user_id, kind, amount").in("user_id", users).gte("occurred_on", `${month}-01`).lte("occurred_on", today).limit(50_000);
     if (txError) console.error("reading the month's entries failed", txError.message);
-    const sums = new Map<string, { income: number; expense: number }>();
-    for (const r of txs ?? []) {
-      const s = sums.get(r.user_id) ?? { income: 0, expense: 0 };
-      s[r.kind === "income" ? "income" : "expense"] += Number(r.amount);
-      sums.set(r.user_id, s);
-    }
+    // What each account spent. Income is left out of the notice: it shows on the lock screen.
+    const sums = new Map<string, number>();
+    for (const r of txs ?? []) sums.set(r.user_id, (sums.get(r.user_id) ?? 0) + (r.kind === "expense" ? Number(r.amount) : 0));
     if (sums.size) {
       const { error: e } = await admin.from("notifications").upsert(
-        [...sums].map(([user_id, s]) => ({ ...monthEvent(month, s.income, s.expense), user_id })),
+        [...sums].map(([user_id, spent]) => ({ ...monthEvent(month, spent), user_id })),
         { onConflict: "user_id,key", ignoreDuplicates: true },
       );
       if (e) console.error("saving month notifications failed", e.message);
@@ -154,14 +151,10 @@ export async function GET(request: Request) {
       SEND_AT_ONCE,
       async (s) => {
         const lang = s.lang === "en" ? "en" : "bn";
-        const { income, expense } = sums.get(s.user_id)!;
-        const left = income - expense;
+        const spent = sums.get(s.user_id)!;
         const payload = JSON.stringify({
           title: lang === "en" ? `How ${monthLabel(month, lang)} went` : `${monthLabel(month, lang)} কেমন গেল`,
-          body:
-            lang === "en"
-              ? `In ${taka(income, lang)}, out ${taka(expense, lang)}, ${left >= 0 ? "left" : "short"} ${taka(Math.abs(left), lang)}`
-              : `আয় ${taka(income, lang)}, খরচ ${taka(expense, lang)}, ${left >= 0 ? "বেঁচেছে" : "ঘাটতি"} ${taka(Math.abs(left), lang)}`,
+          body: lang === "en" ? `Spent ${taka(spent, lang)} this month` : `এ মাসে খরচ ${taka(spent, lang)}`,
           url: `/dashboard?m=${month}`,
           tag: "month-summary",
         });
