@@ -2,16 +2,23 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
 import { bn, money, monthLabel, shortMonth } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
+import { usePeriodSwipe } from "@/lib/use-period-swipe";
 
 const W = 340;
 const H = 170;
 const PAD = { left: 40, right: 6, top: 10, bottom: 20 };
+
+/** The earliest year the page shows (app/[lang]/(app)/year/page). */
+const FIRST_YEAR = 2000;
+
+/** Where a year lives; this year has the plain address, which the app keeps offline. */
+const yearHref = (y: number, thisYear: number) => (y === thisYear ? "/year" : `/year?y=${y}`);
 
 const compact = (n: number) => (n >= 100_000 ? `৳${(n / 100_000).toFixed(1)}L` : n >= 1000 ? `৳${Math.round(n / 1000)}k` : `৳${Math.round(n)}`);
 
@@ -53,20 +60,27 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
   };
   const h = hover === null ? null : months[hover];
 
+  // Left for the year after (none after this one), right for the year before.
+  const body = useRef<HTMLDivElement>(null);
+  const swipe = usePeriodSwipe(body, (step) => {
+    const next = year + step;
+    return next > thisYear || next < FIRST_YEAR ? null : yearHref(next, thisYear);
+  });
+
   return (
-    <div className="space-y-3.5 px-4 pb-6 pt-3">
+    <div className="space-y-3.5 px-4 pb-6 pt-3" {...swipe.bind}>
       <Link href="/dashboard" className="-mb-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700">
         <ArrowLeft className="h-3.5 w-3.5" /> {t("বিশ্লেষণ", "Analytics")}
       </Link>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold text-slate-900">{t("বছরের হিসাব", "Year in review")}</h2>
         <div className="flex items-center gap-1">
-          <Link href={`/year?y=${year - 1}`} aria-label={t("আগের বছর", "Previous year")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+          <Link href={yearHref(year - 1, thisYear)} replace scroll={false} onClick={swipe.arrow(-1)} aria-label={t("আগের বছর", "Previous year")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
             <ChevronLeft className="h-4 w-4" />
           </Link>
           <span className="font-num min-w-12 text-center text-sm font-bold text-slate-700">{lang === "en" ? year : bn(year).replace(/,/g, "")}</span>
           {year < thisYear ? (
-            <Link href={`/year?y=${year + 1}`} aria-label={t("পরের বছর", "Next year")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+            <Link href={yearHref(year + 1, thisYear)} replace scroll={false} onClick={swipe.arrow(1)} aria-label={t("পরের বছর", "Next year")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
               <ChevronRight className="h-4 w-4" />
             </Link>
           ) : (
@@ -77,6 +91,7 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
         </div>
       </div>
 
+      <div ref={body} className="touch-pan-y space-y-3.5">
       {rows.length === 0 ? (
         <div className="rounded-3xl border border-slate-200/70 bg-white p-8 text-center text-sm text-slate-500">{t("এই বছরে কোনো হিসাব নেই", "Nothing recorded this year")}</div>
       ) : (
@@ -220,6 +235,7 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
           )}
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -72,13 +72,13 @@ export function useAppUI() {
 export default function AppUIProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; from?: EditableTx; queued?: QueuedItem; key: number } | null>(null);
-  const [toastMsg, setToastMsg] = useState<{ text: string; action?: ToastAction } | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ text: string; action?: ToastAction; id: number } | null>(null);
   const [ask, setAsk] = useState<Confirm | null>(null);
   const [asking, startAsk] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toast = useCallback((message: string, action?: ToastAction) => {
-    setToastMsg({ text: message, action });
+    setToastMsg({ text: message, action, id: Date.now() });
     if (timer.current) clearTimeout(timer.current);
     // Longer messages (budget warnings), and ones with a button to reach, stay up longer.
     timer.current = setTimeout(() => setToastMsg(null), action ? 6000 : message.length > 40 ? 5000 : 2400);
@@ -154,7 +154,14 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
         }`}
       >
         {toastMsg && (
-          <div className="flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:max-w-88">
+          <SwipeAway
+            key={toastMsg.id}
+            onGone={() => {
+              if (timer.current) clearTimeout(timer.current);
+              setToastMsg(null);
+            }}
+            className="flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:max-w-88"
+          >
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <span>{toastMsg.text}</span>
             {toastMsg.action && (
@@ -169,7 +176,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
                 {toastMsg.action.label}
               </button>
             )}
-          </div>
+          </SwipeAway>
         )}
       </div>
     </Ctx.Provider>
@@ -803,6 +810,71 @@ export function WalletChoice<V extends WalletId | "none" = WalletId>({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A toast that can be pushed off sideways, as Android's snackbars can: it follows the finger, and
+ * past a third of its width (or on a quick flick) slides out and is gone; less, and it comes back.
+ * A tap on its button still works: only a sideways push takes the touch.
+ */
+function SwipeAway({ onGone, className, children }: { onGone: () => void; className: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number; t: number; dx: number; side: boolean | null } | null>(null);
+
+  const back = (el: HTMLElement) => {
+    el.style.transition = "transform 200ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms";
+    el.style.transform = "";
+    el.style.opacity = "";
+  };
+
+  return (
+    <div
+      ref={box}
+      data-no-ripple
+      className={`pointer-events-auto touch-pan-y select-none ${className}`}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse") return;
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0, side: null };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        const el = box.current;
+        if (!d || !el || e.pointerId !== d.id) return;
+        const dx = e.clientX - d.x;
+        if (d.side === null) {
+          if (Math.abs(dx) < 8 && Math.abs(e.clientY - d.y) < 8) return;
+          d.side = Math.abs(dx) > Math.abs(e.clientY - d.y);
+          if (d.side) el.setPointerCapture(e.pointerId);
+        }
+        if (!d.side) return;
+        d.dx = dx;
+        el.style.transition = "none";
+        el.style.transform = `translateX(${dx}px)`;
+        el.style.opacity = String(Math.max(0, 1 - Math.abs(dx) / el.offsetWidth));
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        const el = box.current;
+        drag.current = null;
+        if (!d?.side || !el) return;
+        const speed = d.dx / Math.max(1, e.timeStamp - d.t);
+        if (Math.abs(d.dx) < el.offsetWidth / 3 && !(Math.abs(d.dx) > 24 && Math.abs(speed) > 0.5)) return back(el);
+        const off = (d.dx < 0 ? -1 : 1) * (el.offsetWidth + 40);
+        const out = el.animate([{ transform: `translateX(${d.dx}px)`, opacity: el.style.opacity }, { transform: `translateX(${off}px)`, opacity: 0 }], {
+          duration: 160,
+          easing: "cubic-bezier(0.3, 0, 1, 1)",
+          fill: "forwards",
+        });
+        out.onfinish = onGone;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        if (box.current) back(box.current);
+      }}
+    >
+      {children}
     </div>
   );
 }
