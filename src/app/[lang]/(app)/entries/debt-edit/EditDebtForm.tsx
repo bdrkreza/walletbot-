@@ -22,8 +22,12 @@ export interface DebtDefaults {
 
 const initial: DebtEditState = { message: "" };
 
-const field =
-  "h-12 w-full rounded-2xl border border-line bg-card px-4 outline-none focus:border-brand";
+// A field is one box with its small label inside, above what is typed: half the height of a
+// label over a box, so the whole form fits above the keyboard.
+const box =
+  "flex h-14 min-w-0 flex-col justify-center rounded-2xl border border-line bg-card px-3 focus-within:border-brand";
+const boxLabel = "text-xs text-muted";
+const boxInput = "w-full min-w-0 bg-transparent font-semibold outline-none";
 
 /**
  * The form to change a due. On its own page it goes back to the dues when saved. In a sheet over
@@ -44,11 +48,8 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
     if (state.ok) done();
   }, [state]);
 
-  const chip = (on: boolean) =>
-    `min-h-11 rounded-full px-4 text-sm font-semibold ${on ? "bg-brand text-white" : "border border-line bg-card text-foreground"}`;
-
   return (
-    <form autoComplete="off" action={action} className={inSheet ? "flex flex-col gap-4 px-5 pt-4" : "flex flex-col gap-5"}>
+    <form autoComplete="off" action={action} className={inSheet ? "flex flex-col gap-2.5 px-5 pt-4" : "flex flex-col gap-2.5"}>
       <input type="hidden" name="id" value={debt.id} />
       <input type="hidden" name="direction" value={direction} />
       <input type="hidden" name="wallet" value={wallet} />
@@ -57,73 +58,60 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
       <div role="group" aria-label={t("ধরন", "Type")} className="grid grid-cols-2 gap-2">
         {(
           [
-            ["lent", t("ধার দিয়েছি", "I lent"), t("আমি পাব", "I'll receive")],
-            ["borrowed", t("ধার নিয়েছি", "I borrowed"), t("আমি দেব", "I'll pay")],
+            ["lent", t("ধার দিয়েছি", "I lent")],
+            ["borrowed", t("ধার নিয়েছি", "I borrowed")],
           ] as const
-        ).map(([value, label, hint]) => (
+        ).map(([value, label]) => (
           <button
             key={value}
             type="button"
             aria-pressed={direction === value}
             onClick={() => setDirection(value)}
-            className={`flex min-h-14 flex-col items-center justify-center rounded-3xl ${
-              direction === value
-                ? "bg-brand text-white"
-                : "border border-line bg-card text-foreground"
+            className={`min-h-11 rounded-2xl font-bold ${
+              direction === value ? "bg-brand text-white" : "border border-line bg-card text-foreground"
             }`}
           >
-            <span className="font-semibold">{label}</span>
-            <span className="text-xs opacity-80">{hint}</span>
+            {label}
           </button>
         ))}
       </div>
 
-      <div>
-        <label htmlFor="amount" className="mb-1.5 block text-sm font-semibold">
-          {t("টাকার অঙ্ক", "Amount")}
-        </label>
-        <div className="flex h-14 items-center rounded-2xl border border-line bg-card px-4 focus-within:border-brand">
-          <span className="text-xl text-muted">৳</span>
-          <input
-            id="amount"
-            name="amount"
-            type="text"
-            inputMode="decimal"
-            defaultValue={debt.amount}
-            placeholder="0"
-            required
-            className="ml-2 w-full bg-transparent text-2xl font-bold outline-none"
-          />
+      <div className="grid grid-cols-2 gap-2">
+        <div className={box}>
+          <label htmlFor="amount" className={boxLabel}>
+            {t("টাকার অঙ্ক (৳)", "Amount (৳)")}
+          </label>
+          <input id="amount" name="amount" type="text" inputMode="decimal" defaultValue={debt.amount} placeholder="0" required className={boxInput} />
         </div>
-      </div>
-
-      <div>
-        <label htmlFor="person" className="mb-1.5 block text-sm font-semibold">
-          {t("কার সাথে", "With whom")}
-        </label>
-        <div className="flex gap-2">
-          <input
-            ref={personRef}
-            id="person"
-            name="person"
-            type="text"
-            maxLength={60}
-            defaultValue={debt.person}
-            placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")}
-            required
-            className={field}
-          />
+        {/* The contacts button sits inside the name's box, where the phone has one. */}
+        <div className="flex h-14 min-w-0 items-center rounded-2xl border border-line bg-card pl-3 focus-within:border-brand">
+          <div className="flex min-w-0 flex-1 flex-col justify-center">
+            <label htmlFor="person" className={boxLabel}>
+              {t("কার সাথে", "With whom")}
+            </label>
+            <input
+              ref={personRef}
+              id="person"
+              name="person"
+              type="text"
+              maxLength={60}
+              defaultValue={debt.person}
+              placeholder={t("নাম", "Name")}
+              required
+              className={boxInput}
+            />
+          </div>
           <ContactButton
             onPick={([n]) => {
               if (personRef.current) personRef.current.value = n;
             }}
-            className="w-12 ring-1 ring-slate-200"
+            className="h-11 w-11"
           />
         </div>
       </div>
 
-      <div>
-        <label htmlFor="note" className="mb-1.5 block text-sm font-semibold">
+      <div className={box}>
+        <label htmlFor="note" className={boxLabel}>
           {t("বিবরণ", "Note")}
         </label>
         <input
@@ -133,48 +121,47 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
           maxLength={100}
           defaultValue={debt.note}
           placeholder={t("যেমন: বাসা ভাড়ার জন্য", "e.g. For house rent")}
-          className={field}
+          className={boxInput}
         />
       </div>
 
-      {/* The two dates side by side: when it was, and when it is to come back. */}
-      <div>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="min-w-0">
-            <label htmlFor="date" className="mb-1.5 block text-sm font-semibold">
-              {t("তারিখ", "Date")}
-            </label>
-            <input id="date" name="date" type="date" defaultValue={debt.date} required className={`${field} px-3`} />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="dueOn" className="mb-1.5 block text-sm font-semibold">
-              {t("ফেরতের তারিখ", "Pay-back date")}
-            </label>
-            <input id="dueOn" name="dueOn" type="date" defaultValue={debt.dueOn} className={`${field} px-3`} />
-          </div>
+      {/* The two dates side by side: when it was, and when it is to come back (a reminder that day). */}
+      <div className="grid grid-cols-2 gap-2">
+        <div className={box}>
+          <label htmlFor="date" className={boxLabel}>
+            {t("তারিখ", "Date")}
+          </label>
+          <input id="date" name="date" type="date" defaultValue={debt.date} required className={boxInput} />
         </div>
-        <p className="mt-1.5 text-xs text-muted">{t("ফেরতের তারিখ দিলে সেদিন মনে করিয়ে দেওয়া হবে। না দিলেও চলে।", "With a pay-back date you get a reminder that day. It can be left empty.")}</p>
+        <div className={box}>
+          <label htmlFor="dueOn" className={boxLabel}>
+            {t("ফেরতের তারিখ", "Pay-back date")}
+          </label>
+          <input id="dueOn" name="dueOn" type="date" defaultValue={debt.dueOn} className={boxInput} />
+        </div>
       </div>
 
-      <div>
-        <span id="wallet-label" className="mb-1.5 block text-sm font-semibold">
-          {direction === "lent" ? t("কোন ওয়ালেট থেকে দিয়েছেন", "Lent from which wallet") : t("কোন ওয়ালেটে এসেছে", "Came into which wallet")}
-        </span>
-        <div role="radiogroup" aria-labelledby="wallet-label" className="flex flex-wrap gap-2" onKeyDown={(e) => radioKeys(e)}>
-          {[...WALLETS.map((w) => [w.id as string, walletLabel(w, lang)] as const), ["", t("ওয়ালেটে নয়", "No wallet")] as const].map(([id, label]) => (
-            <button
-              key={id || "none"}
-              type="button"
-              role="radio"
-              aria-checked={wallet === id}
-              tabIndex={wallet === id ? 0 : -1}
-              onClick={() => setWallet(id)}
-              className={chip(wallet === id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      {/* The wallets in one track, the picked one raised: one row however many there are. */}
+      <div
+        role="radiogroup"
+        aria-label={direction === "lent" ? t("কোন ওয়ালেট থেকে দিয়েছেন", "Lent from which wallet") : t("কোন ওয়ালেটে এসেছে", "Came into which wallet")}
+        className="grid grid-cols-5 gap-1 rounded-2xl bg-slate-100 p-1"
+        onKeyDown={(e) => radioKeys(e)}
+      >
+        {[...WALLETS.map((w) => [w.id as string, walletLabel(w, lang), ""] as const), ["", t("নয়", "None"), t("ওয়ালেটে নয়", "No wallet")] as const].map(([id, label, full]) => (
+          <button
+            key={id || "none"}
+            type="button"
+            role="radio"
+            aria-checked={wallet === id}
+            aria-label={full || undefined}
+            tabIndex={wallet === id ? 0 : -1}
+            onClick={() => setWallet(id)}
+            className={`min-h-11 truncate rounded-xl px-1 text-sm ${wallet === id ? "bg-white font-bold text-slate-900 shadow-sm" : "font-semibold text-slate-600"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {state.message && (
@@ -187,8 +174,8 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
         {...(inSheet ? { "data-sheet-footer": true } : {})}
         className={
           inSheet
-            ? "sticky bottom-0 -mx-5 grid grid-cols-2 gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
-            : "grid grid-cols-2 gap-2"
+            ? "sticky bottom-0 -mx-5 mt-1.5 grid grid-cols-2 gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
+            : "mt-2.5 grid grid-cols-2 gap-2"
         }
       >
         {onCancel ? (
