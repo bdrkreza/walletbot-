@@ -54,7 +54,7 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
   /** A polite nudge to the one who owes: what for, how much, and since when. */
   const remindText = (d: Debt) =>
     t(
-      `${d.person}, ${shortDate(d.occurred_on, "bn")} তারিখের ${d.note ? `"${d.note}" বাবদ ` : ""}${money(d.amount)} টাকা এখনো বাকি আছে।${d.due_on ? ` ফেরতের তারিখ ${shortDate(d.due_on, "bn")}।` : ""} সময় করে দিয়ে দিলে ভালো হয়। ধন্যবাদ।`,
+      `${d.person}, ${shortDate(d.occurred_on, "bn")} তারিখের ${d.note ? `"${d.note}" বাবদ ` : ""}${money(d.amount)} এখনো বাকি আছে।${d.due_on ? ` ফেরতের তারিখ ${shortDate(d.due_on, "bn")}।` : ""} সময় করে দিয়ে দিলে ভালো হয়। ধন্যবাদ।`,
       `Hi ${d.person}, a reminder that ${money(d.amount)}${d.note ? ` for "${d.note}"` : ""} from ${shortDate(d.occurred_on, "en")} is still due.${d.due_on ? ` It was to come back by ${shortDate(d.due_on, "en")}.` : ""} Thank you.`,
     );
   /** Everything still open with one person, a line each, and what it comes to. */

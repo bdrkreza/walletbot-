@@ -40,11 +40,12 @@ Features (route → what it does):
 | `/dashboard`, `/calendar`, `/year` | Analytics, a calendar of spending, the year at a glance |
 | `/budget`, `/events` | Monthly and category budgets; budgets for occasions (Eid, a wedding, a trip) |
 | `/balance` | Wallets (cash, bKash, Nagad, bank), transfers between them, low-balance alerts |
-| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); a due pressed and held, or its three dots in the list, opens a sheet with its details, one main button and edit and delete (`DueSheet`); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`) |
+| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); a due pressed and held, or its three dots in the list, opens a sheet with its details, one main button and edit and delete (`DueSheet`); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`); money still to come can be asked for with a ready message, and a person's open dues sent to them as one account (`shareText`); the two totals at the top filter the list; older settled dues come with `?old=1` |
 | `/emi` | Installments (কিস্তি) |
 | `/split` | Split a bill: your share as an expense, the others' shares as dues |
 | `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
 | `/goals` | Savings goals |
+| `/worth` | Net worth: wallets, assets written down (savings, gold, property), and dues |
 | `/zakat` | Zakat calculator |
 | `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
 | `/search` | Search and filters (text, kind, wallet, category, amount, dates, `#tags`), kept in the URL |
@@ -52,7 +53,7 @@ Features (route → what it does):
 | `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, backup/restore, export, install, version |
 | `/report` | Printable monthly report (outside the `(app)` shell) |
 | `/login`, `/reset-password` | Google, email + password, phone + password, passkey |
-| `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due (the dues screen opens the same due form, `EditDebtForm`, in a sheet over the list) |
+| `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due (the dues screen opens the same due form, `EditDebtForm`, in a sheet over the list); an entry can keep a photo of its receipt (`ReceiptPhoto`, `/api/receipt-photo`) |
 
 ## Stack
 
@@ -77,10 +78,11 @@ src/
     globals.css               Tailwind, theme variables, the dark-mode overrides, skeleton animation
     api/                      Route handlers (not language-prefixed)
       parse/  receipt/        text / photo → entries to confirm (AI, guarded)
+      receipt-photo/          keep or remove the photo of an entry's receipt (private `receipts` bucket)
       entries/                bulk insert of confirmed entries
       import/ export/ backup/ CSV import, CSV export, JSON backup and restore
       push/                   save or remove this phone's push subscription
-      cron/reminder/          nightly push; needs CRON_SECRET, uses the service role
+      cron/reminder/          nightly push (nothing written today; repeating expenses due tomorrow; the month's summary on its last night); needs CRON_SECRET, uses the service role
       version/                deployed build, for the update notice
       offline-sync/           entries saved offline, sent by the service worker (Background Sync)
     auth/                     callback (OAuth), confirm (email links), signout
@@ -120,7 +122,7 @@ Key `lib/` modules:
   `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
 - `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
 - `app-lock.ts`, `theme.ts`: browser-only settings, with inline scripts that run before first paint.
-- `notifications.ts`, `budget-alert.ts`, `low-balance.ts`, `dues.ts`, `unusual.ts`: the warnings
+- `notifications.ts`, `budget-alert.ts`, `low-balance.ts`, `dues.ts`, `unusual.ts`, `month-summary.ts` (the month just ended, on Home in a new month's first days), `charges.ts` (the usual cash-out charge, offered in the transfer form): the warnings
   and the bell's notifications. `recurring.ts`, `salary.ts`, `installments.ts`, `events.ts`, `tags.ts`,
   `csv-import.ts`, `backup.ts`: the features their names say.
 - `supabase/server.ts` (per request, with cookies), `client.ts` (browser), `admin.ts`
@@ -161,7 +163,8 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
   `settled_wallet`, `settled_at`, `part_of` (shared by the pieces of a due paid back in parts: the id of the due they were cut from; a key, not a reference).
 - `transfers` (between wallets, with an optional charge saved as an expense), `wallet_balances`
   (set amounts + `low_at`) and the `wallet_totals()` function.
-- `user_settings` (monthly budget, salary), `recurring`, `goals`, `installments`, `event_budgets`.
+- `user_settings` (monthly budget, salary), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`), `installments`, `event_budgets`.
+- `transactions.receipt_path`: where the receipt's photo is in the private storage bucket `receipts` (`<user id>/<entry id>.jpg`; own folder only).
 - `chat_messages` (chat history and pending entry cards), `notifications` (bell), `push_subscriptions`
   (`claim_push_subscription()`; endpoints limited to known push hosts, `lib/push-hosts.ts`).
 - `ai_usage` (`claim_ai_use()`), `account_recovery`, `reset_lookups` (`claim_reset_lookup()`).
