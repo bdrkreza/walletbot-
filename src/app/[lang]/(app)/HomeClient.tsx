@@ -601,7 +601,8 @@ export default function HomeClient({
         </button>
       )}
 
-      {/* The month just ended, in a few figures (a new month's first days only) */}
+      {/* The month just ended, in a few figures (a new month's first days only). Spending only:
+          income, and what was left of it, stay off this screen. */}
       {lastMonth && (
         <Link href={`/dashboard?m=${lastMonth.month}`} className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700" aria-hidden="true">
@@ -610,8 +611,7 @@ export default function HomeClient({
           <span className="min-w-0 flex-1 text-[11px] text-emerald-800">
             <span className="block text-xs font-bold text-emerald-900">{t(`${monthLabel(lastMonth.month, lang)} কেমন গেল`, `How ${monthLabel(lastMonth.month, lang)} went`)}</span>
             <span className="block">
-              {t("আয়", "In")} <span className="font-num font-bold">{money(lastMonth.income)}</span> · {t("খরচ", "Out")} <span className="font-num font-bold">{money(lastMonth.expense)}</span> ·{" "}
-              {lastMonth.income >= lastMonth.expense ? t("বেঁচেছে", "Left") : t("ঘাটতি", "Short")} <span className="font-num font-bold">{money(Math.abs(lastMonth.income - lastMonth.expense))}</span>
+              {t("খরচ", "Spent")} <span className="font-num font-bold">{money(lastMonth.expense)}</span>
             </span>
             {lastMonth.top && (
               <span className="block truncate">

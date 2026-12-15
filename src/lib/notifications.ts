@@ -48,8 +48,11 @@ export const lowBalanceEvent = (month: string, wallet: string, balance: number, 
   data: { wallet, balance, low },
 });
 
-/** A month's summary, made on its last night (by /api/cron/reminder). */
-export const monthEvent = (month: string, income: number, expense: number): NoticeEvent => ({ key: `month:${month}`, kind: "month", data: { month, income, expense } });
+/**
+ * A month's summary, made on its last night (by /api/cron/reminder). Spending only: a notice is
+ * read on the lock screen and over a shoulder, so income is neither kept in it nor shown.
+ */
+export const monthEvent = (month: string, expense: number): NoticeEvent => ({ key: `month:${month}`, kind: "month", data: { month, expense } });
 
 /** Repeating expenses that fall due on `date` (tomorrow, when made by /api/cron/reminder). */
 export const billEvent = (date: string, first: string, count: number, total: number): NoticeEvent => ({ key: `bill:${date}`, kind: "bill", data: { date, first, count, total } });
@@ -128,18 +131,13 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         tone: "amber",
       };
     }
-    case "month": {
-      const left = num(d.income) - num(d.expense);
+    case "month":
       return {
         title: t(`${monthLabel(str(d.month), lang)} কেমন গেল`, `How ${monthLabel(str(d.month), lang)} went`),
-        body: t(
-          `আয় ${taka(num(d.income), lang)}, খরচ ${taka(num(d.expense), lang)}, ${left >= 0 ? "বেঁচেছে" : "ঘাটতি"} ${taka(Math.abs(left), lang)}`,
-          `In ${taka(num(d.income), lang)}, out ${taka(num(d.expense), lang)}, ${left >= 0 ? "left" : "short"} ${taka(Math.abs(left), lang)}`,
-        ),
+        body: t(`এ মাসে খরচ ${taka(num(d.expense), lang)}`, `Spent ${taka(num(d.expense), lang)} in the month`),
         href: `/dashboard?m=${str(d.month)}`,
-        tone: left >= 0 ? "emerald" : "rose",
+        tone: "emerald",
       };
-    }
     default:
       return {
         title: t("সেদিন কোনো খরচ হয়েছিল?", "Anything spent that day?"),
