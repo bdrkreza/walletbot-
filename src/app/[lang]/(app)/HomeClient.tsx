@@ -58,10 +58,10 @@ import { dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId
 import { matchesQuery } from "@/lib/tx-match";
 import type { Unusual } from "@/lib/unusual";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
-import { deleteTx } from "./entry-actions";
 import { deleteTransfer } from "./transfer-actions";
 import { useBackClose } from "@/lib/use-back-close";
 import SwipeRow from "@/components/SwipeRow";
+import { useDeleteEntry } from "@/components/use-delete-entry";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
@@ -352,17 +352,8 @@ export default function HomeClient({
     });
   }
 
-  function askDelete(r: TxRow) {
-    confirm({
-      title: t("মুছে ফেলবেন?", "Delete this?"),
-      message: t("আপনি কি নিশ্চিতভাবে এটি মুছতে চান?", "Are you sure you want to delete this?"),
-      confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => {
-        const res = await deleteTx(r.id);
-        toast(res.message);
-      },
-    });
-  }
+  const deleteEntry = useDeleteEntry();
+  const askDelete = (r: TxRow) => deleteEntry(r.id);
 
   return (
     <div className="space-y-4 px-4 pb-6 pt-3.5">

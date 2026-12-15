@@ -8,6 +8,8 @@ import { useAppUI } from "@/components/AppUI";
 import FileLink from "@/components/FileLink";
 import RangeCalendar from "@/components/RangeCalendar";
 import { Sheet } from "@/components/Sheet";
+import SwipeRow from "@/components/SwipeRow";
+import { useDeleteEntry } from "@/components/use-delete-entry";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -45,6 +47,18 @@ export default function SearchClient({
   const lang = useLang();
   const catalog = useCatalog();
   const { openEntry } = useAppUI();
+  const deleteEntry = useDeleteEntry();
+  const editTx = (row: TxRow) =>
+    openEntry(row.kind, {
+      id: row.id,
+      kind: row.kind,
+      amount: row.amount,
+      category: catOf(row),
+      sub: row.sub,
+      wallet: row.wallet,
+      date: row.occurred_on,
+      note: row.note ?? "",
+    });
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -290,24 +304,18 @@ export default function SearchClient({
         dayList.map(([day, items]) => (
           <section key={day}>
             <h3 className="mb-1.5 px-1 text-[11px] font-bold text-slate-500">{dayLabel(day, lang)}</h3>
-            <ul className="card-shadow divide-y divide-slate-100 rounded-2xl border border-slate-900/6 bg-white">
+            <ul className="card-shadow divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-900/6 bg-white">
               {items.map((it) =>
                 it.kind === "tx" ? (
                   <li key={it.row.id}>
+                    {/* Tap or push right to edit; push left to delete (still asked first). */}
+                    <SwipeRow
+                      onEdit={() => editTx(it.row)}
+                      onDelete={() => deleteEntry(it.row.id)}
+                    >
                     <button
                       type="button"
-                      onClick={() =>
-                        openEntry(it.row.kind, {
-                          id: it.row.id,
-                          kind: it.row.kind,
-                          amount: it.row.amount,
-                          category: catOf(it.row),
-                          sub: it.row.sub,
-                          wallet: it.row.wallet,
-                          date: it.row.occurred_on,
-                          note: it.row.note ?? "",
-                        })
-                      }
+                      onClick={() => editTx(it.row)}
                       className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50"
                     >
                       <CatIcon name={catOf(it.row)} size="sm" />
@@ -324,6 +332,7 @@ export default function SearchClient({
                         {money(it.row.amount)}
                       </span>
                     </button>
+                    </SwipeRow>
                   </li>
                 ) : (
                   <li key={it.row.id} className="flex items-center gap-3 px-3.5 py-2.5">

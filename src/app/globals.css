@@ -226,6 +226,15 @@
   }
 }
 
+/* ---------- Recent apps: the app blurred while away (components/PrivacyBlur.tsx) ---------- */
+/* So the phone's picture of it in recent apps shows no balances. Phones only: on a computer the
+   window losing focus to another one is no reason to hide it. */
+@media (pointer: coarse) {
+  html[data-away] [data-app-shell] {
+    filter: blur(24px);
+  }
+}
+
 /* ---------- Bottom nav: the lit tab's pill (components/BottomNav.tsx) ---------- */
 /* As in Android's own bar: the pill behind the lit tab's icon opens out from its middle, and the
    one left behind closes into it. Drawn behind the icon, so the icon itself doesn't stretch. */

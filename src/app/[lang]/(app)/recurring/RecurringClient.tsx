@@ -9,6 +9,7 @@ import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
+import SwipeRow from "@/components/SwipeRow";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
 import { bn, money, shiftMonth, shortDate } from "@/lib/format";
@@ -85,11 +86,13 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
           <p className="mt-0.5 text-[11px] text-slate-400">{t("নিচের বোতামে যোগ করুন", "Add one with the button below")}</p>
         </div>
       ) : (
-        <ul className={`${CARD} divide-y divide-slate-100`}>
+        <ul className={`${CARD} divide-y divide-slate-100 overflow-hidden`}>
           {items.map((r) => {
             const title = r.note || catalog.subName(r.category, r.sub, lang) || nameIn(r.category, lang);
             return (
-              <li key={r.id} className={`flex items-center gap-3 px-3.5 py-3 ${r.active ? "" : "opacity-55"}`}>
+              <li key={r.id}>
+                {/* Pushed right to edit, left to delete (still asked first), as its buttons do. */}
+                <SwipeRow onEdit={() => setEditing(r)} onDelete={() => remove(r)} className={`flex items-center gap-3 px-3.5 py-3 ${r.active ? "" : "opacity-55"}`}>
                 <CatIcon name={r.category} size="lg" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-slate-900">{title}</p>
@@ -122,6 +125,7 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
                   {r.kind === "income" ? "+" : "-"}
                   {money(r.amount)}
                 </span>
+                </SwipeRow>
               </li>
             );
           })}
