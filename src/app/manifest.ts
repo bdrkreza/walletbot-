@@ -26,6 +26,13 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    // Shown in the install sheet on Android, so people see the app before adding it. Made from demo
+    // data (no one's real name or money): these files are public. 1080x2340, a phone at 540x1170.
+    screenshots: [
+      { src: "/screenshots/home.png", sizes: "1080x2340", type: "image/png", form_factor: "narrow", label: "মাসের আয়, খরচ আর ওয়ালেট এক জায়গায় · Your month, wallets and spending at a glance" },
+      { src: "/screenshots/chat.png", sizes: "1080x2340", type: "image/png", form_factor: "narrow", label: "লিখে বা বলে হিসাব, AI সাজিয়ে দেয় · Type or speak, AI turns it into entries" },
+      { src: "/screenshots/dashboard.png", sizes: "1080x2340", type: "image/png", form_factor: "narrow", label: "কোন খাতে কত খরচ · Where your money goes" },
+    ],
     // Long-press the app icon: straight to adding an entry. In both languages: the manifest is one
     // file for everyone, made before the app knows which language a user picked.
     shortcuts: [
