@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { setIconBadge } from "@/lib/badge";
+import { setHeaderScrolled } from "@/lib/status-bar";
 import { markNotificationsSeen } from "@/app/[lang]/(app)/notification-actions";
 import { bn, currentMonth, isMonth, shiftMonth, shortMonth } from "@/lib/format";
 import { noticeTime, noticeView, type Notice, type NoticeKind, type NoticeView } from "@/lib/notifications";
@@ -65,7 +66,24 @@ export default function HeaderBar({
   // The same number on the app's icon, cleared once the bell has been opened.
   useEffect(() => setIconBadge(count), [count]);
 
-  if (AI_PATHS.includes(pathname)) return null;
+  // Flat while the screen is at its top; raised (a tint, and the status bar with it) once it is
+  // scrolled, so it reads as a bar the screen slides under, as Android's top bars do. Checked
+  // again on each screen, which ScrollMemory may bring back scrolled.
+  const [scrolled, setScrolled] = useState(false);
+  const ai = AI_PATHS.includes(pathname);
+  useEffect(() => {
+    const main = document.querySelector<HTMLElement>("main[data-pull]");
+    if (!main || ai) return;
+    const check = () => setScrolled(main.scrollTop > 2);
+    check();
+    main.addEventListener("scroll", check, { passive: true });
+    return () => main.removeEventListener("scroll", check);
+  }, [pathname, ai]);
+  const raised = scrolled && !ai;
+  useEffect(() => setHeaderScrolled(raised), [raised]);
+  useEffect(() => () => setHeaderScrolled(false), []);
+
+  if (ai) return null;
 
   function openBell() {
     // Already seen on this visit: nothing is new any more, though the list still says unread.
@@ -83,7 +101,10 @@ export default function HeaderBar({
   // Named for page transitions (globals.css): it holds still above the screens fading under it.
   return (
     <>
-      <header style={{ viewTransitionName: "app-header" }} className="relative z-20 shrink-0 touch-none border-b border-slate-100 bg-white/82 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-[14px] backdrop-saturate-[1.4]">
+      <header
+        style={{ viewTransitionName: "app-header" }}
+        data-scrolled={raised || undefined}
+        className="relative z-20 shrink-0 touch-none border-b border-slate-100 bg-white/82 transition-[background-color,border-color,box-shadow] duration-200 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-[14px] backdrop-saturate-[1.4]">
         <div className="flex items-center justify-between gap-2">
           <Link href="/account" aria-label={`${t("অ্যাকাউন্ট খুলুন", "Open account")}${name ? `: ${name}` : ""}`} className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-700 text-base font-bold text-white shadow-sm">

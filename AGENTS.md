@@ -113,7 +113,9 @@ Key `lib/` modules:
 - `offline-queue.ts` + `components/OfflineSync.tsx`: entries saved offline, sent later with
   client-made UUIDs so a resend saves once. The list lives in localStorage; a copy goes to
   IndexedDB (`idb-kv.ts`) for the service worker, which sends it through `/api/offline-sync` on a
-  Background Sync when the app is closed, and notes the ids it sent for the app to take off.
+  Background Sync when the app is closed, and notes the ids it sent for the app to take off. On an installed
+  app it also asks for a daily Periodic Background Sync (`askForDailyWarm`, `lib/offline-pages.ts`)
+  that keeps the main pages fresh offline.
 - `ai-guard.ts`: per-account hourly and daily AI caps (`claim_ai_use` in the database).
   `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
 - `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
@@ -145,7 +147,8 @@ with `replace`, so back from any tab goes to Home and back from Home leaves the 
 open tab scrolls it to the top.
 Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
 sideways to edit or delete; `onLongPress` opens the row's menu on press and hold or right-click), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
-`ContactButton.tsx` (names from the phone's contacts).
+`ContactButton.tsx` (names from the phone's contacts). The calendar turns its month by a sideways swipe (`useMonthSwipe`
+in `CalendarClient.tsx`), replacing the address so back still goes Home.
 
 ## Data model (Supabase, all tables RLS "own rows only")
 
@@ -210,6 +213,8 @@ migration has run, as `queries.ts` does for optional columns.
     the ripple already answers those.
   - A screen whose top isn't the header needs its colour in `PATH_BARS` (`lib/status-bar.ts`).
     So does a changed header colour, in `BARS`, or the status bar and the screen stop matching.
+    The header turns tinted once the screen under it is scrolled (`header[data-scrolled]` in
+    `globals.css`, `BARS.raised`): change both together.
   - Only `HeaderBar` and `BottomNav` carry the view-transition names `app-header` and `app-nav`.
     A second element with either name stops every page transition.
   - Leave things out with `data-no-ripple`, `data-no-pull` or `data-no-swipe`. Set `enterKeyHint` on a
