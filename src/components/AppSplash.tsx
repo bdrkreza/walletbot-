@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { addScrim, SPLASH } from "@/lib/status-bar";
 
 /** From the time the page started loading, how long the splash shows at least, so it doesn't flash. */
 const AT_LEAST_MS = 700;
@@ -9,7 +10,8 @@ const FADE_MS = 250;
 /**
  * Opening the installed app, Android first shows its own splash (the manifest's background and
  * the icon in a circle), which can't move. This takes over in the same place, the same icon on the
- * app's background, with a ring turning around it while the app gets ready, then fades out.
+ * same background (SPLASH, dark in both themes as the manifest's is), with a ring turning around it
+ * while the app gets ready, then fades out to the app in its own theme.
  * Installed app only (.app-splash in globals.css), and once: the layout stays as pages change.
  */
 export default function AppSplash() {
@@ -17,9 +19,16 @@ export default function AppSplash() {
 
   useEffect(() => {
     const wait = Math.max(0, AT_LEAST_MS - performance.now());
-    const fade = setTimeout(() => setPhase("fading"), wait);
+    // The status bar stays the splash's colour while it shows (the theme script set it so before
+    // the first paint), then takes the screen's as the splash starts to fade.
+    const bar = matchMedia("(display-mode: standalone)").matches ? addScrim(SPLASH) : () => {};
+    const fade = setTimeout(() => {
+      bar();
+      setPhase("fading");
+    }, wait);
     const gone = setTimeout(() => setPhase("off"), wait + FADE_MS);
     return () => {
+      bar();
       clearTimeout(fade);
       clearTimeout(gone);
     };
@@ -30,8 +39,8 @@ export default function AppSplash() {
     <div aria-hidden="true" className={`app-splash ${phase === "fading" ? "app-splash-out" : ""}`}>
       <div className="relative flex h-60 w-60 items-center justify-center">
         <svg className="app-splash-ring absolute -inset-4" viewBox="0 0 100 100">
-          <circle cx="50" cy="50" r="48" fill="none" stroke="#d1fae5" strokeWidth="2" />
-          <circle cx="50" cy="50" r="48" fill="none" stroke="#12805a" strokeWidth="2" strokeLinecap="round" strokeDasharray="70 232" />
+          <circle cx="50" cy="50" r="48" fill="none" stroke="#1f3a30" strokeWidth="2" />
+          <circle cx="50" cy="50" r="48" fill="none" stroke="#34d399" strokeWidth="2" strokeLinecap="round" strokeDasharray="70 232" />
         </svg>
         {/* The app icon as Android crops it: the drawing of scripts/make-icons.mjs, its middle 88%. */}
         <svg viewBox="6 6 88 88" className="h-60 w-60 rounded-full">

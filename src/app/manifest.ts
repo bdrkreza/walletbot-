@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SPLASH } from "@/lib/status-bar";
 
 /** Makes the app installable: Add to Home screen on phones, Install on desktop Chrome and Edge. */
 export default function manifest(): MetadataRoute.Manifest {
@@ -23,14 +24,15 @@ export default function manifest(): MetadataRoute.Manifest {
     // these, and reads only one colour for light and dark alike. Light ones left that bar white
     // under the dark app; an installed app with black ones has a black bar on the same phone. So:
     // the colour of the app's bottom bar in dark mode, where the two then read as one. In light mode
-    // a dark button bar under the app is what many Android apps have. The splash screen shows it too.
+    // a dark button bar under the app is what many Android apps have. The splash screen shows it too,
+    // and the app's own opening screen continues in the same colour (SPLASH).
     // The status bar is unaffected: each screen sets it through <meta name="theme-color">.
-    background_color: "#121b18",
-    theme_color: "#121b18",
+    background_color: SPLASH,
+    theme_color: SPLASH,
     // The same for a phone in dark mode. Not in the manifest standard (nor in Next's type, hence the
     // spread), and Chrome doesn't read them yet (chrome://webapks shows "Dark theme color" empty).
     // When it does, the two above can go back to light (#f4f7f6) and each mode gets its own.
-    ...({ dark_theme_color: "#121b18", dark_background_color: "#121b18" } as object),
+    ...({ dark_theme_color: SPLASH, dark_background_color: SPLASH } as object),
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
