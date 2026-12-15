@@ -9,6 +9,25 @@ import { useAppUI } from "./AppUI";
 import { useT } from "./LangProvider";
 import { activeSlot, navWidgets, type NavWidgetInfo } from "./nav-widgets";
 
+/** The Navigation API's history list (Chrome), for the one question below. */
+type NavHistory = { canGoBack: boolean; currentEntry: { index: number } | null; entries: () => { url: string | null }[] };
+
+/** Whether the step back in this tab's history is plain Home (not Home with a sheet asked open). */
+function backIsHome() {
+  const nav = (window as Window & { navigation?: NavHistory }).navigation;
+  if (!nav?.canGoBack || !nav.currentEntry) return false;
+  const url = nav.entries()[nav.currentEntry.index - 1]?.url;
+  if (!url) return false;
+  const prev = new URL(url);
+  return prev.origin === location.origin && !prev.search && /^\/((bn|en)\/?)?$/.test(prev.pathname);
+}
+
+/** Back to the top of the screen, as tapping the tab you are on does in Android apps. */
+function toTop() {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelector<HTMLElement>("main[data-pull]")?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+}
+
 /** The bar at the bottom of every screen, in the design and with the buttons chosen on the account page. */
 export default function BottomNav() {
   // The server can't know this phone's choice: it draws the usual bar, and the chosen one follows.
@@ -60,10 +79,30 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
       <Link
         key={i}
         href={w.href!}
+        // As in Android apps, back from any tab goes to Home, and back from Home leaves the app:
+        // moving between tabs takes the place of the screen before instead of adding to the
+        // history. Only Home's own buttons add a step, so back returns to it.
+        replace={pathname !== "/"}
         aria-label={label}
         aria-current={lit === i ? "page" : undefined}
-        // A light tick when moving to another screen; none for the one already open.
-        onClick={() => lit !== i && haptic("tap")}
+        onClick={(e) => {
+          // A new tab or window (Ctrl, Shift, middle click): the browser's own business.
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          // The screen already open: back to its top instead of loading it again.
+          if (pathname === w.href) {
+            e.preventDefault();
+            toTop();
+            return;
+          }
+          // A light tick when moving to another screen.
+          haptic("tap");
+          // Home when Home is the step before: go back to it, so the next back leaves the app
+          // instead of finding Home there a second time.
+          if (w.href === "/" && backIsHome()) {
+            e.preventDefault();
+            history.back();
+          }
+        }}
         className={className}
       >
         {children}
