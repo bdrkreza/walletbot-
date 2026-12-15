@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, ChevronDown, CircleSlash, List, Pencil, Plus, RotateCcw, Split, Trash2, Users } from "lucide-react";
+import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -11,6 +11,7 @@ import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { bn, money, shortDate } from "@/lib/format";
 import { radioKeys } from "@/lib/radio-keys";
+import { useBackClose } from "@/lib/use-back-close";
 import type { T } from "@/lib/i18n";
 import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
@@ -48,6 +49,9 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   /** One card a due, or one row a person with their dues under it. */
   const [view, setView] = useState<"list" | "people">("list");
   const [openPerson, setOpenPerson] = useState<string | null>(null);
+  /** The step whose menu (edit, delete) is open, in the people view. */
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  useBackClose(() => setMenuFor(null), menuFor !== null);
 
   /**
    * `paid` less than the due's amount: only that much came back (or was paid), and the rest stays
@@ -230,6 +234,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   // row above already. What is still open comes first, with a button that says what happened
   // ("পেয়েছি", "দিয়েছি"); what is settled follows as "৳১০০ ফেরত পেয়েছি", with the way to take it back.
   // The line between the dots is drawn by each step for its own height, so it never breaks.
+  // Edit and delete are behind the three dots (or press and hold), as on Home's rows.
   const dueSteps = (dues: Debt[]) => {
     const steps = [...dues].sort((a, b) => Number(a.settled) - Number(b.settled));
     return steps.map((d, i) => {
@@ -237,13 +242,10 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
       const state = d.settled ? null : dueState(d, today);
       const where = d.settled ? d.settled_wallet : d.wallet;
       const what = d.note || t("ধার/বাকি", "Due");
+      const edit = () => router.push(`/entries/debt-edit?id=${d.id}`);
       return (
-        <SwipeRow
-          key={d.id}
-          onEdit={() => router.push(`/entries/debt-edit?id=${d.id}`)}
-          onDelete={() => remove(d)}
-          className="flex gap-3 bg-slate-50 px-3.5"
-        >
+        <div key={d.id} className="relative">
+        <SwipeRow onEdit={edit} onDelete={() => remove(d)} onLongPress={() => setMenuFor(d.id)} className="flex gap-3 bg-slate-50 pl-3.5 pr-1.5">
           <div className="flex w-6 shrink-0 flex-col items-center" aria-hidden="true">
             <span className={`w-0.5 flex-none basis-2.5 ${i === 0 ? "" : "bg-slate-200"}`} />
             <span
@@ -270,14 +272,6 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                 {where && ` • ${walletLabel(walletMeta(where), lang)}`}
               </p>
               {d.due_on && !d.settled && <DueBadge state={state} date={shortDate(d.due_on, lang)} lent={isLent} />}
-              <div className="mt-1 flex gap-2.5">
-                <Link href={`/entries/debt-edit?id=${d.id}`} className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-blue-600">
-                  <Pencil className="h-3 w-3" /> {t("এডিট", "Edit")}
-                </Link>
-                <button type="button" onClick={() => remove(d)} className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-rose-600">
-                  <Trash2 className="h-3 w-3" /> {t("মুছুন", "Delete")}
-                </button>
-              </div>
             </div>
             {d.settled ? (
               <button
@@ -303,8 +297,60 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                 </button>
               </>
             )}
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuFor === d.id}
+              aria-label={t(`${what}: এডিট বা মুছুন`, `${what}: edit or delete`)}
+              onClick={() => setMenuFor(menuFor === d.id ? null : d.id)}
+              className="-ml-1.5 flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
           </div>
         </SwipeRow>
+        {menuFor === d.id && (
+          <>
+            <button type="button" tabIndex={-1} aria-label={t("বন্ধ করুন", "Close")} onClick={() => setMenuFor(null)} className="fixed inset-0 z-20 cursor-default" />
+            {/* Beside the dots and inside the card, which cuts off what leaves it: the last step's opens upwards. */}
+            <div
+              role="menu"
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                setMenuFor(null);
+              }}
+              className={`absolute right-11 z-30 w-36 animate-pop overflow-hidden rounded-2xl border border-slate-100 bg-white py-1 shadow-xl ${i === steps.length - 1 ? "bottom-1" : "top-1"}`}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                autoFocus
+                onClick={() => {
+                  setMenuFor(null);
+                  edit();
+                }}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                <Pencil className="h-4 w-4 text-slate-500" />
+                {t("এডিট", "Edit")}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuFor(null);
+                  remove(d);
+                }}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("মুছুন", "Delete")}
+              </button>
+            </div>
+          </>
+        )}
+        </div>
       );
     });
   };
@@ -594,8 +640,8 @@ function DueBadge({ state, date, lent }: { state: DueState | null; date: string;
           : t("আজ ফেরত দেওয়ার কথা", "To pay back today")
         : t(`ফেরত: ${date}`, `Pay back: ${date}`);
   return (
-    <span className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tone}`}>
-      <AlarmClock className="h-3 w-3" />
+    <span className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tone}`}>
+      <AlarmClock className="h-3 w-3 shrink-0" />
       {label}
     </span>
   );
