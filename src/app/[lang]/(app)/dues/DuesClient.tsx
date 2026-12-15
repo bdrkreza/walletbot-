@@ -24,7 +24,7 @@ type Debt = DebtRow & { settled: boolean };
 type Filter = "all" | "lent" | "borrowed";
 
 const FILTERS = (t: T): { key: Filter; label: string }[] => [
-  { key: "all", label: t("সব বাকি", "All dues") },
+  { key: "all", label: t("সব", "All") },
   { key: "lent", label: t("পাবো", "To receive") },
   { key: "borrowed", label: t("দেবো", "To pay") },
 ];
