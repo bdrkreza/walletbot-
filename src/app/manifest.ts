@@ -20,7 +20,10 @@ export default function manifest(): MetadataRoute.Manifest {
     // starting a second window of it.
     launch_handler: { client_mode: ["navigate-existing", "auto"] },
     background_color: "#f4f7f6",
-    theme_color: "#f4f7f6",
+    // No theme_color on purpose. Chrome paints an installed app's bottom navigation bar (the phone's
+    // back/home buttons) from it, and the manifest can hold only one colour: a light one left that
+    // bar white in dark mode. Without it the bar follows the phone's own light or dark theme. The
+    // status bar is unaffected: each screen sets it through <meta name="theme-color"> (lib/status-bar).
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
