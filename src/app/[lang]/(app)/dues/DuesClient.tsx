@@ -193,12 +193,12 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         onDelete={() => remove(d)}
         onLongPress={() => setHeldId(d.id)}
         outerClassName="card-shadow rounded-2xl"
-        className={`flex items-center justify-between gap-2.5 rounded-2xl border bg-white py-3.5 pl-3.5 pr-1.5 ${
+        className={`flex items-center justify-between gap-2 rounded-2xl border bg-white py-2 pl-3 pr-1 ${
           d.settled ? "border-slate-100 opacity-65" : "border-slate-900/6"
         }`}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold ${tone}`} aria-hidden="true">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${tone}`} aria-hidden="true">
             {[...d.person][0]}
           </div>
           <div className="min-w-0">
@@ -241,7 +241,8 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
             aria-haspopup="dialog"
             aria-label={t(`${d.person}: বিবরণ, এডিট বা মুছুন`, `${d.person}: details, edit or delete`)}
             onClick={() => setHeldId(d.id)}
-            className="flex h-11 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            // As tall as a finger needs, without making the card taller for it.
+            className="-my-2 flex h-11 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <MoreVertical className="h-4 w-4" />
           </button>
@@ -462,7 +463,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         ))}
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         {list.length === 0 ? (
           <div className="rounded-2xl border border-slate-200/70 bg-white p-8 text-center text-xs text-slate-400">
             {t("কোনো বাকি বা পাওনার তথ্য নেই।", "No dues yet.")}
