@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Split, Trash2, Users } from "lucide-react";
+import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Send, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -10,6 +10,7 @@ import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { bn, money, shortDate } from "@/lib/format";
 import { radioKeys } from "@/lib/radio-keys";
+import { shareText } from "@/lib/share";
 import { useBackClose } from "@/lib/use-back-close";
 import type { T } from "@/lib/i18n";
 import { dueState, type DueState } from "@/lib/dues";
@@ -29,7 +30,7 @@ const FILTERS = (t: T): { key: Filter; label: string }[] => [
   { key: "borrowed", label: t("দেবো", "To pay") },
 ];
 
-export default function DuesClient({ debts, today }: { debts: Debt[]; today: string }) {
+export default function DuesClient({ debts, today, moreSettled = false }: { debts: Debt[]; today: string; /** There may be older settled dues than the ones loaded. */ moreSettled?: boolean }) {
   const { openEntry, toast, confirm } = useAppUI();
   const t = useT();
   const lang = useLang();
@@ -43,6 +44,27 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   const borrowed = open.filter((d) => d.direction === "borrowed");
   const sum = (l: Debt[]) => l.reduce((s, d) => s + d.amount, 0);
   const people = (l: Debt[]) => new Set(l.map((d) => d.person)).size;
+
+  /** Opens the phone's share sheet with a message; where there is none, the words are copied. */
+  const send = async (text: string) => {
+    const result = await shareText(text, "My Wallet");
+    if (result === "copied") toast(t("লেখাটা কপি হয়েছে, যেখানে খুশি পেস্ট করুন", "Copied: paste it anywhere"));
+    else if (result === "failed") toast(t("পাঠানো গেল না", "Could not share it"));
+  };
+  /** A polite nudge to the one who owes: what for, how much, and since when. */
+  const remindText = (d: Debt) =>
+    t(
+      `${d.person}, ${shortDate(d.occurred_on, "bn")} তারিখের ${d.note ? `"${d.note}" বাবদ ` : ""}${money(d.amount)} টাকা এখনো বাকি আছে।${d.due_on ? ` ফেরতের তারিখ ${shortDate(d.due_on, "bn")}।` : ""} সময় করে দিয়ে দিলে ভালো হয়। ধন্যবাদ।`,
+      `Hi ${d.person}, a reminder that ${money(d.amount)}${d.note ? ` for "${d.note}"` : ""} from ${shortDate(d.occurred_on, "en")} is still due.${d.due_on ? ` It was to come back by ${shortDate(d.due_on, "en")}.` : ""} Thank you.`,
+    );
+  /** Everything still open with one person, a line each, and what it comes to. */
+  const statementText = (name: string, dues: Debt[]) => {
+    const open = dues.filter((d) => !d.settled);
+    const line = (d: Debt) => `• ${shortDate(d.occurred_on, lang)}${d.note ? ` · ${d.note}` : ""}: ${money(d.amount)} (${d.direction === "lent" ? t("আমি পাবো", "you owe me") : t("আমি দেবো", "I owe you")})`;
+    const net = sum(open.filter((d) => d.direction === "lent")) - sum(open.filter((d) => d.direction === "borrowed"));
+    const total = net === 0 ? t("সব মিলিয়ে: শোধবোধ", "In all: even") : net > 0 ? t(`সব মিলিয়ে আমি পাবো: ${money(net)}`, `In all you owe me: ${money(net)}`) : t(`সব মিলিয়ে আমি দেবো: ${money(-net)}`, `In all I owe you: ${money(-net)}`);
+    return [t(`${name}, আমাদের হিসাব:`, `${name}, our account:`), ...open.map(line), total].join("\n");
+  };
 
   const list = useMemo(() => debts.filter((d) => filter === "all" || d.direction === filter), [debts, filter]);
   /** One card a due, or one row a person with their dues under it. */
@@ -514,7 +536,23 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                           {r.amount > 0 && <span className={`font-num shrink-0 text-sm font-extrabold ${s.tone}`}>{money(r.amount)}</span>}
                           <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                         </button>
-                        {isOpen && <div className="border-t border-slate-100 bg-slate-50 py-1.5">{dueSteps(r.dues)}</div>}
+                        {isOpen && (
+                          <div className="border-t border-slate-100 bg-slate-50 py-1.5">
+                            {dueSteps(r.dues)}
+                            {openCount > 0 && (
+                              <div className="px-3.5 pb-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => send(statementText(r.name, r.dues))}
+                                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-xs font-bold text-slate-700 ring-1 ring-slate-200"
+                                >
+                                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {t("হিসাবটা পাঠান", "Send this account")}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -524,6 +562,12 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
           ) : (
             list.map(dueCard)
           )
+        )}
+        {/* Only the latest settled dues are loaded; the older ones come on asking. */}
+        {moreSettled && (
+          <Link href="/dues?old=1" replace scroll={false} className="flex min-h-11 items-center justify-center rounded-2xl text-xs font-bold text-slate-600">
+            {t("পুরনো পরিশোধিত ধারও দেখুন", "Show older settled dues too")}
+          </Link>
         )}
       </div>
 
@@ -542,6 +586,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
             setHeldId(null);
             reopen(held);
           }}
+          onRemind={() => send(remindText(held))}
           onEdit={() => {
             setHeldId(null);
             setEditingId(held.id);
@@ -723,6 +768,7 @@ function DueSheet({
   onClose,
   onSettle,
   onReopen,
+  onRemind,
   onEdit,
   onDelete,
 }: {
@@ -734,6 +780,8 @@ function DueSheet({
   onClose: () => void;
   onSettle: () => void;
   onReopen: () => void;
+  /** Send the one who owes a reminder (only asked for money still to come). */
+  onRemind: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -776,6 +824,12 @@ function DueSheet({
             </div>
           ))}
         </dl>
+        {lent && !debt.settled && (
+          <button type="button" onClick={onRemind} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200">
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {t("টাকার কথা মনে করিয়ে দিন", "Send a reminder")}
+          </button>
+        )}
         <div className="flex gap-2">
           {debt.settled ? (
             <button type="button" disabled={busy} onClick={onReopen} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-100 text-sm font-bold text-slate-800 transition hover:bg-slate-200 disabled:opacity-60">

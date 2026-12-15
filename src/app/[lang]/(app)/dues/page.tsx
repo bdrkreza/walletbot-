@@ -6,22 +6,28 @@ import { todayDhaka } from "@/lib/format";
 import { getOpenDebts, getSettledDebts } from "@/lib/queries";
 import DuesClient from "./DuesClient";
 
-export default function DuesPage() {
+/** How many settled dues come at first, and with "show older" (`?old=1`). */
+const RECENT = 20;
+const OLDER = 500;
+
+export default function DuesPage({ searchParams }: { searchParams: Promise<{ old?: string }> }) {
   return (
     <PageTransition>
       <Suspense fallback={<PageSkeleton variant="dues" />}>
-        <Dues />
+        <Dues searchParams={searchParams} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Dues() {
+async function Dues({ searchParams }: { searchParams: Promise<{ old?: string }> }) {
   const supabase = await createClient();
-  const [open, settled] = await Promise.all([getOpenDebts(supabase), getSettledDebts(supabase)]);
+  const older = !!(await searchParams).old;
+  const [open, settled] = await Promise.all([getOpenDebts(supabase), getSettledDebts(supabase, older ? OLDER : RECENT)]);
   return (
     <DuesClient
       today={todayDhaka()}
+      moreSettled={!older && settled.length >= RECENT}
       debts={[...open.map((d) => ({ ...d, settled: false })), ...settled.map((d) => ({ ...d, settled: true }))]}
     />
   );
