@@ -134,9 +134,12 @@ Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picke
 `Sheet.tsx` also holds `Modal` and `FloatCard`; all three close on back, darken the status bar,
 and `Sheet`/`FloatCard` close when pulled down. Mounted once for the whole app and working on
 their own: `TouchRipple.tsx` (ripple on anything pressable), `KeyboardHints.tsx` (Enter key says
-Next / Done / Search and Next moves on), `StatusBarColor.tsx`, `PullToRefresh.tsx` (on `<main data-pull>`).
+Next / Done / Search and Next moves on), `StatusBarColor.tsx`, `PullToRefresh.tsx` (on `<main data-pull>`),
+`ScrollMemory.tsx` (a screen comes back scrolled where it was left). `BottomNav` moves between tabs
+with `replace`, so back from any tab goes to Home and back from Home leaves the app; tapping the
+open tab scrolls it to the top.
 Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
-sideways to edit or delete), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
+sideways to edit or delete; `onLongPress` opens the row's menu on press and hold or right-click), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
 `ContactButton.tsx` (names from the phone's contacts).
 
 ## Data model (Supabase, all tables RLS "own rows only")
@@ -207,6 +210,8 @@ migration has run, as `queries.ts` does for optional columns.
   - Leave things out with `data-no-ripple`, `data-no-pull` or `data-no-swipe`. Set `enterKeyHint` on a
     field whose Enter does something special (the chat box: `"send"`); `KeyboardHints` leaves those alone.
   - Delete by swipe still asks first. A file to send uses `FileLink`; text uses `shareText`.
+  - A link that moves between tabs as the bottom nav does takes `replace`, or back stops going
+    straight to Home. `copyEntry(tx)` (`useAppUI`) opens a new entry filled in from an old one.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service

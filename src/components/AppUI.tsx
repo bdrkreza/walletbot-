@@ -53,6 +53,8 @@ export interface ToastAction {
 interface AppUI {
   /** Opens the "নতুন হিসাব" sheet, or the edit sheet when a transaction is given. */
   openEntry: (mode?: Mode, tx?: EditableTx) => void;
+  /** Opens a new entry filled in from an old one and dated today: the same thing bought again. */
+  copyEntry: (tx: EditableTx) => void;
   /** Opens the entry sheet on an entry still waiting offline, to change it before it is sent. */
   editQueued: (item: QueuedItem) => void;
   toast: (message: string, action?: ToastAction) => void;
@@ -69,7 +71,7 @@ export function useAppUI() {
 
 export default function AppUIProvider({ children }: { children: ReactNode }) {
   const t = useT();
-  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; queued?: QueuedItem; key: number } | null>(null);
+  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; from?: EditableTx; queued?: QueuedItem; key: number } | null>(null);
   const [toastMsg, setToastMsg] = useState<{ text: string; action?: ToastAction } | null>(null);
   const [ask, setAsk] = useState<Confirm | null>(null);
   const [asking, startAsk] = useTransition();
@@ -85,6 +87,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
   const ui = useMemo<AppUI>(
     () => ({
       openEntry: (mode = "expense", tx) => setSheet({ mode: tx ? tx.kind : mode, tx, key: Date.now() }),
+      copyEntry: (from) => setSheet({ mode: from.kind, from, key: Date.now() }),
       editQueued: (queued) =>
         setSheet({ mode: queued.kind === "transfer" ? "transfer" : queued.input.mode, queued, key: Date.now() }),
       toast,
@@ -99,7 +102,7 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
 
       {/* The sheet reads the category catalog, which may still be on its way. */}
       <Suspense fallback={null}>
-        {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} queued={sheet.queued} onClose={() => setSheet(null)} toast={toast} />}
+        {sheet && <EntrySheet key={sheet.key} mode={sheet.mode} tx={sheet.tx} from={sheet.from} queued={sheet.queued} onClose={() => setSheet(null)} toast={toast} />}
       </Suspense>
 
       {ask && (
@@ -183,12 +186,15 @@ const MODE_TEXT: Record<Mode, string> = {
 function EntrySheet({
   mode: initialMode,
   tx,
+  from,
   queued,
   onClose,
   toast,
 }: {
   mode: Mode;
   tx?: EditableTx;
+  /** An old entry to start a new one from (Add again): its values, but a new entry dated today. */
+  from?: EditableTx;
   /** An entry still waiting offline: the sheet then changes it in the queue, not on the server. */
   queued?: QueuedItem;
   onClose: () => void;
@@ -202,12 +208,14 @@ function EntrySheet({
   const qe = queued?.kind === "entry" ? queued.input : undefined;
   const qt = queued?.kind === "transfer" ? queued.input : undefined;
   const qWallet = (w: string | undefined) => (isWallet(w) ? w : undefined);
+  // The entry being changed, or the one a new entry copies.
+  const base = tx ?? from;
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [amount, setAmount] = useState(tx ? String(tx.amount) : queued ? String(queued.input.amount) : "");
-  const [category, setCategory] = useState(tx?.category ?? qe?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
-  const [sub, setSub] = useState<string | null>(tx?.sub ?? qe?.sub ?? null);
+  const [amount, setAmount] = useState(base ? String(base.amount) : queued ? String(queued.input.amount) : "");
+  const [category, setCategory] = useState(base?.category ?? qe?.category ?? (initialMode === "income" ? "বেতন" : "খাবার"));
+  const [sub, setSub] = useState<string | null>(base?.sub ?? qe?.sub ?? null);
   const [picking, setPicking] = useState(false);
-  const [wallet, setWallet] = useState<WalletId>(tx?.wallet ?? qWallet(qe?.wallet ?? qt?.from) ?? "cash");
+  const [wallet, setWallet] = useState<WalletId>(base?.wallet ?? qWallet(qe?.wallet ?? qt?.from) ?? "cash");
   const [walletOpen, setWalletOpen] = useState(false);
   const [toWallet, setToWallet] = useState<WalletId>(qWallet(qt?.to) ?? "bkash");
   const [toOpen, setToOpen] = useState(false);
@@ -218,7 +226,7 @@ function EntrySheet({
   // A due's wallet; "none" for one that never touched a wallet (an old due written down now).
   const [dueWallet, setDueWallet] = useState<WalletId | "none">(qe?.mode === "due" ? (qWallet(qe.wallet) ?? "none") : "cash");
   const [date, setDate] = useState(tx?.date ?? queued?.input.date ?? todayDhaka());
-  const [note, setNote] = useState(tx?.note ?? queued?.input.note ?? "");
+  const [note, setNote] = useState(base?.note ?? queued?.input.note ?? "");
   const [error, setErrorText] = useState("");
   /** Shows what went wrong, felt as well as seen. */
   const setError = (message: string) => {
@@ -231,7 +239,7 @@ function EntrySheet({
   function chooseMode(m: Mode) {
     setMode(m);
     // An unusual category an old entry has stays until another is picked.
-    if (tx && tx.kind === m && category === tx.category) return;
+    if (base && base.kind === m && category === base.category) return;
     const fallback =
       m === "income" && !catalog.names("income").includes(category)
         ? "বেতন"

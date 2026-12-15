@@ -266,31 +266,41 @@ self.addEventListener("push", (event) => {
   } catch {
     // Icons here can't carry a badge.
   }
+  // Buttons under the notification (Android shows two): each opens its own screen.
+  const actions = (Array.isArray(msg.actions) ? msg.actions : [])
+    .filter((a) => a && typeof a.action === "string" && typeof a.title === "string" && typeof a.url === "string")
+    .slice(0, 2);
   event.waitUntil(
     self.registration.showNotification(msg.title || "My Wallet", {
       body: msg.body || "",
       tag: msg.tag || "push",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-badge-96.png",
-      data: { url: msg.url || "/" },
+      actions: actions.map(({ action, title }) => ({ action, title })),
+      data: { url: msg.url || "/", actions: Object.fromEntries(actions.map((a) => [a.action, a.url])) },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  // A button's own screen, or the notification's when the notification itself was tapped.
+  const data = event.notification.data || {};
+  const url = (event.action && data.actions?.[event.action]) || data.url || "/";
+  const target = new URL(url, self.location.origin);
+  // Only this app's own pages, whatever a message asked for.
+  if (target.origin !== self.location.origin) return;
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of open) {
         if ("focus" in client) {
           await client.focus();
-          if ("navigate" in client) await client.navigate(target);
+          if ("navigate" in client) await client.navigate(target.href);
           return;
         }
       }
-      await self.clients.openWindow(target);
+      await self.clients.openWindow(target.href);
     })(),
   );
 });

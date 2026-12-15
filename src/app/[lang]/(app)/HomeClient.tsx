@@ -22,6 +22,7 @@ import {
   LayoutGrid,
   MessageCircle,
   Mic,
+  CopyPlus,
   MoreVertical,
   Pencil,
   PieChart,
@@ -141,7 +142,7 @@ export default function HomeClient({
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
-  const { openEntry, editQueued, toast, confirm } = useAppUI();
+  const { openEntry, copyEntry, editQueued, toast, confirm } = useAppUI();
   const t = useT();
   const lang = useLang();
   const actions = ACTIONS(t);
@@ -749,24 +750,23 @@ export default function HomeClient({
                         const sub = catalog.subName(g.name, r.sub, lang);
                         const title = entryTitle(r, label);
                         const queued = waiting.get(r.id)?.item;
-                        const edit = () => {
-                          if (queued) return editQueued(queued);
-                          openEntry(r.kind, {
-                            id: r.id,
-                            kind: r.kind,
-                            amount: r.amount,
-                            category: g.name,
-                            sub: r.sub,
-                            wallet: r.wallet,
-                            date: r.occurred_on,
-                            note: r.note ?? "",
-                          });
+                        const entry = {
+                          id: r.id,
+                          kind: r.kind,
+                          amount: r.amount,
+                          category: g.name,
+                          sub: r.sub,
+                          wallet: r.wallet,
+                          date: r.occurred_on,
+                          note: r.note ?? "",
                         };
+                        const edit = () => (queued ? editQueued(queued) : openEntry(r.kind, entry));
                         const remove = () => (queued ? dropWaiting(queued) : askDelete(r));
                         return (
                           <li key={r.id} className="relative border-t border-slate-100">
-                            {/* Pushed right to edit, left to delete (still asked first); the ⋮ menu does both too. */}
-                            <SwipeRow className="flex items-center gap-2" onEdit={edit} onDelete={remove}>
+                            {/* Pushed right to edit, left to delete (still asked first); the ⋮ menu does both
+                                too, and opens on press and hold as well. */}
+                            <SwipeRow className="flex items-center gap-2" onEdit={edit} onDelete={remove} onLongPress={() => setMenuFor(r.id)}>
                               <span className="h-2 w-2 shrink-0 rounded-xs" style={{ background: shade(i) }} aria-hidden="true" />
                               <div className="min-w-0 flex-1 py-2">
                                 <p className="truncate text-[13px] font-semibold text-slate-900">{title}</p>
@@ -809,7 +809,7 @@ export default function HomeClient({
                                     e.preventDefault();
                                     setMenuFor(null);
                                   }}
-                                  className="absolute right-1 top-full z-30 -mt-1 w-36 animate-pop overflow-hidden rounded-2xl border border-slate-100 bg-white py-1 shadow-xl"
+                                  className="absolute right-1 top-full z-30 -mt-1 w-40 animate-pop overflow-hidden rounded-2xl border border-slate-100 bg-white py-1 shadow-xl"
                                 >
                                   <button
                                     type="button"
@@ -823,6 +823,19 @@ export default function HomeClient({
                                   >
                                     <Pencil className="h-4 w-4 text-slate-500" />
                                     {t("এডিট", "Edit")}
+                                  </button>
+                                  {/* The same thing again, dated today (the same bus fare, the same bazar). */}
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMenuFor(null);
+                                      copyEntry(entry);
+                                    }}
+                                    className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                                  >
+                                    <CopyPlus className="h-4 w-4 text-slate-500" />
+                                    {t("আবার যোগ করুন", "Add again")}
                                   </button>
                                   <button
                                     type="button"
