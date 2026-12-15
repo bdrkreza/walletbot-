@@ -293,6 +293,59 @@ export async function setDebtSettled(id: string, settled: boolean, wallet: strin
   };
 }
 
+/**
+ * Part of a due came back (or was paid): 100 of 150 today, the rest later. The due is cut in two:
+ * this one becomes the part paid and is settled into `wallet` as setDebtSettled does, and a new
+ * open due holds what is left, with the same person, note, day and wallet, and `restDueOn` as its
+ * pay-back date when one is given. The new row keeps the old one's created_at, so the two together
+ * count in the wallet exactly as the one did (wallet_totals looks at when a due was written).
+ * The whole amount, or more, settles the due as it is.
+ */
+export async function settleDebtPart(id: string, paid: number, wallet: string | null = null, restDueOn: string | null = null): Promise<ActionResult> {
+  const t = await actionT();
+  if (!UUID.test(id)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  const part = Number(paid);
+  if (!Number.isFinite(part) || part < 0.005) return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
+  const supabase = await createClient();
+  // RLS limits this to the signed-in user's own rows.
+  const { data: debt, error: readError } = await supabase.from("debts").select("*").eq("id", id).maybeSingle();
+  if (readError) return failed(t);
+  if (!debt) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  if (debt.settled) return { ok: false, message: t("হিসাবটি আগেই পরিশোধিত হয়েছে।", "This due is already settled.") };
+  const cents = (n: number) => Math.round(n * 100);
+  const total = Number(debt.amount);
+  if (cents(part) >= cents(total)) return setDebtSettled(id, true, wallet);
+  const rest = (cents(total) - cents(part)) / 100;
+
+  // What is left first: if that fails nothing has changed. Only columns this database has (the
+  // row read above shows which), so it saves before the later migrations too.
+  const left: Record<string, unknown> = { person: debt.person, direction: debt.direction, amount: rest, note: debt.note, occurred_on: debt.occurred_on };
+  if (debt.created_at) left.created_at = debt.created_at;
+  if (debt.wallet) left.wallet = debt.wallet;
+  const dueOn = restDueOn && validDate(restDueOn) ? restDueOn : (debt.due_on ?? null);
+  if (dueOn && "due_on" in debt) left.due_on = dueOn;
+  const { data: made, error: leftError } = await supabase.from("debts").insert(left).select("id").single();
+  if (leftError || !made) return failed(t);
+
+  // Then the part paid. Only a due still open and still the amount read above, so two taps (or
+  // two phones) cut it once; if this changes nothing, what was just made is taken back.
+  const settledWallet = isWallet(wallet) && "settled_wallet" in debt ? wallet : null;
+  const values: Record<string, unknown> = { amount: part, settled: true };
+  if ("settled_wallet" in debt) Object.assign(values, { settled_wallet: settledWallet, settled_at: new Date().toISOString() });
+  const { data: done, error } = await supabase.from("debts").update(values).eq("id", id).eq("settled", false).eq("amount", debt.amount).select("id");
+  if (error || !done?.length) {
+    await supabase.from("debts").delete().eq("id", made.id);
+    return error ? failed(t) : { ok: false, message: t("হিসাবটি এর মধ্যে বদলে গেছে। আবার চেষ্টা করুন।", "This due changed meanwhile. Please try again.") };
+  }
+  refreshAll();
+  // Paying part of a loan back from a wallet can take it under its low-balance amount.
+  const warning =
+    settledWallet && debt.direction === "borrowed"
+      ? (await lowBalanceWarnings(supabase, [settledWallet], await actionLang()).catch(() => [])).join(" · ") || undefined
+      : undefined;
+  return { ok: true, moved: !!settledWallet, warning, message: t("আংশিক পরিশোধ জমা হয়েছে", "Part payment saved") };
+}
+
 export async function deleteDebtById(id: string): Promise<ActionResult> {
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
