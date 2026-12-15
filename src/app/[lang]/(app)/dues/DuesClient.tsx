@@ -384,9 +384,8 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         <ArrowLeft className="h-3.5 w-3.5" /> {t("হোম", "Home")}
       </Link>
       <div className="flex items-center justify-between">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-lg font-bold text-slate-900">{t("বাকি ও পাওনার হিসাব", "Dues")}</h2>
-          <p className="text-xs text-slate-500">{t("ধার দেওয়া (পাবো) ও নেওয়ার (দেবো) তালিকা", "Money you lent and borrowed")}</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
           <Link
