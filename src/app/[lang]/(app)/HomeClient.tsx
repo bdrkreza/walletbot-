@@ -316,19 +316,20 @@ export default function HomeClient({
   const q = query.trim().toLowerCase();
   const today = todayDhaka();
 
-  /** The month's income or expense, one by one, in search (for the wallet picked here, if any). */
-  const kindHref = (kind: "income" | "expense") => {
+  /** The month's expenses, or one day's, one by one in search (for the wallet picked here, if any). */
+  const spentHref = (day?: string) => {
     const viewed = month ?? currentMonth();
     const [from, next] = monthRange(viewed);
     const last = new Date(`${next}T12:00:00Z`);
     last.setUTCDate(last.getUTCDate() - 1);
     const end = last.toISOString().slice(0, 10);
-    const params = new URLSearchParams({ kind, from, to: end < today ? end : today });
+    const params = new URLSearchParams({ kind: "expense", from: day ?? from, to: day ?? (end < today ? end : today) });
     if (wallet !== "all") params.set("wallet", wallet);
     return `/search?${params}`;
   };
   // Only today's entries are listed here; older ones are on the analytics and category pages.
   const todays = scoped.filter((r) => r.occurred_on === today);
+  const spentToday = todays.reduce((sum, r) => (r.kind === "expense" ? sum + r.amount : sum), 0);
   const todaysTransfers =
     filter === "all" && !q
       ? transfers.filter((x) => x.occurred_on === today && (wallet === "all" || x.from === wallet || x.to === wallet))
@@ -460,71 +461,70 @@ export default function HomeClient({
         </div>
       )}
       {moving && pickedKind && <CategoryPicker kind={pickedKind} category="" sub={null} onClose={() => setMoving(false)} onDone={movePicked} />}
-      {/* Hero balance */}
-      <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-emerald-600 via-emerald-700 to-teal-800 p-5 pb-13 text-white shadow-lg shadow-emerald-700/20">
-        <div className="hero-pattern pointer-events-none absolute inset-0" />
-        <div className="pointer-events-none absolute -bottom-8 -right-8 h-36 w-36 rounded-full bg-white/10 blur-xl" />
-        <div className="relative z-10">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium tracking-wide text-emerald-100">{t("মোট ব্যালেন্স (Total Balance)", "Total balance")}</span>
+      {/* Balance: the balance behind its tap-to-see pill, then what went out today and this month.
+          Income is left off this screen, so a glance at the phone doesn't give it away; it is on
+          the analytics page. */}
+      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-600">{t("মোট ব্যালেন্স", "Total balance")}</span>
+          <button
+            type="button"
+            onClick={() => setToggled(!hidden)}
+            aria-label={hidden ? t("খরচ, ওয়ালেট আর হিসাবের অঙ্ক দেখুন", "Show spending, wallet and entry amounts") : t("খরচ, ওয়ালেট আর হিসাবের অঙ্ক লুকান", "Hide spending, wallet and entry amounts")}
+            aria-pressed={hidden}
+            className="rounded-xl bg-slate-100 p-1.5 text-slate-600 transition hover:bg-slate-200"
+          >
+            {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+        <div className="mt-2 flex items-center gap-2">
+          <h2 className="m-0">
+            {/* The ৳ coin rolls to the far end and the balance comes out behind it; it rolls back to
+                hide it. The pill keeps one width so the coin always ends at its edge. */}
             <button
               type="button"
-              onClick={() => setToggled(!hidden)}
-              aria-label={hidden ? t("আয়-ব্যয়, ওয়ালেট আর হিসাবের অঙ্ক দেখুন", "Show income, expense, wallet and entry amounts") : t("আয়-ব্যয়, ওয়ালেট আর হিসাবের অঙ্ক লুকান", "Hide income, expense, wallet and entry amounts")}
-              aria-pressed={hidden}
-              className="rounded-xl bg-white/15 p-1.5 text-white transition hover:bg-white/25"
+              onClick={tapMain}
+              aria-pressed={mainShown}
+              aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
+              className="relative block h-10 w-62 overflow-hidden rounded-full bg-slate-100 text-left text-slate-900 transition-transform active:scale-[0.98]"
             >
-              {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <h2 className="m-0">
-              {/* The ৳ coin rolls to the far end and the balance comes out behind it; it rolls back to
-                  hide it. The pill keeps one width so the coin always ends at its edge. */}
-              <button
-                type="button"
-                onClick={tapMain}
-                aria-pressed={mainShown}
-                aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
-                className="relative block h-10 w-62 overflow-hidden rounded-full bg-white text-left text-slate-900 shadow-sm transition-transform active:scale-[0.98]"
+              <span
+                aria-hidden="true"
+                className={`absolute inset-y-0 left-0 right-10 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
+                  mainValue.length > 11 ? "text-lg" : "text-xl"
+                }`}
+                style={{ clipPath: mainShown ? "inset(0)" : "inset(0 100% 0 0)" }}
               >
-                <span
-                  aria-hidden="true"
-                  className={`absolute inset-y-0 left-0 right-10 flex items-center overflow-hidden whitespace-nowrap pl-4 font-num font-extrabold tracking-tight transition-[clip-path] duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none ${
-                    mainValue.length > 11 ? "text-lg" : "text-xl"
-                  }`}
-                  style={{ clipPath: mainShown ? "inset(0)" : "inset(0 100% 0 0)" }}
-                >
-                  {mainValue}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`absolute inset-y-0 left-10 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
-                >
-                  {t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="absolute left-1 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-base font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
-                  style={{ transform: mainShown ? "translateX(13rem) rotate(360deg)" : "none" }}
-                >
-                  ৳
-                </span>
-              </button>
-            </h2>
-            {wallet !== "all" && (
-              <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{walletLabel(walletMeta(wallet), lang)}</span>
-            )}
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <HeroPill label={t("মোট আয়", "Total income")} value={shown(income)} tone="income" href={kindHref("income")} />
-            <HeroPill label={t("মোট ব্যয়", "Total expense")} value={shown(expense)} tone="expense" href={kindHref("expense")} />
-          </div>
+                {mainValue}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`absolute inset-y-0 left-10 right-4 flex items-center whitespace-nowrap text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${mainShown ? "opacity-0" : "opacity-100"}`}
+              >
+                {t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
+              </span>
+              <span
+                aria-hidden="true"
+                className="absolute left-1 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-base font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
+                style={{ transform: mainShown ? "translateX(13rem) rotate(360deg)" : "none" }}
+              >
+                ৳
+              </span>
+            </button>
+          </h2>
+          {wallet !== "all" && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">{walletLabel(walletMeta(wallet), lang)}</span>
+          )}
+        </div>
+        {/* An older month has no "today": its one figure takes the row. */}
+        <div className={`mt-3 grid gap-2 border-t border-slate-100 pt-2 ${month ? "grid-cols-1" : "grid-cols-2"}`}>
+          {!month && <SpentTile label={t("আজ খরচ", "Spent today")} value={shown(spentToday)} href={spentHref(today)} />}
+          <SpentTile label={month ? t("মাসের খরচ", "Spent in the month") : t("এ মাসে খরচ", "Spent this month")} value={shown(expense)} href={spentHref()} />
         </div>
       </section>
 
-      {/* Quick actions, tucked under the hero */}
-      <section className="card-shadow relative z-10 -mt-9 mx-1 rounded-3xl border border-slate-900/6 bg-white px-2 pb-1 pt-4">
+      {/* Quick actions */}
+      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white px-2 pb-1 pt-4">
         <div className="grid grid-cols-4 gap-y-3">
           {(moreActions ? actions : actions.slice(0, 4)).map((a) => {
             const icon = (
@@ -1141,30 +1141,21 @@ function FoldToggle({ open, onToggle }: { open: boolean; onToggle: () => void })
   );
 }
 
-function HeroPill({ label, value, tone, href }: { label: string; value: string; tone: "income" | "expense"; href: string }) {
-  const Icon = tone === "income" ? ArrowDownLeft : ArrowUpRight;
+function SpentTile({ label, value, href }: { label: string; value: string; href: string }) {
   // Longer amounts step down in size, so the whole number still fits the tile.
   const size = value.length > 13 ? "text-[13px]" : value.length > 10 ? "text-[15px]" : "text-lg";
   return (
-    <Link
-      href={href}
-      className="relative flex flex-col items-start rounded-2xl border border-white/15 bg-white/12 px-2.5 py-2 backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
-    >
-      {/* The icon sits in the corner beside the label row only, so the amount keeps the tile's
-          whole width. */}
-      <span
-        className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg ${
-          tone === "income" ? "bg-emerald-400/25 text-emerald-200" : "bg-rose-400/25 text-rose-200"
-        }`}
-        aria-hidden="true"
-      >
-        <Icon className="h-3.5 w-3.5" />
+    <Link href={href} className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-2xl px-1 py-1 transition hover:bg-slate-50 active:scale-[0.98]">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600" aria-hidden="true">
+        <ArrowUpRight className="h-4 w-4" />
       </span>
-      <span className="flex min-h-6 items-center gap-0.5 pr-8 text-[11px] leading-tight text-emerald-100">
-        {label}
-        <ChevronRight className="h-3 w-3 shrink-0 text-white/60" aria-hidden="true" />
+      <span className="min-w-0">
+        <span className="flex items-center gap-0.5 text-[11px] leading-tight text-slate-600">
+          {label}
+          <ChevronRight className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+        </span>
+        <span className={`font-num block truncate font-extrabold leading-tight text-rose-700 ${size}`}>{value}</span>
       </span>
-      <span className={`font-num block max-w-full truncate font-extrabold leading-tight text-white ${size}`}>{value}</span>
     </Link>
   );
 }
