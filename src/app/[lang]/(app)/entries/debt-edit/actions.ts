@@ -11,6 +11,8 @@ import { isWallet } from "@/lib/wallets";
 
 export interface DebtEditState {
   message: string;
+  /** Saved, and the form stays where it is (it was open in a sheet over the dues). */
+  ok?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,5 +64,7 @@ export async function updateDebt(
 
   // Balances and the header's notices change with a due's wallet: refresh every page.
   revalidatePath("/[lang]", "layout");
+  // From the sheet over the dues there is nowhere to go: the sheet closes on this answer.
+  if (text(formData, "stay")) return { message: "", ok: true };
   redirect("/dues");
 }

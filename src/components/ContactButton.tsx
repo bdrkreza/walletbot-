@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser } from "lucide-react";
+import { BookUser, UserPlus } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useT } from "./LangProvider";
 
@@ -18,11 +18,14 @@ export default function ContactButton({
   onPick,
   multiple = false,
   className = "",
+  add = false,
 }: {
   /** The names chosen, trimmed, at most 60 characters each; not called when none are. */
   onPick: (names: string[]) => void;
   multiple?: boolean;
   className?: string;
+  /** Draw a person with a plus, for a button that sits inside the name's own box. */
+  add?: boolean;
 }) {
   const t = useT();
   const supported = useSyncExternalStore(noop, () => !!manager() && "ContactsManager" in window, () => false);
@@ -43,7 +46,7 @@ export default function ContactButton({
       aria-label={multiple ? t("কন্টাক্ট থেকে নাম বাছুন", "Pick names from contacts") : t("কন্টাক্ট থেকে নাম বাছুন", "Pick a name from contacts")}
       className={`flex shrink-0 items-center justify-center rounded-xl text-emerald-700 transition hover:bg-emerald-50 ${className}`}
     >
-      <BookUser className="h-4.5 w-4.5" aria-hidden="true" />
+      {add ? <UserPlus className="h-4.5 w-4.5" aria-hidden="true" /> : <BookUser className="h-4.5 w-4.5" aria-hidden="true" />}
     </button>
   );
 }

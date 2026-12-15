@@ -324,6 +324,10 @@ export async function settleDebtPart(id: string, paid: number, wallet: string | 
   if (debt.wallet) left.wallet = debt.wallet;
   const dueOn = restDueOn && validDate(restDueOn) ? restDueOn : (debt.due_on ?? null);
   if (dueOn && "due_on" in debt) left.due_on = dueOn;
+  // Both pieces carry the id of the due they were first cut from, so a bill paid back in three
+  // goes stays one bill (where the column is there yet).
+  const bill = "part_of" in debt ? ((debt.part_of as string | null) ?? id) : null;
+  if (bill) left.part_of = bill;
   const { data: made, error: leftError } = await supabase.from("debts").insert(left).select("id").single();
   if (leftError || !made) return failed(t);
 
@@ -331,6 +335,7 @@ export async function settleDebtPart(id: string, paid: number, wallet: string | 
   // two phones) cut it once; if this changes nothing, what was just made is taken back.
   const settledWallet = isWallet(wallet) && "settled_wallet" in debt ? wallet : null;
   const values: Record<string, unknown> = { amount: part, settled: true };
+  if (bill) values.part_of = bill;
   if ("settled_wallet" in debt) Object.assign(values, { settled_wallet: settledWallet, settled_at: new Date().toISOString() });
   const { data: done, error } = await supabase.from("debts").update(values).eq("id", id).eq("settled", false).eq("amount", debt.amount).select("id");
   if (error || !done?.length) {
