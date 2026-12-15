@@ -52,8 +52,8 @@ export const lowBalanceEvent = (month: string, wallet: string, balance: number, 
 export const reminderEvent = (date: string): NoticeEvent => ({ key: `reminder:${date}`, kind: "reminder", data: { date } });
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-/** "৯ ডিসে" (or "9 Dec"): shortDate with the day in the page's digits. */
-const dateIn = (date: string, lang: Lang) => shortDate(date, lang).replace(/\d+/, (d) => bn(Number(d), lang));
+/** "৯ ডিসে" (or "9 Dec"). */
+const dateIn = (date: string, lang: Lang) => shortDate(date, lang);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 export interface NoticeView {

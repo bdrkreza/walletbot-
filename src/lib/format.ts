@@ -22,9 +22,9 @@ const SHORT_MONTHS = ["জানু", "ফেব্রু", "মার্চ", "
 const SHORT_MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortMonths = (lang: Lang) => (lang === "en" ? SHORT_MONTHS_EN : SHORT_MONTHS);
 
-/** "6 ডিসে" (or "6 Dec") from YYYY-MM-DD. */
+/** "৬ ডিসে" (or "6 Dec") from YYYY-MM-DD: the day in the page's digits, as the month is. */
 export const shortDate = (date: string, lang: Lang = "bn") =>
-  `${Number(date.slice(8, 10))} ${shortMonths(lang)[Number(date.slice(5, 7)) - 1] ?? ""}`;
+  `${bn(Number(date.slice(8, 10)), lang)} ${shortMonths(lang)[Number(date.slice(5, 7)) - 1] ?? ""}`;
 
 /** "ডিসে '২৬" (or "Dec '26") from YYYY-MM, for the month picker. */
 export const shortMonth = (month: string, lang: Lang = "bn") =>
