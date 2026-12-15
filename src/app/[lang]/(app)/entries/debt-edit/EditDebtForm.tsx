@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarDays } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Bell, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
 import ContactButton from "@/components/ContactButton";
@@ -63,22 +63,25 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
       <input type="hidden" name="wallet" value={wallet} />
       {inSheet && <input type="hidden" name="stay" value="1" />}
 
-      <div role="group" aria-label={t("ধরন", "Type")} className="grid grid-cols-2 gap-2">
+      {/* Lent or borrowed, in one track like the wallets below: the picked side raised, with an
+          arrow for which way the money went. */}
+      <div role="group" aria-label={t("ধরন", "Type")} className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
         {(
           [
-            ["lent", t("ধার দিয়েছি", "I lent")],
-            ["borrowed", t("ধার নিয়েছি", "I borrowed")],
+            ["lent", t("ধার দিয়েছি", "I lent"), ArrowUpRight],
+            ["borrowed", t("ধার নিয়েছি", "I borrowed"), ArrowDownLeft],
           ] as const
-        ).map(([value, label]) => (
+        ).map(([value, label, Icon]) => (
           <button
             key={value}
             type="button"
             aria-pressed={direction === value}
             onClick={() => setDirection(value)}
-            className={`min-h-11 rounded-2xl font-bold ${
-              direction === value ? "bg-brand text-white" : "border border-line bg-card text-foreground"
+            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-sm ${
+              direction === value ? "bg-white font-bold text-emerald-700 shadow-sm" : "font-semibold text-slate-600"
             }`}
           >
+            <Icon className="h-4 w-4" aria-hidden="true" />
             {label}
           </button>
         ))}
