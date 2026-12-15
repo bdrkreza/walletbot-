@@ -19,16 +19,18 @@ export default function manifest(): MetadataRoute.Manifest {
     // A shortcut, a share or a link opens in the app already running, as on Android, instead of
     // starting a second window of it.
     launch_handler: { client_mode: ["navigate-existing", "auto"] },
-    // The splash screen's colour, light as the app's own background. Neither a dark colour here nor
-    // none changed the white navigation bar under the installed app on a tested phone (0.11.1,
-    // 0.11.2): that bar is not ours to colour there. The status bar is set per screen through
-    // <meta name="theme-color"> (lib/status-bar).
-    background_color: "#f4f7f6",
-    theme_color: "#f4f7f6",
-    // The same two for a phone in dark mode. Not in the manifest standard (nor in Next's type, hence
-    // the spread), but Chrome on Android keeps them for an installed app: chrome://webapks lists
-    // "Dark theme color" and "Dark background color". The dark app's bottom bar and background.
-    ...({ dark_theme_color: "#121b18", dark_background_color: "#0c1311" } as object),
+    // Chrome paints an installed app's bottom navigation bar (the phone's back/home buttons) from
+    // these, and reads only one colour for light and dark alike. Light ones left that bar white
+    // under the dark app; an installed app with black ones has a black bar on the same phone. So:
+    // the colour of the app's bottom bar in dark mode, where the two then read as one. In light mode
+    // a dark button bar under the app is what many Android apps have. The splash screen shows it too.
+    // The status bar is unaffected: each screen sets it through <meta name="theme-color">.
+    background_color: "#121b18",
+    theme_color: "#121b18",
+    // The same for a phone in dark mode. Not in the manifest standard (nor in Next's type, hence the
+    // spread), and Chrome doesn't read them yet (chrome://webapks shows "Dark theme color" empty).
+    // When it does, the two above can go back to light (#f4f7f6) and each mode gets its own.
+    ...({ dark_theme_color: "#121b18", dark_background_color: "#121b18" } as object),
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
