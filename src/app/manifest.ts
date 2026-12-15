@@ -25,6 +25,10 @@ export default function manifest(): MetadataRoute.Manifest {
     // <meta name="theme-color"> (lib/status-bar).
     background_color: "#f4f7f6",
     theme_color: "#f4f7f6",
+    // The same two for a phone in dark mode. Not in the manifest standard (nor in Next's type, hence
+    // the spread), but Chrome on Android keeps them for an installed app: chrome://webapks lists
+    // "Dark theme color" and "Dark background color". The dark app's bottom bar and background.
+    ...({ dark_theme_color: "#121b18", dark_background_color: "#0c1311" } as object),
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
