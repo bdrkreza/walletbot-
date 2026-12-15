@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { dueReminders } from "@/lib/dues";
-import { currentMonth, isMonth, monthRange, todayDhaka } from "@/lib/format";
+import { currentMonth, isMonth, monthRange, shiftMonth, todayDhaka } from "@/lib/format";
+import { monthSummary, SUMMARY_DAYS } from "@/lib/month-summary";
 import { getOpenDebts, getTransactions, getTransactionsBetween, getTransfersBetween, getWalletTotals, NO_WALLET_STATE } from "@/lib/queries";
 import { UNUSUAL_DAYS, unusualSpending } from "@/lib/unusual";
 import HomeClient from "./HomeClient";
@@ -33,7 +34,9 @@ async function Home({ searchParams }: { searchParams: Params }) {
   const month = isMonth(m) ? m : currentMonth();
   const thisMonth = month === currentMonth();
   const today = todayDhaka();
-  const [rows, debts, transfers, wallets, recent] = await Promise.all([
+  // In a new month's first days, the month just ended is summed up (with the one before it, to compare).
+  const last = thisMonth && Number(today.slice(8)) <= SUMMARY_DAYS ? shiftMonth(month, -1) : null;
+  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),
     getTransfersBetween(supabase, ...monthRange(month)),
@@ -41,6 +44,8 @@ async function Home({ searchParams }: { searchParams: Params }) {
     thisMonth ? getWalletTotals(supabase) : NO_WALLET_STATE,
     // Nine weeks of entries, to spot a category spent far more than usual this week.
     thisMonth ? getTransactionsBetween(supabase, addDays(today, -(UNUSUAL_DAYS - 1)), addDays(today, 1)) : [],
+    last ? getTransactions(supabase, last) : [],
+    last ? getTransactions(supabase, shiftMonth(last, -1)) : [],
   ]);
   const unusual = unusualSpending(recent, today);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
@@ -62,6 +67,7 @@ async function Home({ searchParams }: { searchParams: Params }) {
       dues={dues}
       reminders={reminders}
       unusual={unusual}
+      lastMonth={last ? monthSummary(last, lastRows, beforeRows) : null}
       month={thisMonth ? null : month}
     />
   );

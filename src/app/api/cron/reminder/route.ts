@@ -1,9 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import webpush from "web-push";
-import { todayDhaka } from "@/lib/format";
+import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { reminderEvent } from "@/lib/notifications";
+import { monthEvent, reminderEvent } from "@/lib/notifications";
 import { isPushEndpoint } from "@/lib/push-hosts";
 
 /**
@@ -74,6 +74,52 @@ export async function GET(request: Request) {
 
   let sent = 0;
   const gone: string[] = [];
+
+  // On a month's last night, everyone who wrote anything in it gets the month in one line: what
+  // came in, what went out, what is left. It goes to the bell too. A failure here only skips it.
+  const today = todayDhaka();
+  const month = today.slice(0, 7);
+  if (today === monthEnd(month)) {
+    const { data: txs, error: txError } = await admin.from("transactions").select("user_id, kind, amount").in("user_id", users).gte("occurred_on", `${month}-01`).lte("occurred_on", today).limit(50_000);
+    if (txError) console.error("reading the month's entries failed", txError.message);
+    const sums = new Map<string, { income: number; expense: number }>();
+    for (const r of txs ?? []) {
+      const s = sums.get(r.user_id) ?? { income: 0, expense: 0 };
+      s[r.kind === "income" ? "income" : "expense"] += Number(r.amount);
+      sums.set(r.user_id, s);
+    }
+    if (sums.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...sums].map(([user_id, s]) => ({ ...monthEvent(month, s.income, s.expense), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving month notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => sums.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const { income, expense } = sums.get(s.user_id)!;
+        const left = income - expense;
+        const payload = JSON.stringify({
+          title: lang === "en" ? `How ${monthLabel(month, lang)} went` : `${monthLabel(month, lang)} কেমন গেল`,
+          body:
+            lang === "en"
+              ? `In ${taka(income, lang)}, out ${taka(expense, lang)}, ${left >= 0 ? "left" : "short"} ${taka(Math.abs(left), lang)}`
+              : `আয় ${taka(income, lang)}, খরচ ${taka(expense, lang)}, ${left >= 0 ? "বেঁচেছে" : "ঘাটতি"} ${taka(Math.abs(left), lang)}`,
+          url: `/dashboard?m=${month}`,
+          tag: "month-summary",
+        });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
   await inBatches(
     subs.filter((s) => !done.has(s.user_id)),
     SEND_AT_ONCE,

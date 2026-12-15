@@ -1,5 +1,5 @@
 import type { DueState } from "./dues";
-import { bn, shortDate, taka } from "./format";
+import { bn, monthLabel, shortDate, taka } from "./format";
 import { tFor, type Lang } from "./i18n";
 import { nameIn } from "./categories";
 import { walletLabel, walletMeta } from "./wallets";
@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -47,6 +47,9 @@ export const lowBalanceEvent = (month: string, wallet: string, balance: number, 
   kind: "low_balance",
   data: { wallet, balance, low },
 });
+
+/** A month's summary, made on its last night (by /api/cron/reminder). */
+export const monthEvent = (month: string, income: number, expense: number): NoticeEvent => ({ key: `month:${month}`, kind: "month", data: { month, income, expense } });
 
 /** The nightly "nothing written down today" reminder (made by /api/cron/reminder). */
 export const reminderEvent = (date: string): NoticeEvent => ({ key: `reminder:${date}`, kind: "reminder", data: { date } });
@@ -107,6 +110,18 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         body: t(`মাত্র ${taka(num(d.balance), lang)} আছে (সতর্কতা ${taka(num(d.low), lang)}-এর নিচে)`, `Only ${taka(num(d.balance), lang)} left (alert under ${taka(num(d.low), lang)})`),
         href: "/balance",
         tone: "amber",
+      };
+    }
+    case "month": {
+      const left = num(d.income) - num(d.expense);
+      return {
+        title: t(`${monthLabel(str(d.month), lang)} কেমন গেল`, `How ${monthLabel(str(d.month), lang)} went`),
+        body: t(
+          `আয় ${taka(num(d.income), lang)}, খরচ ${taka(num(d.expense), lang)}, ${left >= 0 ? "বেঁচেছে" : "ঘাটতি"} ${taka(Math.abs(left), lang)}`,
+          `In ${taka(num(d.income), lang)}, out ${taka(num(d.expense), lang)}, ${left >= 0 ? "left" : "short"} ${taka(Math.abs(left), lang)}`,
+        ),
+        href: `/dashboard?m=${str(d.month)}`,
+        tone: left >= 0 ? "emerald" : "rose",
       };
     }
     default:

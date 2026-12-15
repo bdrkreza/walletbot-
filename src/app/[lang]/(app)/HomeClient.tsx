@@ -41,6 +41,7 @@ import {
   Check,
   Users,
   type LucideIcon,
+  CalendarCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -53,7 +54,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import type { DueState } from "@/lib/dues";
-import { bn, currentMonth, money, monthRange, shortDate, todayDhaka } from "@/lib/format";
+import { bn, currentMonth, money, monthLabel, monthRange, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { hideMoney, subscribeHideMoney } from "@/lib/hide-money";
@@ -61,6 +62,7 @@ import { notifyOnce } from "@/lib/notify";
 import { dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
 import { matchesQuery } from "@/lib/tx-match";
 import type { Unusual } from "@/lib/unusual";
+import type { MonthSummary } from "@/lib/month-summary";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteTransfer } from "./transfer-actions";
 import { useBackClose } from "@/lib/use-back-close";
@@ -132,6 +134,7 @@ export default function HomeClient({
   dues,
   reminders,
   unusual,
+  lastMonth = null,
   month,
 }: {
   rows: TxRow[];
@@ -146,6 +149,8 @@ export default function HomeClient({
   reminders: DueReminder[];
   /** Categories spent far more than usual in the last 7 days. */
   unusual: Unusual[];
+  /** The month just ended, in a new month's first days. */
+  lastMonth?: MonthSummary | null;
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
@@ -593,6 +598,35 @@ export default function HomeClient({
           </span>
           <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-rose-400" />
         </button>
+      )}
+
+      {/* The month just ended, in a few figures (a new month's first days only) */}
+      {lastMonth && (
+        <Link href={`/dashboard?m=${lastMonth.month}`} className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700" aria-hidden="true">
+            <CalendarCheck className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1 text-[11px] text-emerald-800">
+            <span className="block text-xs font-bold text-emerald-900">{t(`${monthLabel(lastMonth.month, lang)} কেমন গেল`, `How ${monthLabel(lastMonth.month, lang)} went`)}</span>
+            <span className="block">
+              {t("আয়", "In")} <span className="font-num font-bold">{money(lastMonth.income)}</span> · {t("খরচ", "Out")} <span className="font-num font-bold">{money(lastMonth.expense)}</span> ·{" "}
+              {lastMonth.income >= lastMonth.expense ? t("বেঁচেছে", "Left") : t("ঘাটতি", "Short")} <span className="font-num font-bold">{money(Math.abs(lastMonth.income - lastMonth.expense))}</span>
+            </span>
+            {lastMonth.top && (
+              <span className="block truncate">
+                {t("সবচেয়ে বেশি", "Most on")}: {nameIn(lastMonth.top.category, lang)} <span className="font-num font-bold">{money(lastMonth.top.amount)}</span>
+              </span>
+            )}
+            {lastMonth.expenseBefore > 0 && lastMonth.expense !== lastMonth.expenseBefore && (
+              <span className="block">
+                {lastMonth.expense > lastMonth.expenseBefore
+                  ? t(`আগের মাসের চেয়ে ${money(lastMonth.expense - lastMonth.expenseBefore)} বেশি খরচ`, `${money(lastMonth.expense - lastMonth.expenseBefore)} more spent than the month before`)
+                  : t(`আগের মাসের চেয়ে ${money(lastMonth.expenseBefore - lastMonth.expense)} কম খরচ`, `${money(lastMonth.expenseBefore - lastMonth.expense)} less spent than the month before`)}
+              </span>
+            )}
+          </span>
+          <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-emerald-500" />
+        </Link>
       )}
 
       {/* Categories spent far more than usual this week */}
