@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Split, Trash2, Users } from "lucide-react";
+import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -408,23 +408,33 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/90 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
-            <ArrowDownCircle className="h-4 w-4" />
-            {t("মোট পাবো (Receivable)", "Total to receive")}
-          </div>
-          <div className="font-num mt-1 text-xl font-extrabold text-emerald-800">{money(sum(lent))}</div>
-          <span className="text-[11px] text-emerald-600">{t(`${bn(people(lent), lang)} জনের কাছে পাওনা`, `From ${people(lent)} ${people(lent) === 1 ? "person" : "people"}`)}</span>
-        </div>
-        <div className="rounded-2xl border border-rose-200/80 bg-rose-50/90 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700">
-            <ArrowUpCircle className="h-4 w-4" />
-            {t("মোট দেবো (Payable)", "Total to pay")}
-          </div>
-          <div className="font-num mt-1 text-xl font-extrabold text-rose-800">{money(sum(borrowed))}</div>
-          <span className="text-[11px] text-rose-600">{t(`${bn(people(borrowed), lang)} জনকে পরিশোধযোগ্য`, `To ${people(borrowed)} ${people(borrowed) === 1 ? "person" : "people"}`)}</span>
-        </div>
+      {/* The two totals in one card: what is to come and what is owed, each with how many
+          people. Pressing one shows only those dues below; pressing it again shows all. */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-2 ring-1 ring-slate-200">
+        {(
+          [
+            { key: "lent", label: t("পাবো", "To receive"), of: lent, Icon: ArrowDownLeft, badge: "bg-emerald-50 text-emerald-700", amount: "text-emerald-800" },
+            { key: "borrowed", label: t("দেবো", "To pay"), of: borrowed, Icon: ArrowUpRight, badge: "bg-rose-50 text-rose-700", amount: "text-rose-800" },
+          ] as const
+        ).map(({ key, label, of, Icon, badge, amount }) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(filter === key ? "all" : key)}
+            className={`flex min-h-12 min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left ${filter === key ? "bg-slate-100" : ""}`}
+          >
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${badge}`}>
+              <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs text-slate-600">
+                {label} · {t(`${bn(people(of), lang)} জন`, `${people(of)} ${people(of) === 1 ? "person" : "people"}`)}
+              </span>
+              <span className={`font-num block truncate text-lg font-extrabold leading-tight ${amount}`}>{money(sum(of))}</span>
+            </span>
+          </button>
+        ))}
       </div>
 
       <div className="flex items-center justify-between gap-2">
