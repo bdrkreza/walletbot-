@@ -851,8 +851,9 @@ export default function HomeClient({
         )}
       </section>
 
-      {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. Scrolling
-          down folds it to a round "+", so its label doesn't cover the cards; up brings it back. */}
+      {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. Scrolled
+          away from the top, either way, it folds to a round "+", so its label doesn't cover the
+          cards; back at the top it shows the label again. */}
       <div className="pointer-events-none sticky bottom-4 z-10 flex justify-end">
         <button
           type="button"
