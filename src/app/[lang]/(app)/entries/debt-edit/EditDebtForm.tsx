@@ -114,6 +114,7 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
               if (personRef.current) personRef.current.value = n;
             }}
             className="h-11 w-11"
+            add
           />
         </div>
       </div>
