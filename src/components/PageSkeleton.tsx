@@ -164,7 +164,7 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
   home: () => (
     <div className="space-y-4 px-4 pt-3.5">
       <Bone className="h-44 rounded-3xl" />
-      <div className={`${CARD} -mt-13 mx-1 px-2 pb-4 pt-4`}>
+      <div className={`${CARD} px-2 pb-4 pt-4`}>
         <IconGrid n={4} />
       </div>
       <div className={`${CARD} space-y-3 px-3 pb-4 pt-3.5`}>
