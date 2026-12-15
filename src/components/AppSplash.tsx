@@ -9,7 +9,7 @@ const FADE_MS = 250;
 /**
  * Opening the installed app, Android first shows its own splash (the manifest's background and
  * the icon in a circle), which can't move. This takes over in the same place, the same icon on the
- * same background, with a ring turning around it while the app gets ready, then fades out.
+ * app's background, with a ring turning around it while the app gets ready, then fades out.
  * Installed app only (.app-splash in globals.css), and once: the layout stays as pages change.
  */
 export default function AppSplash() {
@@ -42,13 +42,10 @@ export default function AppSplash() {
             </linearGradient>
           </defs>
           <rect width="100" height="100" fill="url(#app-splash-g)" />
-          <path d="M24 38l34-9v9" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="22" y="38" width="56" height="38" rx="9" fill="#fff" />
-          <g stroke="#12805a" strokeWidth="4.5" strokeLinecap="round">
-            <path d="M36 52v10" />
-            <path d="M44 47v20" />
-            <path d="M52 50v14" />
-            <path d="M60 54v6" />
+          {/* The wallet of the icon (lucide's "wallet"), at the icon's own size and place. */}
+          <g transform="translate(17.6 17.6) scale(2.7)" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+            <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
           </g>
         </svg>
       </div>
