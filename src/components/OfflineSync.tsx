@@ -2,12 +2,23 @@
 
 import { ChevronRight, CloudOff, RefreshCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
 import { pageSavedAt, warmPages } from "@/lib/offline-pages";
-import { dequeue, ownItems, readQueue, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import {
+  absorbSent,
+  askForSync,
+  copyForWorker,
+  dequeue,
+  ownItems,
+  readQueue,
+  serverQueue,
+  sessionUserId,
+  subscribeQueue,
+  type QueuedItem,
+} from "@/lib/offline-queue";
 import { createClient } from "@/lib/supabase/client";
 import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
@@ -15,7 +26,8 @@ import { AI_PATHS } from "./HeaderBar";
 import { useLang, useT } from "./LangProvider";
 import OfflineQueueSheet from "./OfflineQueueSheet";
 
-/** Sends at most one tab's worth at a time: other tabs leave it to the one sending. */
+/** Sends at most one tab's worth at a time: other tabs leave it to the one sending, and the
+ * service worker (public/sw.js, same name) waits for it. */
 const SYNC_LOCK = "walletbot:offline-sync";
 
 async function oneTabAtATime(run: () => Promise<void>) {
@@ -94,6 +106,34 @@ export default function OfflineSync() {
     navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
   }, []);
 
+  // What the service worker sent while the app was closed or in the background: off the list,
+  // and said once, as the app says it for what it sends itself.
+  const absorb = useEffectEvent(async () => {
+    const n = await absorbSent();
+    if (!n) return;
+    warmPages({ core: true });
+    toast(t(`অফলাইনের ${bn(n)}টি হিসাব সেভ হয়েছে`, `${n} offline ${n === 1 ? "entry" : "entries"} saved`));
+    router.refresh();
+  });
+  useEffect(() => {
+    // First what was sent, then the worker gets the list as it now stands (also the first copy of
+    // a list kept before this version of the app).
+    void absorb().finally(() => copyForWorker());
+    const shown = () => document.visibilityState === "visible" && void absorb();
+    document.addEventListener("visibilitychange", shown);
+    // The worker just sent some (or tried): take them off, and try what is left.
+    const fromWorker = (e: MessageEvent) => {
+      if (e.data?.type !== "offline-sync") return;
+      void absorb();
+      setAttempt((a) => a + 1);
+    };
+    navigator.serviceWorker?.addEventListener("message", fromWorker);
+    return () => {
+      document.removeEventListener("visibilitychange", shown);
+      navigator.serviceWorker?.removeEventListener("message", fromWorker);
+    };
+  }, []);
+
   // Stalled: tried again whenever the app comes back to the screen.
   useEffect(() => {
     if (!stalled) return;
@@ -112,6 +152,8 @@ export default function OfflineSync() {
       let waiting = false;
       const refused: string[] = [];
       await oneTabAtATime(async () => {
+        // The service worker may have sent some meanwhile: those are off the list, and saved.
+        sent += await absorbSent();
         // Read again inside the lock: another tab may have sent some meanwhile.
         for (const listed of ownItems(readQueue(), me)) {
           // As it stands now: changed or deleted in the list while the ones before it were sent.
@@ -146,6 +188,8 @@ export default function OfflineSync() {
       busy.current = false;
       setSending(false);
       setStalled(waiting);
+      // Still waiting: the phone tries again in the background, even if the app is closed now.
+      if (waiting) askForSync();
       if (sent) {
         // The kept pages don't have these yet.
         warmPages({ core: true });

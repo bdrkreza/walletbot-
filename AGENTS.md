@@ -82,6 +82,7 @@ src/
       push/                   save or remove this phone's push subscription
       cron/reminder/          nightly push; needs CRON_SECRET, uses the service role
       version/                deployed build, for the update notice
+      offline-sync/           entries saved offline, sent by the service worker (Background Sync)
     auth/                     callback (OAuth), confirm (email links), signout
     [lang]/                   every page, built once per language (bn, en)
       layout.tsx              html/body, fonts, theme + lock scripts in <head>, LangProvider
@@ -110,7 +111,9 @@ Key `lib/` modules:
 - `wallets.ts`: `cash | bkash | nagad | bank`. `format.ts`: money, Bangla digits, dates in Dhaka time
   (`todayDhaka`, `currentMonth`, `monthRange`). Always use these, never `new Date()` for "today".
 - `offline-queue.ts` + `components/OfflineSync.tsx`: entries saved offline, sent later with
-  client-made UUIDs so a resend saves once.
+  client-made UUIDs so a resend saves once. The list lives in localStorage; a copy goes to
+  IndexedDB (`idb-kv.ts`) for the service worker, which sends it through `/api/offline-sync` on a
+  Background Sync when the app is closed, and notes the ids it sent for the app to take off.
 - `ai-guard.ts`: per-account hourly and daily AI caps (`claim_ai_use` in the database).
   `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
 - `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
@@ -216,7 +219,8 @@ migration has run, as `queries.ts` does for optional columns.
     the keyboard. Only fields that need autofill (login's email and password) name their own.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
-  names (`STATIC`, `PAGES`) when a file keeps its name but changes.
+  names (`STATIC`, `PAGES`) when a file keeps its name but changes. `public/sw.js` opens the same
+  IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.
 - Security: RLS on every table; the service role only in server code after an explicit check;
   AI endpoints check the allowlist and `guardAi`; length limits on text columns; CSV export
   neutralises formula starts; push endpoints limited to known hosts.
