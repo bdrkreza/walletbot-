@@ -23,6 +23,7 @@ import {
   MessageCircle,
   Mic,
   CopyPlus,
+  ListChecks,
   MoreVertical,
   Pencil,
   PieChart,
@@ -33,13 +34,16 @@ import {
   Search,
   SlidersHorizontal,
   Split,
+  Tag,
   Target,
   Trash2,
+  X,
+  Check,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletBalanceSheet from "@/components/WalletBalanceSheet";
@@ -62,6 +66,9 @@ import { deleteTransfer } from "./transfer-actions";
 import { useBackClose } from "@/lib/use-back-close";
 import SwipeRow from "@/components/SwipeRow";
 import { useDeleteEntry } from "@/components/use-delete-entry";
+import CategoryPicker from "@/components/CategoryPicker";
+import { haptic } from "@/lib/haptic";
+import { deleteEntries, moveEntries } from "./entry-actions";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
@@ -355,8 +362,98 @@ export default function HomeClient({
   const deleteEntry = useDeleteEntry();
   const askDelete = (r: TxRow) => deleteEntry(r.id);
 
+  // Picking many entries at once, as Android's lists do: started from a row's menu, then a tap on
+  // a row picks it or lets it go; the bar at the top says how many and what can be done with them.
+  // Back, or the last one let go, ends it. Entries still waiting offline aren't on the server yet,
+  // so they stay out of it (each has its own edit and delete).
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [busy, startBusy] = useTransition();
+  useBackClose(() => setPicked(null), picked !== null && !moving);
+  // Only what is still there counts: a refresh may have taken some away.
+  const pickedRows = picked ? rows.filter((r) => picked.has(r.id)) : [];
+  const pickedKind = pickedRows.length && pickedRows.every((r) => r.kind === pickedRows[0].kind) ? pickedRows[0].kind : null;
+  function togglePick(id: string) {
+    const next = new Set(picked);
+    if (!next.delete(id)) next.add(id);
+    setPicked(next.size ? next : null);
+  }
+  function askDeletePicked() {
+    const n = pickedRows.length;
+    if (!n) return;
+    confirm({
+      title: t(`${bn(n)}টি হিসাব মুছে ফেলবেন?`, `Delete ${n} ${n === 1 ? "entry" : "entries"}?`),
+      message: t("বাছাই করা সব হিসাব একসাথে মুছে যাবে। এটা আর ফেরানো যাবে না।", "All the selected entries will be deleted together. This can't be undone."),
+      confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
+      onConfirm: async () => {
+        const res = await deleteEntries(pickedRows.map((r) => r.id));
+        toast(res.message);
+        if (res.ok) setPicked(null);
+      },
+    });
+  }
+  function movePicked(category: string, sub: string | null) {
+    setMoving(false);
+    const ids = pickedRows.map((r) => r.id);
+    startBusy(async () => {
+      try {
+        const res = await moveEntries(ids, category, sub);
+        haptic(res.ok ? "success" : "error");
+        toast(res.message);
+        if (res.ok) setPicked(null);
+      } catch {
+        haptic("error");
+        toast(t("নেট সংযোগ নেই, হয়নি। আবার চেষ্টা করুন।", "No connection, nothing changed. Please try again."));
+      }
+    });
+  }
+
   return (
     <div className="space-y-4 px-4 pb-6 pt-3.5">
+      {/* While entries are being picked: a bar that stays at the top of the screen, right under the
+          header. It takes no room of its own (h-0), so nothing below moves as it comes and goes. */}
+      {picked && (
+        <div className="sticky top-0 z-30 mb-0 h-0">
+          <div
+            role="toolbar"
+            aria-label={t("বাছাই করা হিসাব", "Selected entries")}
+            className="absolute -inset-x-4 top-0 flex animate-pop items-center gap-1 bg-emerald-700 py-1.5 pl-1.5 pr-2 text-white shadow-lg shadow-emerald-900/20"
+          >
+            <button
+              type="button"
+              onClick={() => setPicked(null)}
+              aria-label={t("বাছাই বাতিল", "Cancel selection")}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-white/15"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <p aria-live="polite" className="min-w-0 flex-1 truncate text-sm font-bold">
+              {t(`${bn(pickedRows.length)}টি বাছাই করা`, `${pickedRows.length} selected`)}
+            </p>
+            {/* One kind at a time: an income entry has no place in an expense category. */}
+            <button
+              type="button"
+              disabled={busy || !pickedKind}
+              onClick={() => setMoving(true)}
+              title={pickedKind ? undefined : t("আয় আর খরচ একসাথে এক খাতে নেওয়া যায় না", "Income and expenses can't go to one category together")}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition hover:bg-white/15 disabled:opacity-45"
+            >
+              <Tag className="h-4 w-4" aria-hidden="true" />
+              {busy ? t("হচ্ছে…", "Working…") : t("খাত বদল", "Category")}
+            </button>
+            <button
+              type="button"
+              disabled={busy || !pickedRows.length}
+              onClick={askDeletePicked}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition hover:bg-white/15 disabled:opacity-45"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {t("মুছুন", "Delete")}
+            </button>
+          </div>
+        </div>
+      )}
+      {moving && pickedKind && <CategoryPicker kind={pickedKind} category="" sub={null} onClose={() => setMoving(false)} onDone={movePicked} />}
       {/* Hero balance */}
       <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-emerald-600 via-emerald-700 to-teal-800 p-5 pb-13 text-white shadow-lg shadow-emerald-700/20">
         <div className="hero-pattern pointer-events-none absolute inset-0" />
@@ -700,6 +797,7 @@ export default function HomeClient({
               const color = catalog.colorFor(g.name);
               // The category's colour, fading into the card for each smaller entry (white, or dark).
               const shade = (i: number) => `color-mix(in srgb, ${color} ${[100, 70, 50, 35][Math.min(i, 3)]}%, var(--card))`;
+              const pickedIn = picked ? g.rows.filter((r) => picked.has(r.id)).length : 0;
               return (
                 <div
                   key={g.key}
@@ -714,7 +812,17 @@ export default function HomeClient({
                     <span className="flex w-full items-center gap-3">
                       <CatIcon name={g.name} size="lg" />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-bold text-slate-900">{label}</span>
+                        <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                          {label}
+                          {/* How many of this category's are picked, so they aren't lost sight of when it is closed. */}
+                          {pickedIn > 0 && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-px text-[10px] font-bold text-white">
+                              <Check className="h-2.5 w-2.5" strokeWidth={3.5} aria-hidden="true" />
+                              <span className="sr-only">{t("বাছাই করা: ", "Selected: ")}</span>
+                              {bn(pickedIn, lang)}
+                            </span>
+                          )}
+                        </span>
                         <span className="block truncate text-[11px] text-slate-500">
                           {t(`${bn(g.rows.length)}টি`, `${g.rows.length}`)} · {g.rows.map((r) => entryTitle(r, label)).join(", ")}
                         </span>
@@ -753,6 +861,45 @@ export default function HomeClient({
                         };
                         const edit = () => (queued ? editQueued(queued) : openEntry(r.kind, entry));
                         const remove = () => (queued ? dropWaiting(queued) : askDelete(r));
+                        if (picked) {
+                          const on = picked.has(r.id);
+                          // A tap picks the row or lets it go; no swipe, no menu, until picking ends.
+                          return (
+                            <li key={r.id} className="border-t border-slate-100">
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={on}
+                                disabled={!!queued}
+                                onClick={() => togglePick(r.id)}
+                                className={`flex w-full items-center gap-2 rounded-lg pr-2 text-left transition disabled:opacity-45 ${on ? "bg-emerald-50" : ""}`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`-ml-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                                    on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300"
+                                  }`}
+                                >
+                                  {on && <Check className="h-3 w-3" strokeWidth={3.5} />}
+                                </span>
+                                <span className="min-w-0 flex-1 py-2">
+                                  <span className="block truncate text-[13px] font-semibold text-slate-900">{title}</span>
+                                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                                    <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
+                                    {queued && (
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
+                                        <CloudOff className="h-3 w-3" aria-hidden="true" />
+                                        {t("অপেক্ষায়", "Waiting")}
+                                      </span>
+                                    )}
+                                    {r.note && sub && <span className="truncate">{sub}</span>}
+                                  </span>
+                                </span>
+                                <span className="font-num shrink-0 py-3.5 text-[13px] font-bold text-slate-900">{shown(r.amount)}</span>
+                              </button>
+                            </li>
+                          );
+                        }
                         return (
                           <li key={r.id} className="relative border-t border-slate-100">
                             {/* Pushed right to edit, left to delete (still asked first); the ⋮ menu does both
@@ -828,6 +975,22 @@ export default function HomeClient({
                                     <CopyPlus className="h-4 w-4 text-slate-500" />
                                     {t("আবার যোগ করুন", "Add again")}
                                   </button>
+                                  {/* Starts picking many, with this one picked (not one still waiting offline). */}
+                                  {!queued && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setMenuFor(null);
+                                        haptic("tap");
+                                        setPicked(new Set([r.id]));
+                                      }}
+                                      className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                                    >
+                                      <ListChecks className="h-4 w-4 text-slate-500" />
+                                      {t("বাছাই করুন", "Select")}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     role="menuitem"
@@ -858,7 +1021,7 @@ export default function HomeClient({
       {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. Scrolled
           away from the top, either way, it folds to a round "+", so its label doesn't cover the
           cards; back at the top it shows the label again. */}
-      <div className="pointer-events-none sticky bottom-4 z-10 flex justify-end">
+      <div className={`pointer-events-none sticky bottom-4 z-10 flex justify-end ${picked ? "invisible" : ""}`}>
         <button
           type="button"
           onClick={() => openEntry()}

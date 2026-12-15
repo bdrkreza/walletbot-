@@ -9,6 +9,8 @@ import { actionLang, actionT } from "@/lib/i18n-action";
 import type { T } from "@/lib/i18n";
 import { missingColumn, writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
+import { bn } from "@/lib/format";
+import { nameIn } from "@/lib/categories";
 
 export interface ActionResult {
   ok: boolean;
@@ -166,6 +168,74 @@ export async function deleteTx(id: string): Promise<ActionResult> {
   if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
   refreshAll();
   return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+}
+
+/** The most entries one "select many" action takes: far more than a screen shows, and one statement still. */
+const MANY_MAX = 200;
+/** The ids picked on the phone, each once, only what can be an id. */
+const pickedIds = (ids: unknown) => [...new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string" && UUID.test(x)) : [])].slice(0, MANY_MAX);
+
+/** Deletes the entries picked together on the home screen, in one statement: all of them or none. */
+export async function deleteEntries(ids: string[]): Promise<ActionResult> {
+  const t = await actionT();
+  const lang = await actionLang();
+  const list = pickedIds(ids);
+  if (!list.length) return { ok: false, message: t("কোনো হিসাব বাছাই করা হয়নি।", "No entries selected.") };
+  const supabase = await createClient();
+  // RLS limits the delete to the signed-in user's own rows.
+  const { data, error } = await supabase.from("transactions").delete().in("id", list).select("id");
+  if (error) return { ok: false, retry: true, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  const n = data?.length ?? 0;
+  // Gone already (deleted from another phone, say): nothing to say was done.
+  if (!n) return { ok: false, message: t("হিসাবগুলো পাওয়া যায়নি।", "Entries not found.") };
+  refreshAll();
+  return { ok: true, message: t(`${bn(n, lang)}টি হিসাব মুছে ফেলা হয়েছে`, `${n} ${n === 1 ? "entry" : "entries"} deleted`) };
+}
+
+/**
+ * Moves the entries picked together to another category (and its type, if one was chosen). Only
+ * entries of the category's own kind move: an income entry never lands in an expense category,
+ * whatever the phone sent. An entry whose note was just its old category's name (written by the
+ * app when the user left the note empty) takes the new one's, so its title doesn't name the old.
+ */
+export async function moveEntries(ids: string[], category: string, sub?: string | null): Promise<ActionResult> {
+  const t = await actionT();
+  const lang = await actionLang();
+  const list = pickedIds(ids);
+  if (!list.length) return { ok: false, message: t("কোনো হিসাব বাছাই করা হয়নি।", "No entries selected.") };
+  const catalog = await getCatalog();
+  const name = String(category ?? "");
+  const kind = (["expense", "income"] as const).find((k) => catalog.names(k).includes(name));
+  if (!kind) return { ok: false, message: t("খাত নির্বাচন করুন।", "Choose a category.") };
+  const supabase = await createClient();
+
+  const { data: cat, error: catError } = await supabase
+    .from("categories")
+    .upsert({ name, kind, color: catalog.colorFor(name) }, { onConflict: "user_id,name" })
+    .select("id")
+    .single();
+  if (catError) return failed(t);
+
+  const { data: rows, error: readError } = await supabase.from("transactions").select("id, note, category:categories(name)").in("id", list).eq("kind", kind);
+  if (readError) return failed(t);
+  const found = (rows ?? []) as unknown as { id: string; note: string | null; category: { name: string } | null }[];
+  if (!found.length) return { ok: false, message: t("এই খাতে নেওয়ার মতো হিসাব নেই।", "None of these entries can go in this category.") };
+
+  const named = found.filter((r) => !r.note || r.note === r.category?.name).map((r) => r.id);
+  const rest = found.filter((r) => !named.includes(r.id)).map((r) => r.id);
+  const values = { category_id: cat.id, subcategory: catalog.validSub(name, sub) };
+  for (const [group, extra] of [
+    [named, { note: name }],
+    [rest, {}],
+  ] as const) {
+    if (!group.length) continue;
+    const { error } = await writeTx({ ...values, ...extra }, (v) => supabase.from("transactions").update(v).in("id", group).eq("kind", kind));
+    if (error) return failed(t);
+  }
+  refreshAll();
+  const n = found.length;
+  const shown = nameIn(name, lang);
+  return { ok: true, message: t(`${bn(n, lang)}টি হিসাব “${shown}” খাতে নেওয়া হয়েছে`, `${n} ${n === 1 ? "entry" : "entries"} moved to “${shown}”`) };
 }
 
 /** Undo of a just-saved voice/chat entry: removes the rows it created. */
