@@ -18,6 +18,11 @@
 // the server: all of them at most every FULL_EVERY; in between only the CORE pages, and only
 // after something was saved (any POST from the app), at most every CORE_EVERY. Every kept page
 // carries the time it was saved (SAVED_AT), shown in the offline bar.
+//
+// Entries saved offline: the app keeps a copy of its list in IndexedDB (lib/offline-queue,
+// lib/idb-kv) and asks for a Background Sync. When the connection comes back, even with the app
+// closed, the phone wakes this worker ("sync"), which sends them to /api/offline-sync and notes
+// the ids it sent for the app to take off its list.
 
 // Raised when a file keeps its name but changes (the app icon): phones then drop the old copies.
 const STATIC = "static-v3";
@@ -36,6 +41,114 @@ const CORE_EVERY = 30 * 60_000;
 const CORE_PATHS = ["/", "/balance"];
 /** Kept by a full "warm": the pages of the bottom bar and the account menu. */
 const WARM_PATHS = ["/", "/balance", "/budget", "/dashboard", "/dues", "/goals", "/notes", "/calendar", "/year", "/recurring", "/emi", "/account", "/voice"];
+
+// ---------- IndexedDB: the same tiny store as lib/idb-kv.ts (keep the three names the same) ----------
+const KV_DB = "walletbot";
+const KV_STORE = "kv";
+const KV_VERSION = 1;
+const QUEUE_KEY = "offline-queue";
+const SENT_KEY = "offline-sent";
+const SYNC_TAG = "offline-queue";
+/** The app's lock for sending the list (components/OfflineSync): one sender at a time. */
+const SYNC_LOCK = "walletbot:offline-sync";
+
+function kvOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(KV_DB, KV_VERSION);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(KV_STORE)) req.result.createObjectStore(KV_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Reads a value and writes back what `change` makes of it, in one step. undefined deletes it. */
+async function kvUpdate(key, change) {
+  const db = await kvOpen();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(KV_STORE, "readwrite");
+      const store = tx.objectStore(KV_STORE);
+      let next;
+      const got = store.get(key);
+      got.onsuccess = () => {
+        next = change(got.result);
+        if (next === undefined) store.delete(key);
+        else store.put(next, key);
+      };
+      tx.oncomplete = () => resolve(next);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+self.addEventListener("sync", (event) => {
+  if (event.tag === SYNC_TAG) event.waitUntil(sendQueue());
+});
+
+/**
+ * Sends the entries waiting offline. Throws when they couldn't all go for a passing reason (no
+ * connection yet, the server didn't answer, signed out): the phone then tries again later. One
+ * refused for what it holds stays for the app, which shows it to be written again.
+ */
+async function sendQueue() {
+  const run = async () => {
+    const items = (await kvUpdate(QUEUE_KEY, (v) => v)) || [];
+    if (!items.length) return;
+    const res = await fetch("/api/offline-sync", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items }),
+      credentials: "same-origin",
+      // Signed out, the app answers with a redirect to the login page: not a result.
+      redirect: "manual",
+    });
+    if (!res.ok || !(res.headers.get("content-type") || "").includes("application/json")) throw new Error("not sent");
+    const { sent = [], stopped = null, message = "" } = await res.json();
+    if (sent.length) {
+      const done = new Set(sent);
+      await kvUpdate(QUEUE_KEY, (q) => {
+        const left = (q || []).filter((x) => !done.has(x.id));
+        return left.length ? left : undefined;
+      });
+      await kvUpdate(SENT_KEY, (old) => [...new Set([...(old || []), ...sent])]);
+      // The kept pages don't have these yet.
+      await setMeta({ dirty: Date.now() });
+    }
+    await tellApp(sent.length, message);
+    if (stopped === "retry") throw new Error("try again later");
+  };
+  // Waits for the app if it is sending the same list just now.
+  if (self.navigator.locks) await self.navigator.locks.request(SYNC_LOCK, run);
+  else await run();
+}
+
+/**
+ * Tells an open app (it takes the sent ones off its list and says so), or, with none on screen,
+ * says it in a quiet notification where notifications are allowed.
+ */
+async function tellApp(count, message) {
+  const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of open) client.postMessage({ type: "offline-sync", sent: count });
+  if (!count || !message || open.some((c) => c.visibilityState === "visible")) return;
+  try {
+    if (self.Notification?.permission !== "granted") return;
+    await self.registration.showNotification("My Wallet", {
+      body: message,
+      tag: "offline-sync",
+      silent: true,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-badge-96.png",
+      data: { url: "/" },
+    });
+  } catch {
+    // Saved all the same; the app says so when it opens.
+  }
+}
 
 self.addEventListener("install", () => self.skipWaiting());
 

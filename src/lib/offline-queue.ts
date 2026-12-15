@@ -1,3 +1,4 @@
+import { idbSet, idbUpdate } from "./idb-kv";
 import { forgetPages } from "./offline-pages";
 import type { EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import type { TransferInput } from "@/app/[lang]/(app)/transfer-actions";
@@ -8,6 +9,11 @@ import { createClient } from "@/lib/supabase/client";
  * the id of the account it was made in (`owner`), so a later sign-in to another account on the
  * same phone never sends it there, and its own `id`, which the server uses as the new row's id:
  * sending it twice (two tabs, or an answer lost on the way back) saves it once.
+ *
+ * The list lives in localStorage, which the app reads at once. A copy goes to IndexedDB, where
+ * the service worker finds it: when the connection comes back while the app is closed, Android
+ * wakes the service worker (Background Sync) and it sends them through /api/offline-sync. It notes
+ * the ids it sent (SENT_KEY); the app takes those off its list when it next runs (absorbSent).
  */
 export type QueuedItem = { id: string; at: number; owner?: string } & (
   | { kind: "entry"; input: EntryInput }
@@ -15,6 +21,11 @@ export type QueuedItem = { id: string; at: number; owner?: string } & (
 );
 
 const KEY = "walletbot:offline-queue";
+/** In IndexedDB (lib/idb-kv), read by public/sw.js: the copy of the list, and the ids it sent. */
+const COPY_KEY = "offline-queue";
+const SENT_KEY = "offline-sent";
+/** The Background Sync tag public/sw.js answers. */
+const SYNC_TAG = "offline-queue";
 const listeners = new Set<() => void>();
 // The same array while nothing changes, as useSyncExternalStore expects.
 let cache: { raw: string | null; items: QueuedItem[] } = { raw: null, items: [] };
@@ -37,6 +48,47 @@ function write(items: QueuedItem[]) {
     // Storage full or blocked: nothing more can be kept.
   }
   listeners.forEach((l) => l());
+  copyForWorker(items);
+}
+
+/**
+ * Gives the service worker the list as it stands, and when anything is waiting, asks the phone to
+ * wake it once there is a connection. Best effort: without IndexedDB or Background Sync (iPhone),
+ * the app still sends the list itself whenever it is open.
+ */
+export function copyForWorker(items: QueuedItem[] = readQueue()) {
+  void idbSet(COPY_KEY, items.length ? items : undefined).catch(() => {});
+  if (items.length) askForSync();
+}
+
+type SyncRegistration = ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } };
+
+/** Asks for a Background Sync (one per tag: asking again changes nothing). */
+export function askForSync() {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  void navigator.serviceWorker.ready.then((reg) => (reg as SyncRegistration).sync?.register(SYNC_TAG)).catch(() => {});
+}
+
+/**
+ * Takes off the list what the service worker has sent (saved: their ids are noted in IndexedDB)
+ * and forgets those notes. Returns how many were still on the list here.
+ */
+export async function absorbSent(): Promise<number> {
+  let ids: string[] = [];
+  try {
+    await idbUpdate<string[]>(SENT_KEY, (old) => {
+      ids = Array.isArray(old) ? old : [];
+      return undefined;
+    });
+  } catch {
+    return 0;
+  }
+  if (!ids.length) return 0;
+  const done = new Set(ids);
+  const items = readQueue();
+  const left = items.filter((x) => !done.has(x.id));
+  if (left.length !== items.length) write(left);
+  return items.length - left.length;
 }
 
 const ME_KEY = "walletbot:me";
