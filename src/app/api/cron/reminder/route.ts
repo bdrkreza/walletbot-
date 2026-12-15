@@ -1,9 +1,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import webpush from "web-push";
-import { todayDhaka } from "@/lib/format";
+import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { reminderEvent } from "@/lib/notifications";
+import { billEvent, monthEvent, reminderEvent } from "@/lib/notifications";
+import { nameIn } from "@/lib/categories";
 import { isPushEndpoint } from "@/lib/push-hosts";
 
 /**
@@ -74,6 +75,105 @@ export async function GET(request: Request) {
 
   let sent = 0;
   const gone: string[] = [];
+
+  // The night before a repeating expense's day (rent, a bill): a push saying what comes
+  // tomorrow and how much, so the money is ready. It is added by itself on the day, as before.
+  {
+    const next = new Date(`${todayDhaka()}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const tomorrow = next.toISOString().slice(0, 10);
+    const day = Number(tomorrow.slice(8));
+    // A day the month doesn't have (the 31st in a 30-day month) falls on its last day.
+    const lastDay = tomorrow === monthEnd(tomorrow.slice(0, 7));
+    let q = admin.from("recurring").select("user_id, amount, category, day").in("user_id", users).eq("active", true).eq("kind", "expense");
+    q = lastDay ? q.gte("day", day) : q.eq("day", day);
+    const { data: bills, error: billError } = await q.order("amount", { ascending: false });
+    if (billError) console.error("reading repeating expenses failed", billError.message);
+    const due = new Map<string, { first: string; count: number; total: number }>();
+    for (const b of bills ?? []) {
+      const d = due.get(b.user_id) ?? { first: b.category as string, count: 0, total: 0 };
+      d.count++;
+      d.total += Number(b.amount);
+      due.set(b.user_id, d);
+    }
+    if (due.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...due].map(([user_id, d]) => ({ ...billEvent(tomorrow, d.first, d.count, d.total), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving bill notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => due.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const d = due.get(s.user_id)!;
+        const first = nameIn(d.first, lang);
+        const payload = JSON.stringify({
+          title: lang === "en" ? "Repeating expenses due tomorrow" : "কাল নিয়মিত খরচের দিন",
+          body:
+            lang === "en"
+              ? `${first}${d.count > 1 ? ` and ${d.count - 1} more` : ""}, ${taka(d.total, lang)} in all`
+              : `${first}${d.count > 1 ? ` ও আরো ${(d.count - 1).toLocaleString("bn-BD")}টি` : ""}, মোট ${taka(d.total, lang)}`,
+          url: "/recurring",
+          tag: "bills-tomorrow",
+        });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
+
+  // On a month's last night, everyone who wrote anything in it gets the month in one line: what
+  // came in, what went out, what is left. It goes to the bell too. A failure here only skips it.
+  const today = todayDhaka();
+  const month = today.slice(0, 7);
+  if (today === monthEnd(month)) {
+    const { data: txs, error: txError } = await admin.from("transactions").select("user_id, kind, amount").in("user_id", users).gte("occurred_on", `${month}-01`).lte("occurred_on", today).limit(50_000);
+    if (txError) console.error("reading the month's entries failed", txError.message);
+    const sums = new Map<string, { income: number; expense: number }>();
+    for (const r of txs ?? []) {
+      const s = sums.get(r.user_id) ?? { income: 0, expense: 0 };
+      s[r.kind === "income" ? "income" : "expense"] += Number(r.amount);
+      sums.set(r.user_id, s);
+    }
+    if (sums.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...sums].map(([user_id, s]) => ({ ...monthEvent(month, s.income, s.expense), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving month notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => sums.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const { income, expense } = sums.get(s.user_id)!;
+        const left = income - expense;
+        const payload = JSON.stringify({
+          title: lang === "en" ? `How ${monthLabel(month, lang)} went` : `${monthLabel(month, lang)} কেমন গেল`,
+          body:
+            lang === "en"
+              ? `In ${taka(income, lang)}, out ${taka(expense, lang)}, ${left >= 0 ? "left" : "short"} ${taka(Math.abs(left), lang)}`
+              : `আয় ${taka(income, lang)}, খরচ ${taka(expense, lang)}, ${left >= 0 ? "বেঁচেছে" : "ঘাটতি"} ${taka(Math.abs(left), lang)}`,
+          url: `/dashboard?m=${month}`,
+          tag: "month-summary",
+        });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
   await inBatches(
     subs.filter((s) => !done.has(s.user_id)),
     SEND_AT_ONCE,

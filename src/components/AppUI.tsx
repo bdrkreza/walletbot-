@@ -9,7 +9,8 @@ import { useCatalog } from "./CatalogProvider";
 import { useLang, useT } from "./LangProvider";
 import { nameIn } from "@/lib/categories";
 import { parseAmountInput } from "@/lib/budget";
-import { bn, dayLabel, isDate, todayDhaka } from "@/lib/format";
+import { usualCharge } from "@/lib/charges";
+import { bn, dayLabel, isDate, money, todayDhaka } from "@/lib/format";
 import { isWallet, WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
 import { dequeue, enqueue, restoreQueued, updateQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
@@ -261,6 +262,7 @@ function EntrySheet({
 
   // The receiving wallet can never be the sending one.
   const toW = toWallet === wallet ? WALLETS.find((w) => w.id !== wallet)!.id : toWallet;
+  const suggested = mode === "transfer" ? usualCharge(wallet, toW, parseAmountInput(amount) ?? 0) : null;
 
   /** No connection: keep it in this browser; OfflineSync sends it once the app is back online. */
   function keepOffline(item: Parameters<typeof enqueue>[0]) {
@@ -551,6 +553,13 @@ function EntrySheet({
                   className="font-num min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
                 />
               </label>
+              {/* Cash out of bKash or Nagad: the usual charge, one tap to fill in (and still changeable). */}
+              {suggested && String(suggested.charge) !== fee.trim() && (
+                <button type="button" onClick={() => setFee(String(suggested.charge))} className="flex min-h-11 w-full items-center justify-between gap-2 px-4 text-left text-xs font-semibold text-emerald-700">
+                  <span>{t(`ক্যাশ আউটের সাধারণ চার্জ (${bn(suggested.percent, lang)}%) বসান`, `Use the usual cash-out charge (${suggested.percent}%)`)}</span>
+                  <span className="font-num font-bold">{money(suggested.charge)}</span>
+                </button>
+              )}
             </>
           ) : mode !== "due" ? (
             <>
