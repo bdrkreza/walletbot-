@@ -29,6 +29,24 @@ const maskable = square;
  */
 const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g transform="translate(50 52.5) scale(1.4) translate(-50 -52.5)">${VOICE.replace('stroke="#12805a"', 'stroke="#000"')}</g></mask></defs><rect width="100" height="100" fill="#fff" mask="url(#m)"/></svg>`;
 
+/**
+ * The shortcuts under a long press on the app icon (manifest.ts): each its own sign in a coloured
+ * circle, as Android apps' shortcuts have, in the colours the app uses for the same things (red for
+ * spending, green for income). A little room around the circle, as Android draws its own.
+ */
+const shortcut = (fill, glyph) =>
+  svg(`<circle cx="50" cy="50" r="46" fill="${fill}"/><g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">${glyph}</g>`);
+const SHORTCUTS = {
+  // An arrow up and out: money leaving.
+  expense: shortcut("#e11d48", `<path d="M36 64L64 36"/><path d="M40 36h24v24"/>`),
+  // An arrow down and in: money arriving.
+  income: shortcut("#059669", `<path d="M64 36L36 64"/><path d="M36 40v24h24"/>`),
+  // A microphone.
+  voice: shortcut("#0f766e", `<rect x="42" y="24" width="16" height="30" rx="8" fill="#fff" stroke="none"/><path d="M32 48a18 18 0 0 0 36 0"/><path d="M50 66v10"/>`),
+  // A speech bubble, on the app icon's own green.
+  chat: shortcut("url(#g)", `<path transform="translate(20 20) scale(2.5)" stroke-width="2.8" d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>`),
+};
+
 const png = (source, size, path) =>
   sharp(Buffer.from(source), { density: (72 * size) / 100 })
     .resize(size, size)
@@ -67,5 +85,6 @@ await Promise.all([
   png(badge, 96, "public/icons/icon-badge-96.png"),
   png(square, 180, "src/app/apple-icon.png"),
   ico(rounded, [16, 32, 48], "src/app/favicon.ico"),
+  ...Object.entries(SHORTCUTS).map(([name, source]) => png(source, 192, `public/icons/icon-shortcut-${name}.png`)),
 ]);
 console.log("Icons written.");
