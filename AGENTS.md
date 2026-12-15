@@ -40,7 +40,7 @@ Features (route → what it does):
 | `/dashboard`, `/calendar`, `/year` | Analytics, a calendar of spending, the year at a glance |
 | `/budget`, `/events` | Monthly and category budgets; budgets for occasions (Eid, a wedding, a trip) |
 | `/balance` | Wallets (cash, bKash, Nagad, bank), transfers between them, low-balance alerts |
-| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`) |
+| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); a due pressed and held, or its three dots in the list, opens a sheet with its details, one main button and edit and delete (`DueSheet`); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`) |
 | `/emi` | Installments (কিস্তি) |
 | `/split` | Split a bill: your share as an expense, the others' shares as dues |
 | `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
@@ -158,7 +158,7 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 - `categories`: per user, `name` unique per user, kind, color, `monthly_budget`, plus `custom`,
   `icon`, `group_id`, `subs` (jsonb), `hidden`.
 - `debts`: person, direction `lent|borrowed`, amount, `settled`, `due_on`, `wallet`,
-  `settled_wallet`, `settled_at`.
+  `settled_wallet`, `settled_at`, `part_of` (shared by the pieces of a due paid back in parts: the id of the due they were cut from; a key, not a reference).
 - `transfers` (between wallets, with an optional charge saved as an expense), `wallet_balances`
   (set amounts + `low_at`) and the `wallet_totals()` function.
 - `user_settings` (monthly budget, salary), `recurring`, `goals`, `installments`, `event_budgets`.

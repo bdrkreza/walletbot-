@@ -120,12 +120,14 @@ export interface DebtRow {
   wallet: WalletId | null;
   /** Once settled: the wallet the money came back into or was paid from. */
   settled_wallet: WalletId | null;
+  /** Shared by the pieces of a due paid back in parts: the id of the due they were cut from. */
+  part_of: string | null;
 }
 
 const DEBT_COLS = "id, person, direction, amount, note, occurred_on";
 /** Debt columns added by later migrations; reads work without them. */
 // "settled_wallet" before "wallet": an error naming the first also contains the second.
-const DEBT_OPTIONAL = ["due_on", "settled_wallet", "wallet"];
+const DEBT_OPTIONAL = ["due_on", "settled_wallet", "wallet", "part_of"];
 
 /** Runs a debts select with the later columns, dropping any whose migration has not run yet. */
 async function selectDebts<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
@@ -149,6 +151,7 @@ const toDebt = (d: any): DebtRow => ({
   due_on: typeof d.due_on === "string" ? d.due_on : null,
   wallet: isWallet(d.wallet) ? d.wallet : null,
   settled_wallet: isWallet(d.settled_wallet) ? d.settled_wallet : null,
+  part_of: typeof d.part_of === "string" ? d.part_of : null,
 });
 
 export async function getTransactions(

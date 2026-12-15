@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
-import { Modal } from "@/components/Sheet";
+import { Modal, Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
 import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
@@ -52,6 +52,29 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   /** The step whose menu (edit, delete) is open, in the people view. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   useBackClose(() => setMenuFor(null), menuFor !== null);
+  /** The due pressed and held (or its three dots tapped in the list): its sheet is open. */
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const held = heldId ? debts.find((d) => d.id === heldId) : undefined;
+
+  // A due paid back in parts is several rows that share `part_of`: what the bill was in all, and
+  // how much of it is settled. Settled dues are loaded only so far back, so an old bill may count short.
+  const bills = useMemo(() => {
+    const all = new Map<string, { total: number; paid: number; pieces: number }>();
+    for (const d of debts) {
+      if (!d.part_of) continue;
+      const b = all.get(d.part_of) ?? { total: 0, paid: 0, pieces: 0 };
+      b.total += d.amount;
+      if (d.settled) b.paid += d.amount;
+      b.pieces += 1;
+      all.set(d.part_of, b);
+    }
+    return all;
+  }, [debts]);
+  /** The bill this due is a piece of, and what was paid of it besides this piece; null when it is whole. */
+  const billOf = (d: Debt) => {
+    const b = d.part_of ? bills.get(d.part_of) : undefined;
+    return b && b.pieces > 1 ? { total: b.total, before: b.paid - (d.settled ? d.amount : 0) } : null;
+  };
 
   /**
    * `paid` less than the due's amount: only that much came back (or was paid), and the rest stays
@@ -168,8 +191,9 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         key={d.id}
         onEdit={() => router.push(`/entries/debt-edit?id=${d.id}`)}
         onDelete={() => remove(d)}
+        onLongPress={() => setHeldId(d.id)}
         outerClassName="card-shadow rounded-2xl"
-        className={`flex items-center justify-between gap-2.5 rounded-2xl border bg-white p-3.5 ${
+        className={`flex items-center justify-between gap-2.5 rounded-2xl border bg-white py-3.5 pl-3.5 pr-1.5 ${
           d.settled ? "border-slate-100 opacity-65" : "border-slate-900/6"
         }`}
       >
@@ -189,18 +213,11 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
             {d.due_on && !d.settled && (
               <DueBadge state={dueState(d, today)} date={shortDate(d.due_on, lang)} lent={isLent} />
             )}
-            <div className="mt-1 flex gap-2.5">
-              <Link href={`/entries/debt-edit?id=${d.id}`} className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-blue-600">
-                <Pencil className="h-3 w-3" /> {t("এডিট", "Edit")}
-              </Link>
-              <button type="button" onClick={() => remove(d)} className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-rose-600">
-                <Trash2 className="h-3 w-3" /> {t("মুছুন", "Delete")}
-              </button>
-            </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex flex-col items-end gap-1.5">
           <span className={`font-num text-xs font-extrabold ${isLent ? "text-emerald-600" : "text-rose-600"}`}>{money(d.amount)}</span>
           {d.settled ? (
             <button
@@ -220,11 +237,22 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
               type="button"
               disabled={busy}
               onClick={() => setSettling(d)}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
             >
-              <CheckCircle className="h-3 w-3" /> {t("পরিশোধিত", "Settled")}
+              <CheckCircle className="h-3 w-3" /> {isLent ? t("পেয়েছি", "Got it") : t("দিয়েছি", "Paid")}
             </button>
           )}
+        </div>
+          {/* Edit, delete and the due's details are in the sheet these open (press and hold does too). */}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={t(`${d.person}: বিবরণ, এডিট বা মুছুন`, `${d.person}: details, edit or delete`)}
+            onClick={() => setHeldId(d.id)}
+            className="flex h-11 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
         </div>
       </SwipeRow>
     );
@@ -234,7 +262,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   // row above already. What is still open comes first, with a button that says what happened
   // ("পেয়েছি", "দিয়েছি"); what is settled follows as "৳১০০ ফেরত পেয়েছি", with the way to take it back.
   // The line between the dots is drawn by each step for its own height, so it never breaks.
-  // Edit and delete are behind the three dots (or press and hold), as on Home's rows.
+  // Edit and delete are behind the three dots; press and hold opens the due's sheet, as in the list.
   const dueSteps = (dues: Debt[]) => {
     const steps = [...dues].sort((a, b) => Number(a.settled) - Number(b.settled));
     return steps.map((d, i) => {
@@ -242,10 +270,11 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
       const state = d.settled ? null : dueState(d, today);
       const where = d.settled ? d.settled_wallet : d.wallet;
       const what = d.note || t("ধার/বাকি", "Due");
+      const bill = billOf(d);
       const edit = () => router.push(`/entries/debt-edit?id=${d.id}`);
       return (
         <div key={d.id} className="relative">
-        <SwipeRow onEdit={edit} onDelete={() => remove(d)} onLongPress={() => setMenuFor(d.id)} className="flex gap-3 bg-slate-50 pl-3.5 pr-1.5">
+        <SwipeRow onEdit={edit} onDelete={() => remove(d)} onLongPress={() => setHeldId(d.id)} className="flex gap-3 bg-slate-50 pl-3.5 pr-1.5">
           <div className="flex w-6 shrink-0 flex-col items-center" aria-hidden="true">
             <span className={`w-0.5 flex-none basis-2.5 ${i === 0 ? "" : "bg-slate-200"}`} />
             <span
@@ -270,6 +299,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                 {d.settled && `${what} • `}
                 <span className="font-num">{shortDate(d.occurred_on, lang)}</span>
                 {where && ` • ${walletLabel(walletMeta(where), lang)}`}
+                {bill && !d.settled && ` • ${t(`${money(bill.total)} এর বাকি অংশ`, `rest of ${money(bill.total)}`)}`}
               </p>
               {d.due_on && !d.settled && <DueBadge state={state} date={shortDate(d.due_on, lang)} lent={isLent} />}
             </div>
@@ -493,6 +523,32 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
         )}
       </div>
 
+      {held && (
+        <DueSheet
+          debt={held}
+          today={today}
+          bill={billOf(held)}
+          busy={busy}
+          onClose={() => setHeldId(null)}
+          onSettle={() => {
+            setHeldId(null);
+            setSettling(held);
+          }}
+          onReopen={() => {
+            setHeldId(null);
+            reopen(held);
+          }}
+          onEdit={() => {
+            setHeldId(null);
+            router.push(`/entries/debt-edit?id=${held.id}`);
+          }}
+          onDelete={() => {
+            setHeldId(null);
+            remove(held);
+          }}
+        />
+      )}
+
       {settling && (
         <SettleDialog debt={settling} busy={busy} onClose={() => !busy && setSettling(null)} onSettle={(w, paid, restDueOn) => settle(settling, true, w, paid, restDueOn)} today={today} />
       )}
@@ -627,6 +683,96 @@ function SettleDialog({
 }
 
 /** The pay-back date, coloured by how close it is. */
+/**
+ * One due, opened from the bottom by a press and hold: what it is first (when, which wallet, when
+ * it is to come back, and what came back already if it was paid in parts), then the one thing
+ * most often done with it, with edit and delete beside that.
+ */
+function DueSheet({
+  debt,
+  today,
+  bill,
+  busy,
+  onClose,
+  onSettle,
+  onReopen,
+  onEdit,
+  onDelete,
+}: {
+  debt: Debt;
+  today: string;
+  /** The bill this due is a piece of, and what was paid of it besides this piece. */
+  bill: { total: number; before: number } | null;
+  busy: boolean;
+  onClose: () => void;
+  onSettle: () => void;
+  onReopen: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const lent = debt.direction === "lent";
+  const state = debt.settled ? null : dueState(debt, today);
+  const lines: [string, string][] = [[lent ? t("ধার দেওয়ার তারিখ", "Lent on") : t("ধার নেওয়ার তারিখ", "Borrowed on"), shortDate(debt.occurred_on, lang)]];
+  if (debt.wallet) lines.push([lent ? t("যে ওয়ালেট থেকে", "From wallet") : t("যে ওয়ালেটে", "Into wallet"), walletLabel(walletMeta(debt.wallet), lang)]);
+  if (debt.due_on && !debt.settled)
+    lines.push([
+      t("ফেরতের তারিখ", "Pay-back date"),
+      `${shortDate(debt.due_on, lang)}${state === "overdue" ? ` · ${t("পার হয়েছে", "past")}` : state === "today" ? ` · ${t("আজ", "today")}` : ""}`,
+    ]);
+  if (debt.settled)
+    lines.push([
+      lent ? t("ফেরত এসেছে", "Came back into") : t("দেওয়া হয়েছে", "Paid from"),
+      debt.settled_wallet ? walletLabel(walletMeta(debt.settled_wallet), lang) : t("ওয়ালেটে নয়", "No wallet"),
+    ]);
+  if (bill) {
+    lines.push([t("পুরো বিল", "The whole bill"), money(bill.total)]);
+    if (bill.before > 0) lines.push([t("একই বিলের", "Of the same bill"), lent ? t(`${money(bill.before)} আগে পেয়েছি`, `${money(bill.before)} came back earlier`) : t(`${money(bill.before)} আগে দিয়েছি`, `${money(bill.before)} paid earlier`)]);
+  }
+  const side = "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white ring-1 ring-slate-200 transition disabled:opacity-60";
+  return (
+    <Sheet title={debt.person} onClose={onClose} tall={false}>
+      <div className="space-y-4 px-5 pb-5 pt-4">
+        <div className="flex items-end justify-between gap-3">
+          <p className="min-w-0 text-xs text-slate-500">
+            <span className="block truncate text-sm font-bold text-slate-900">{debt.note || t("ধার/বাকি", "Due")}</span>
+            {debt.settled ? t("পরিশোধিত", "Settled") : lent ? t("এখনো পাবো", "Still to receive") : t("এখনো দেবো", "Still to pay")}
+          </p>
+          <span className={`font-num shrink-0 text-2xl font-extrabold ${debt.settled ? "text-slate-500" : lent ? "text-emerald-600" : "text-rose-600"}`}>{money(debt.amount)}</span>
+        </div>
+        <dl className="divide-y divide-slate-100 border-y border-slate-100">
+          {lines.map(([k, v]) => (
+            <div key={k} className="flex items-baseline justify-between gap-3 py-2.5 text-[13px]">
+              <dt className="text-slate-500">{k}</dt>
+              <dd className="font-num text-right font-semibold text-slate-900">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex gap-2">
+          {debt.settled ? (
+            <button type="button" disabled={busy} onClick={onReopen} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-100 text-sm font-bold text-slate-800 transition hover:bg-slate-200 disabled:opacity-60">
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              {t("আবার চালু করুন", "Reopen")}
+            </button>
+          ) : (
+            <button type="button" disabled={busy} onClick={onSettle} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">
+              <CheckCircle className="h-4 w-4" aria-hidden="true" />
+              {lent ? t("টাকা পেয়েছি", "I got the money") : t("টাকা দিয়েছি", "I paid the money")}
+            </button>
+          )}
+          <button type="button" onClick={onEdit} aria-label={t("এডিট", "Edit")} className={`${side} text-slate-700 hover:bg-slate-50`}>
+            <Pencil className="h-4 w-4" />
+          </button>
+          <button type="button" disabled={busy} onClick={onDelete} aria-label={t("মুছুন", "Delete")} className={`${side} text-rose-600 hover:bg-rose-50`}>
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 function DueBadge({ state, date, lent }: { state: DueState | null; date: string; lent: boolean }) {
   const t = useT();
   const tone =
