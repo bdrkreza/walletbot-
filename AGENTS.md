@@ -225,6 +225,9 @@ migration has run, as `queries.ts` does for optional columns.
     card around rows gets `overflow-hidden`. A file to send uses `FileLink`; text uses `shareText`.
   - A link that moves between tabs as the bottom nav does takes `replace`, or back stops going
     straight to Home. `copyEntry(tx)` (`useAppUI`) opens a new entry filled in from an old one.
+  - Home picks many entries at once (a row's menu → "বাছাই করুন"): a bar under the header counts them
+    and deletes them or moves them to a category in one go (`deleteEntries`, `moveEntries` in
+    `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
