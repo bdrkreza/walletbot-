@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
 import ContactButton from "@/components/ContactButton";
 import { useLang, useT } from "@/components/LangProvider";
+import { radioKeys } from "@/lib/radio-keys";
 import { WALLETS, walletLabel } from "@/lib/wallets";
 import { updateDebt, type DebtEditState } from "./actions";
 
@@ -24,17 +25,34 @@ const initial: DebtEditState = { message: "" };
 const field =
   "h-12 w-full rounded-2xl border border-line bg-card px-4 outline-none focus:border-brand";
 
-export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
+/**
+ * The form to change a due. On its own page it goes back to the dues when saved. In a sheet over
+ * the dues (`onDone` given) it stays where it is: the sheet closes and the list under it is fresh,
+ * so the place in the list is not lost. There its two buttons stay at the bottom of the sheet.
+ */
+export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDefaults; onDone?: () => void; onCancel?: () => void }) {
   const t = useT();
   const lang = useLang();
   const [state, action, pending] = useActionState(updateDebt, initial);
   const [direction, setDirection] = useState(debt.direction);
+  const [wallet, setWallet] = useState(debt.wallet);
   const personRef = useRef<HTMLInputElement>(null);
+  const inSheet = !!onDone;
+
+  const done = useEffectEvent(() => onDone?.());
+  useEffect(() => {
+    if (state.ok) done();
+  }, [state]);
+
+  const chip = (on: boolean) =>
+    `min-h-11 rounded-full px-4 text-sm font-semibold ${on ? "bg-brand text-white" : "border border-line bg-card text-foreground"}`;
 
   return (
-    <form autoComplete="off" action={action} className="flex flex-col gap-5">
+    <form autoComplete="off" action={action} className={inSheet ? "flex flex-col gap-4 px-5 pt-4" : "flex flex-col gap-5"}>
       <input type="hidden" name="id" value={debt.id} />
       <input type="hidden" name="direction" value={direction} />
+      <input type="hidden" name="wallet" value={wallet} />
+      {inSheet && <input type="hidden" name="stay" value="1" />}
 
       <div role="group" aria-label={t("ধরন", "Type")} className="grid grid-cols-2 gap-2">
         {(
@@ -58,6 +76,25 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
             <span className="text-xs opacity-80">{hint}</span>
           </button>
         ))}
+      </div>
+
+      <div>
+        <label htmlFor="amount" className="mb-1.5 block text-sm font-semibold">
+          {t("টাকার অঙ্ক", "Amount")}
+        </label>
+        <div className="flex h-14 items-center rounded-2xl border border-line bg-card px-4 focus-within:border-brand">
+          <span className="text-xl text-muted">৳</span>
+          <input
+            id="amount"
+            name="amount"
+            type="text"
+            inputMode="decimal"
+            defaultValue={debt.amount}
+            placeholder="0"
+            required
+            className="ml-2 w-full bg-transparent text-2xl font-bold outline-none"
+          />
+        </div>
       </div>
 
       <div>
@@ -86,25 +123,6 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
       </div>
 
       <div>
-        <label htmlFor="amount" className="mb-1.5 block text-sm font-semibold">
-          {t("টাকার অঙ্ক", "Amount")}
-        </label>
-        <div className="flex h-14 items-center rounded-2xl border border-line bg-card px-4 focus-within:border-brand">
-          <span className="text-xl text-muted">৳</span>
-          <input
-            id="amount"
-            name="amount"
-            type="text"
-            inputMode="decimal"
-            defaultValue={debt.amount}
-            placeholder="0"
-            required
-            className="ml-2 w-full bg-transparent text-2xl font-bold outline-none"
-          />
-        </div>
-      </div>
-
-      <div>
         <label htmlFor="note" className="mb-1.5 block text-sm font-semibold">
           {t("বিবরণ", "Note")}
         </label>
@@ -119,39 +137,44 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
         />
       </div>
 
+      {/* The two dates side by side: when it was, and when it is to come back. */}
       <div>
-        <label htmlFor="date" className="mb-1.5 block text-sm font-semibold">
-          {t("তারিখ", "Date")}
-        </label>
-        <input
-          id="date"
-          name="date"
-          type="date"
-          defaultValue={debt.date}
-          required
-          className={field}
-        />
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0">
+            <label htmlFor="date" className="mb-1.5 block text-sm font-semibold">
+              {t("তারিখ", "Date")}
+            </label>
+            <input id="date" name="date" type="date" defaultValue={debt.date} required className={`${field} px-3`} />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="dueOn" className="mb-1.5 block text-sm font-semibold">
+              {t("ফেরতের তারিখ", "Pay-back date")}
+            </label>
+            <input id="dueOn" name="dueOn" type="date" defaultValue={debt.dueOn} className={`${field} px-3`} />
+          </div>
+        </div>
+        <p className="mt-1.5 text-xs text-muted">{t("ফেরতের তারিখ দিলে সেদিন মনে করিয়ে দেওয়া হবে। না দিলেও চলে।", "With a pay-back date you get a reminder that day. It can be left empty.")}</p>
       </div>
 
       <div>
-        <label htmlFor="wallet" className="mb-1.5 block text-sm font-semibold">
+        <span id="wallet-label" className="mb-1.5 block text-sm font-semibold">
           {direction === "lent" ? t("কোন ওয়ালেট থেকে দিয়েছেন", "Lent from which wallet") : t("কোন ওয়ালেটে এসেছে", "Came into which wallet")}
-        </label>
-        <select id="wallet" name="wallet" defaultValue={debt.wallet} className={field}>
-          {WALLETS.map((w) => (
-            <option key={w.id} value={w.id}>
-              {walletLabel(w, lang)}
-            </option>
+        </span>
+        <div role="radiogroup" aria-labelledby="wallet-label" className="flex flex-wrap gap-2" onKeyDown={(e) => radioKeys(e)}>
+          {[...WALLETS.map((w) => [w.id as string, walletLabel(w, lang)] as const), ["", t("ওয়ালেটে নয়", "No wallet")] as const].map(([id, label]) => (
+            <button
+              key={id || "none"}
+              type="button"
+              role="radio"
+              aria-checked={wallet === id}
+              tabIndex={wallet === id ? 0 : -1}
+              onClick={() => setWallet(id)}
+              className={chip(wallet === id)}
+            >
+              {label}
+            </button>
           ))}
-          <option value="">{t("ওয়ালেটে নয়", "No wallet")}</option>
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="dueOn" className="mb-1.5 block text-sm font-semibold">
-          {t("ফেরতের তারিখ (রিমাইন্ডারের জন্য)", "Pay-back date (for a reminder)")}
-        </label>
-        <input id="dueOn" name="dueOn" type="date" defaultValue={debt.dueOn} className={field} />
+        </div>
       </div>
 
       {state.message && (
@@ -160,13 +183,23 @@ export default function EditDebtForm({ debt }: { debt: DebtDefaults }) {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <Link
-          href="/dues"
-          className="flex min-h-12 items-center justify-center rounded-full border border-line bg-card font-semibold"
-        >
-          {t("বাতিল", "Cancel")}
-        </Link>
+      <div
+        {...(inSheet ? { "data-sheet-footer": true } : {})}
+        className={
+          inSheet
+            ? "sticky bottom-0 -mx-5 grid grid-cols-2 gap-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
+            : "grid grid-cols-2 gap-2"
+        }
+      >
+        {onCancel ? (
+          <button type="button" onClick={onCancel} className="min-h-12 rounded-full border border-line bg-card font-semibold">
+            {t("বাতিল", "Cancel")}
+          </button>
+        ) : (
+          <Link href="/dues" className="flex min-h-12 items-center justify-center rounded-full border border-line bg-card font-semibold">
+            {t("বাতিল", "Cancel")}
+          </Link>
+        )}
         <button
           type="submit"
           disabled={pending}

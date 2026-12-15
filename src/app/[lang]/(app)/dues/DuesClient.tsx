@@ -2,7 +2,6 @@
 
 import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { Modal, Sheet } from "@/components/Sheet";
@@ -19,6 +18,7 @@ import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { deleteDebtById, setDebtSettled, settleDebtPart } from "../entry-actions";
 import { parseAmountInput } from "@/lib/budget";
 import { safeAction } from "@/lib/safe-action";
+import EditDebtForm from "../entries/debt-edit/EditDebtForm";
 
 type Debt = DebtRow & { settled: boolean };
 type Filter = "all" | "lent" | "borrowed";
@@ -31,7 +31,6 @@ const FILTERS = (t: T): { key: Filter; label: string }[] => [
 
 export default function DuesClient({ debts, today }: { debts: Debt[]; today: string }) {
   const { openEntry, toast, confirm } = useAppUI();
-  const router = useRouter();
   const t = useT();
   const lang = useLang();
   const [filter, setFilter] = useState<Filter>("all");
@@ -55,6 +54,9 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   /** The due pressed and held (or its three dots tapped in the list): its sheet is open. */
   const [heldId, setHeldId] = useState<string | null>(null);
   const held = heldId ? debts.find((d) => d.id === heldId) : undefined;
+  /** The due being changed, in a sheet over the list (so the place in the list is kept). */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = editingId ? debts.find((d) => d.id === editingId) : undefined;
 
   // A due paid back in parts is several rows that share `part_of`: what the bill was in all, and
   // how much of it is settled. Settled dues are loaded only so far back, so an old bill may count short.
@@ -189,7 +191,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
       // Pushed right to edit, left to delete (still asked first), as the links in it do.
       <SwipeRow
         key={d.id}
-        onEdit={() => router.push(`/entries/debt-edit?id=${d.id}`)}
+        onEdit={() => setEditingId(d.id)}
         onDelete={() => remove(d)}
         onLongPress={() => setHeldId(d.id)}
         outerClassName="card-shadow rounded-2xl"
@@ -264,7 +266,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
       const where = d.settled ? d.settled_wallet : d.wallet;
       const what = d.note || t("ধার/বাকি", "Due");
       const bill = billOf(d);
-      const edit = () => router.push(`/entries/debt-edit?id=${d.id}`);
+      const edit = () => setEditingId(d.id);
       return (
         <div key={d.id} className="relative">
         <SwipeRow onEdit={edit} onDelete={() => remove(d)} onLongPress={() => setHeldId(d.id)} className="flex gap-3 bg-slate-50 pl-3.5 pr-1.5">
@@ -532,13 +534,36 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
           }}
           onEdit={() => {
             setHeldId(null);
-            router.push(`/entries/debt-edit?id=${held.id}`);
+            setEditingId(held.id);
           }}
           onDelete={() => {
             setHeldId(null);
             remove(held);
           }}
         />
+      )}
+
+      {editing && (
+        <Sheet title={t("ধার এডিট", "Edit due")} onClose={() => setEditingId(null)}>
+          <EditDebtForm
+            key={editing.id}
+            debt={{
+              id: editing.id,
+              direction: editing.direction,
+              person: editing.person,
+              amount: editing.amount,
+              note: editing.note ?? "",
+              date: editing.occurred_on,
+              dueOn: editing.due_on ?? "",
+              wallet: editing.wallet ?? "",
+            }}
+            onCancel={() => setEditingId(null)}
+            onDone={() => {
+              setEditingId(null);
+              toast(t("সেভ হয়েছে", "Saved"));
+            }}
+          />
+        </Sheet>
       )}
 
       {settling && (

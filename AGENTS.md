@@ -52,7 +52,7 @@ Features (route → what it does):
 | `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, backup/restore, export, install, version |
 | `/report` | Printable monthly report (outside the `(app)` shell) |
 | `/login`, `/reset-password` | Google, email + password, phone + password, passkey |
-| `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due |
+| `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due (the dues screen opens the same due form, `EditDebtForm`, in a sheet over the list) |
 
 ## Stack
 
