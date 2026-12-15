@@ -15,7 +15,8 @@ import type { T } from "@/lib/i18n";
 import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
-import { deleteDebtById, setDebtSettled } from "../entry-actions";
+import { deleteDebtById, setDebtSettled, settleDebtPart } from "../entry-actions";
+import { parseAmountInput } from "@/lib/budget";
 import { safeAction } from "@/lib/safe-action";
 
 type Debt = DebtRow & { settled: boolean };
@@ -48,12 +49,25 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
   const [view, setView] = useState<"list" | "people">("list");
   const [openPerson, setOpenPerson] = useState<string | null>(null);
 
-  function settle(d: Debt, settled: boolean, wallet: WalletId | null = null) {
+  /**
+   * `paid` less than the due's amount: only that much came back (or was paid), and the rest stays
+   * open as a due of its own, to be paid back on `restDueOn` when one was given.
+   */
+  function settle(d: Debt, settled: boolean, wallet: WalletId | null = null, paid: number | null = null, restDueOn: string | null = null) {
+    const part = settled && paid !== null && Math.round(paid * 100) < Math.round(d.amount * 100);
     start(async () => {
-      const res = await safeAction(() => setDebtSettled(d.id, settled, wallet), t);
+      const res = await safeAction(() => (part ? settleDebtPart(d.id, paid!, wallet, restDueOn) : setDebtSettled(d.id, settled, wallet)), t);
       setSettling(null);
       if (!res.ok || !settled) return toast(res.message);
       const where = wallet && res.moved ? walletLabel(walletMeta(wallet), lang) : null;
+      if (part) {
+        const rest = money((Math.round(d.amount * 100) - Math.round(paid! * 100)) / 100);
+        const said =
+          d.direction === "lent"
+            ? t(`${d.person} ${money(paid!)} দিয়েছেন${where ? ` (${where})` : ""}, বাকি ${rest}`, `${d.person} paid ${money(paid!)}${where ? ` (${where})` : ""}; ${rest} left`)
+            : t(`${d.person}-কে ${money(paid!)} দেওয়া হয়েছে${where ? ` (${where})` : ""}, বাকি ${rest}`, `Paid ${d.person} ${money(paid!)}${where ? ` (${where})` : ""}; ${rest} left`);
+        return toast(res.warning ? `${said} · ⚠ ${res.warning}` : said);
+      }
       const said =
         where
           ? d.direction === "lent"
@@ -343,17 +357,37 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
       </div>
 
       {settling && (
-        <SettleDialog debt={settling} busy={busy} onClose={() => !busy && setSettling(null)} onSettle={(w) => settle(settling, true, w)} />
+        <SettleDialog debt={settling} busy={busy} onClose={() => !busy && setSettling(null)} onSettle={(w, paid, restDueOn) => settle(settling, true, w, paid, restDueOn)} today={today} />
       )}
     </div>
   );
 }
 
 /** Marks a due settled, asking which wallet the money came back into or was paid from. */
-function SettleDialog({ debt, busy, onClose, onSettle }: { debt: Debt; busy: boolean; onClose: () => void; onSettle: (wallet: WalletId | null) => void }) {
+function SettleDialog({
+  debt,
+  busy,
+  today,
+  onClose,
+  onSettle,
+}: {
+  debt: Debt;
+  busy: boolean;
+  today: string;
+  onClose: () => void;
+  /** The wallet, how much of the due this settles, and for a part, when the rest is to come. */
+  onSettle: (wallet: WalletId | null, paid: number, restDueOn: string | null) => void;
+}) {
   const t = useT();
   const lang = useLang();
   const lent = debt.direction === "lent";
+  // All of it unless less is written: 100 of 150 today leaves 50 open as a due of its own.
+  const [amount, setAmount] = useState(String(debt.amount));
+  const [restDueOn, setRestDueOn] = useState(debt.due_on && debt.due_on >= today ? debt.due_on : "");
+  const paid = parseAmountInput(amount);
+  const cents = (n: number) => Math.round(n * 100);
+  const valid = paid !== null && Number.isFinite(paid) && paid >= 0.005 && cents(paid) <= cents(debt.amount);
+  const rest = valid ? (cents(debt.amount) - cents(paid)) / 100 : 0;
   // A due that never touched a wallet (one saved before wallets, or with "No wallet") settles
   // without one too, unless the user picks one.
   const [wallet, setWallet] = useState<WalletId | "none">(debt.wallet ?? "none");
@@ -397,17 +431,58 @@ function SettleDialog({ debt, busy, onClose, onSettle }: { debt: Debt; busy: boo
           <span className="text-xs font-bold">{t("ওয়ালেটে নয়", "No wallet")}</span>
         </button>
       </div>
+      <div className="mt-3.5">
+        <label htmlFor="settle-amount" className="mb-1 block text-xs font-bold text-slate-700">
+          {lent ? t("কত টাকা পেয়েছেন?", "How much did you get?") : t("কত টাকা দিয়েছেন?", "How much did you pay?")}
+        </label>
+        <div className={`flex h-11 items-center rounded-xl bg-white px-3 ring-1 ${valid ? "ring-slate-200 focus-within:ring-emerald-500" : "ring-rose-400"}`}>
+          <span className="text-sm text-slate-400">৳</span>
+          <input
+            id="settle-amount"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            aria-invalid={!valid}
+            aria-describedby="settle-amount-note"
+            className="font-num ml-1.5 w-full bg-transparent text-base font-bold text-slate-900 outline-none"
+          />
+        </div>
+        <p id="settle-amount-note" aria-live="polite" className={`mt-1 text-[11px] ${valid ? "text-slate-500" : "font-semibold text-rose-600"}`}>
+          {!valid
+            ? t(`${money(debt.amount)} বা তার কম একটা অঙ্ক লিখুন`, `Enter an amount up to ${money(debt.amount)}`)
+            : rest > 0
+              ? t(`বাকি ${money(rest)} আলাদা হিসাব হয়ে খোলা থাকবে`, `${money(rest)} stays open as a due of its own`)
+              : t("পুরো টাকা। কম পেলে অঙ্কটা কমিয়ে লিখুন, বাকিটা খোলা থাকবে।", "The whole amount. Got less? Write less, and the rest stays open.")}
+        </p>
+      </div>
+      {valid && rest > 0 && (
+        <div className="mt-2.5">
+          <label htmlFor="settle-rest-date" className="mb-1 block text-xs font-bold text-slate-700">
+            {lent ? t("বাকিটা কবে পাবেন? (না দিলেও চলে)", "When is the rest due back? (optional)") : t("বাকিটা কবে দেবেন? (না দিলেও চলে)", "When will you pay the rest? (optional)")}
+          </label>
+          <input
+            id="settle-rest-date"
+            type="date"
+            min={today}
+            value={restDueOn}
+            onChange={(e) => setRestDueOn(e.target.value)}
+            className="h-11 w-full rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-slate-200 outline-none focus:ring-emerald-500"
+          />
+        </div>
+      )}
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" onClick={onClose} disabled={busy} className="rounded-xl bg-slate-100 py-2.5 text-sm font-bold text-slate-600">
           {t("বাতিল", "Cancel")}
         </button>
         <button
           type="button"
-          onClick={() => onSettle(wallet === "none" ? null : wallet)}
-          disabled={busy}
+          onClick={() => valid && onSettle(wallet === "none" ? null : wallet, paid, rest > 0 && restDueOn ? restDueOn : null)}
+          disabled={busy || !valid}
           className="rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
         >
-          {busy ? t("সেভ হচ্ছে…", "Saving…") : t("পরিশোধিত", "Settled")}
+          {busy ? t("সেভ হচ্ছে…", "Saving…") : rest > 0 ? t("আংশিক পরিশোধ", "Part paid") : t("পরিশোধিত", "Settled")}
         </button>
       </div>
     </Modal>
