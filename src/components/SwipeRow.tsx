@@ -26,6 +26,7 @@ export default function SwipeRow({
   onDelete,
   onLongPress,
   className = "",
+  outerClassName = "",
 }: {
   children: ReactNode;
   onEdit?: () => void;
@@ -34,6 +35,8 @@ export default function SwipeRow({
   onLongPress?: () => void;
   /** Layout of the row's content (it is the row's own flex box). */
   className?: string;
+  /** The box around it, which clips the colour behind: a card's rounded corners and shadow go here. */
+  outerClassName?: string;
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
@@ -173,7 +176,7 @@ export default function SwipeRow({
 
   return (
     // A row that can be held: no text selection or the phone's callout under the finger.
-    <div ref={box} className={`relative touch-pan-y overflow-hidden ${holds ? "select-none [-webkit-touch-callout:none]" : ""}`}>
+    <div ref={box} className={`relative touch-pan-y overflow-hidden ${holds ? "select-none [-webkit-touch-callout:none]" : ""} ${outerClassName}`}>
       {side && (
         <div
           aria-hidden="true"

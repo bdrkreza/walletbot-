@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useBackClose } from "@/lib/use-back-close";
 import { addScrim } from "@/lib/status-bar";
 import { useT } from "./LangProvider";
@@ -67,6 +67,9 @@ function useScrim(ref: RefObject<HTMLDivElement | null>) {
 
 /** Below this, a touch that moves is still a tap or a small wobble, not a pull. */
 const SLOP = 8;
+/** How far a sheet is pulled up (or, full screen, down) before letting go keeps it there. */
+const SNAP = 64;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 
 /**
  * Pull a sheet down to close it, as on Android: by its top bar (the handle and the title), or
@@ -74,19 +77,34 @@ const SLOP = 8;
  * nothing else. Let go past a third of its height, or with a quick flick, and it slides away;
  * otherwise it springs back. A sideways move is left to whatever scrolls sideways (chips, tabs),
  * and a text box or a slider keeps its own drag. Touch only: on a computer there is the X and Esc.
+ *
+ * With `onExpand` (the bottom sheet), a sheet with more in it than it shows can also be pulled
+ * up by its top bar to fill the screen, as Android's bottom sheets do. Full screen, a pull down
+ * brings it back to its usual size first; a second pull closes it.
  */
-function useSwipeDown(ref: RefObject<HTMLDivElement | null>, onClose: () => void, grip?: RefObject<HTMLElement | null>) {
+function useSwipeDown(
+  ref: RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+  grip?: RefObject<HTMLElement | null>,
+  onExpand?: (expanded: boolean) => void,
+) {
   const close = useEffectEvent(onClose);
+  const expandTo = useEffectEvent((on: boolean) => onExpand?.(on));
+  const canExpand = !!onExpand;
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
     let start: { x: number; y: number; fromGrip: boolean; atTop: boolean } | null = null;
-    let dragging = false;
+    /** What this drag does: moves the sheet down to close it, or changes its height. */
+    let mode: "close" | "grow" | "shrink" | null = null;
     let closing = false;
+    let expanded = false;
     let pulled = 0;
+    let from = 0;
     let lastY = 0;
     let lastT = 0;
     let speed = 0;
+    const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     /** Whether the touch began where nothing between it and the sheet is scrolled down. */
     const atTop = (target: Element) => {
@@ -94,6 +112,23 @@ function useSwipeDown(ref: RefObject<HTMLDivElement | null>, onClose: () => void
         if (el.scrollTop > 0) return false;
       }
       return true;
+    };
+
+    /** Eases the sheet's height to `px`, then `after`. */
+    const heightTo = (px: number, after: () => void) => {
+      box.style.transition = still() ? "none" : `height 0.28s ${EASE}`;
+      box.style.height = `${px}px`;
+      setTimeout(after, still() ? 0 : 290);
+    };
+    /** The height it has at its usual size (its content, up to the most the sheet may take). */
+    const usualHeight = () => {
+      const keep = box.style.height;
+      box.style.height = "";
+      box.style.maxHeight = "";
+      const h = box.offsetHeight;
+      box.style.maxHeight = "none";
+      box.style.height = keep;
+      return h;
     };
 
     const onStart = (e: TouchEvent) => {
@@ -118,32 +153,82 @@ function useSwipeDown(ref: RefObject<HTMLDivElement | null>, onClose: () => void
       const touch = e.touches[0];
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
-      if (!dragging) {
-        if (Math.abs(dx) > SLOP && Math.abs(dx) > dy) return void (start = null); // sideways
-        if (dy < -SLOP) return void (start = null); // up: the list scrolls as usual
-        if (dy < SLOP) return;
-        // Pulling down inside a list that is not at its top scrolls the list back up instead.
-        if (!start.fromGrip && !(start.atTop && box.scrollTop <= 0)) return void (start = null);
-        // Too late if the browser has already started scrolling with this touch.
-        if (!e.cancelable) return void (start = null);
-        dragging = true;
+      if (!mode) {
+        if (Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy)) return void (start = null); // sideways
+        if (Math.abs(dy) < SLOP) return;
+        if (dy < 0) {
+          // Up: by the top bar, a sheet with more in it than it shows grows to fill the screen.
+          // Anywhere else, or with nothing more to show, the list scrolls as usual.
+          const more = box.scrollHeight > box.clientHeight + 1;
+          if (!canExpand || expanded || !start.fromGrip || !more || !e.cancelable) return void (start = null);
+          mode = "grow";
+        } else {
+          // Pulling down inside a list that is not at its top scrolls the list back up instead.
+          if (!start.fromGrip && !(start.atTop && box.scrollTop <= 0)) return void (start = null);
+          // Too late if the browser has already started scrolling with this touch.
+          if (!e.cancelable) return void (start = null);
+          mode = expanded ? "shrink" : "close";
+        }
         // The opening animation holds a transform of its own; it would win over the pull.
         box.style.animation = "none";
         box.style.transition = "none";
+        from = box.offsetHeight;
+        if (mode !== "close") box.style.maxHeight = "none";
       }
       e.preventDefault();
       if (e.timeStamp > lastT) speed = (touch.clientY - lastY) / (e.timeStamp - lastT);
       lastY = touch.clientY;
       lastT = e.timeStamp;
-      pulled = Math.max(0, dy - SLOP);
-      box.style.transform = `translateY(${pulled}px)`;
+      if (mode === "grow") {
+        const full = box.parentElement?.clientHeight ?? from;
+        pulled = Math.max(0, -dy - SLOP);
+        box.style.height = `${Math.min(full, from + pulled)}px`;
+      } else if (mode === "shrink") {
+        pulled = Math.max(0, dy - SLOP);
+        box.style.height = `${Math.max(0, from - pulled)}px`;
+      } else {
+        pulled = Math.max(0, dy - SLOP);
+        box.style.transform = `translateY(${pulled}px)`;
+      }
     };
 
     const onEnd = () => {
       start = null;
-      if (!dragging) return;
-      dragging = false;
-      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const was = mode;
+      mode = null;
+      if (!was) return;
+
+      if (was === "grow") {
+        const full = box.parentElement?.clientHeight ?? from;
+        if (pulled > SNAP || speed < -0.5) {
+          // Full screen: as tall as the screen, and staying so when the screen changes (keyboard).
+          expanded = true;
+          expandTo(true);
+          heightTo(full, () => box.isConnected && expanded && (box.style.height = "100%"));
+        } else {
+          heightTo(from, () => {
+            box.style.height = "";
+            box.style.maxHeight = "";
+          });
+        }
+        return;
+      }
+
+      if (was === "shrink") {
+        if (pulled > SNAP || speed > 0.6) {
+          expanded = false;
+          expandTo(false);
+          heightTo(usualHeight(), () => {
+            if (expanded) return;
+            box.style.height = "";
+            box.style.maxHeight = "";
+          });
+        } else {
+          heightTo(from, () => box.isConnected && expanded && (box.style.height = "100%"));
+        }
+        return;
+      }
+
       if (pulled > box.offsetHeight / 3 || (speed > 0.6 && pulled > 40)) {
         closing = true;
         const done = () => {
@@ -152,16 +237,16 @@ function useSwipeDown(ref: RefObject<HTMLDivElement | null>, onClose: () => void
           setTimeout(() => {
             if (!box.isConnected) return;
             closing = false;
-            box.style.transition = "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
+            box.style.transition = `transform 0.25s ${EASE}`;
             box.style.transform = "";
           }, 300);
         };
-        if (still) return done();
+        if (still()) return done();
         box.style.transition = "transform 0.2s ease-in";
         box.style.transform = "translateY(110%)";
         setTimeout(done, 200);
       } else {
-        box.style.transition = still ? "none" : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
+        box.style.transition = still() ? "none" : `transform 0.25s ${EASE}`;
         box.style.transform = "";
       }
     };
@@ -176,7 +261,7 @@ function useSwipeDown(ref: RefObject<HTMLDivElement | null>, onClose: () => void
       box.removeEventListener("touchend", onEnd);
       box.removeEventListener("touchcancel", onEnd);
     };
-  }, [ref, grip]);
+  }, [ref, grip, canExpand]);
 }
 
 /**
@@ -205,10 +290,18 @@ export function Sheet({
   const box = useRef<HTMLDivElement>(null);
   const grip = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
+  // Pulled up to fill the screen (useSwipeDown).
+  const [full, setFull] = useState(false);
   useDialogFocus(box);
   useBackClose(onClose);
-  useSwipeDown(box, onClose, grip);
+  useSwipeDown(box, onClose, grip, setFull);
   useScrim(backdrop);
+  // Full screen, its top is under the status bar: the bar takes the sheet's own colour.
+  useEffect(() => {
+    const el = box.current;
+    if (!full || !el || matchMedia("(min-width: 640px)").matches) return;
+    return addScrim(getComputedStyle(el).backgroundColor);
+  }, [full]);
   return (
     <div ref={backdrop} className="absolute inset-0 z-50 flex animate-fade flex-col justify-end bg-slate-900/55 backdrop-blur-[2px]">
       <button type="button" aria-label={t("বন্ধ করুন", "Close")} onClick={onClose} className="absolute inset-0 cursor-default" />
@@ -219,9 +312,13 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => escapeCloses(e, onClose)}
-        className={`no-scrollbar relative w-full outline-none animate-sheet overflow-y-auto rounded-t-3xl bg-white shadow-2xl ${tall ? "max-h-[90%]" : "max-h-[85%]"}`}
+        className={`no-scrollbar relative w-full outline-none animate-sheet overflow-y-auto bg-white shadow-2xl transition-[border-radius] ${full ? "rounded-t-none" : "rounded-t-3xl"} ${tall ? "max-h-[90%]" : "max-h-[85%]"}`}
       >
-        <div ref={grip} className="sticky top-0 z-10 border-b border-slate-100 bg-white px-5 pb-3 pt-2.5">
+        {/* Full screen, clear of the status bar it now sits under. */}
+        <div
+          ref={grip}
+          className={`sticky top-0 z-10 border-b border-slate-100 bg-white px-5 pb-3 ${full ? "pt-[max(0.625rem,env(safe-area-inset-top))]" : "pt-2.5"}`}
+        >
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-200" aria-hidden="true" />
           {header ? (
             <>

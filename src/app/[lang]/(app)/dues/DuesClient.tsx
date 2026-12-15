@@ -2,9 +2,11 @@
 
 import { AlarmClock, ArrowDownCircle, ArrowLeft, ArrowUpCircle, Check, CheckCircle, CircleSlash, Pencil, Plus, RotateCcw, Split, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { Modal } from "@/components/Sheet";
+import SwipeRow from "@/components/SwipeRow";
 import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { bn, money, shortDate } from "@/lib/format";
@@ -27,6 +29,7 @@ const FILTERS = (t: T): { key: Filter; label: string }[] => [
 
 export default function DuesClient({ debts, today }: { debts: Debt[]; today: string }) {
   const { openEntry, toast, confirm } = useAppUI();
+  const router = useRouter();
   const t = useT();
   const lang = useLang();
   const [filter, setFilter] = useState<Filter>("all");
@@ -168,9 +171,13 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
             const isLent = d.direction === "lent";
             const tone = isLent ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700";
             return (
-              <div
+              // Pushed right to edit, left to delete (still asked first), as the links in it do.
+              <SwipeRow
                 key={d.id}
-                className={`card-shadow flex items-center justify-between gap-2.5 rounded-2xl border bg-white p-3.5 ${
+                onEdit={() => router.push(`/entries/debt-edit?id=${d.id}`)}
+                onDelete={() => remove(d)}
+                outerClassName="card-shadow rounded-2xl"
+                className={`flex items-center justify-between gap-2.5 rounded-2xl border bg-white p-3.5 ${
                   d.settled ? "border-slate-100 opacity-65" : "border-slate-900/6"
                 }`}
               >
@@ -227,7 +234,7 @@ export default function DuesClient({ debts, today }: { debts: Debt[]; today: str
                     </button>
                   )}
                 </div>
-              </div>
+              </SwipeRow>
             );
           })
         )}

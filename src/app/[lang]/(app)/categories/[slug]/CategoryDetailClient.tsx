@@ -7,6 +7,8 @@ import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import CategoryForm from "@/components/CategoryForm";
+import SwipeRow from "@/components/SwipeRow";
+import { useDeleteEntry } from "@/components/use-delete-entry";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { change } from "@/lib/category-stats";
@@ -41,6 +43,7 @@ export default function CategoryDetailClient({
   today: number;
 }) {
   const { openEntry, toast } = useAppUI();
+  const deleteEntry = useDeleteEntry();
   const catalog = useCatalog();
   const t = useT();
   const lang = useLang();
@@ -233,22 +236,23 @@ export default function CategoryDetailClient({
                   {d.rows.map((r) => {
                     const w = walletMeta(r.wallet);
                     const sub = catalog.subName(name, r.sub, lang);
+                    const edit = () =>
+                      openEntry(r.kind, {
+                        id: r.id,
+                        kind: r.kind,
+                        amount: r.amount,
+                        category: name,
+                        sub: r.sub,
+                        wallet: r.wallet,
+                        date: r.occurred_on,
+                        note: r.note ?? "",
+                      });
                     return (
+                      // Tap or push right to edit; push left to delete (still asked first).
+                      <SwipeRow key={r.id} onEdit={edit} onDelete={() => deleteEntry(r.id)}>
                       <button
-                        key={r.id}
                         type="button"
-                        onClick={() =>
-                          openEntry(r.kind, {
-                            id: r.id,
-                            kind: r.kind,
-                            amount: r.amount,
-                            category: name,
-                            sub: r.sub,
-                            wallet: r.wallet,
-                            date: r.occurred_on,
-                            note: r.note ?? "",
-                          })
-                        }
+                        onClick={edit}
                         className="group flex w-full items-center gap-3 py-2.5 text-left"
                       >
                         <div className="min-w-0 flex-1">
@@ -264,6 +268,7 @@ export default function CategoryDetailClient({
                         </span>
                         <Pencil className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-blue-600" aria-hidden="true" />
                       </button>
+                      </SwipeRow>
                     );
                   })}
                 </div>

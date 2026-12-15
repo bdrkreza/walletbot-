@@ -135,10 +135,12 @@ Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picke
 `BottomNav.tsx`, `PageSkeleton.tsx` (one loading shape per screen), `ErrorScreen.tsx`,
 `UpdateNotice.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `AppSplash.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
 `Sheet.tsx` also holds `Modal` and `FloatCard`; all three close on back, darken the status bar,
-and `Sheet`/`FloatCard` close when pulled down. Mounted once for the whole app and working on
+and `Sheet`/`FloatCard` close when pulled down. A `Sheet` with more in it than it shows also grows to
+full screen when pulled up by its top bar. Mounted once for the whole app and working on
 their own: `TouchRipple.tsx` (ripple on anything pressable), `KeyboardHints.tsx` (Enter key says
 Next / Done / Search and Next moves on), `StatusBarColor.tsx`, `PullToRefresh.tsx` (on `<main data-pull>`),
-`ScrollMemory.tsx` (a screen comes back scrolled where it was left). `BottomNav` moves between tabs
+`ScrollMemory.tsx` (a screen comes back scrolled where it was left), `PrivacyBlur.tsx` (the app is
+blurred while away, so recent apps shows no balances). `BottomNav` moves between tabs
 with `replace`, so back from any tab goes to Home and back from Home leaves the app; tapping the
 open tab scrolls it to the top.
 Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
@@ -212,7 +214,9 @@ migration has run, as `queries.ts` does for optional columns.
     A second element with either name stops every page transition.
   - Leave things out with `data-no-ripple`, `data-no-pull` or `data-no-swipe`. Set `enterKeyHint` on a
     field whose Enter does something special (the chat box: `"send"`); `KeyboardHints` leaves those alone.
-  - Delete by swipe still asks first. A file to send uses `FileLink`; text uses `shareText`.
+  - Delete by swipe still asks first (`useDeleteEntry` for an entry). A list of entries, dues and the
+    like uses `SwipeRow`; a card's rounded corners and shadow go in its `outerClassName`, and a list
+    card around rows gets `overflow-hidden`. A file to send uses `FileLink`; text uses `shareText`.
   - A link that moves between tabs as the bottom nav does takes `replace`, or back stops going
     straight to Home. `copyEntry(tx)` (`useAppUI`) opens a new entry filled in from an old one.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
