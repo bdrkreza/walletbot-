@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -50,6 +50,9 @@ export const lowBalanceEvent = (month: string, wallet: string, balance: number, 
 
 /** A month's summary, made on its last night (by /api/cron/reminder). */
 export const monthEvent = (month: string, income: number, expense: number): NoticeEvent => ({ key: `month:${month}`, kind: "month", data: { month, income, expense } });
+
+/** Repeating expenses that fall due on `date` (tomorrow, when made by /api/cron/reminder). */
+export const billEvent = (date: string, first: string, count: number, total: number): NoticeEvent => ({ key: `bill:${date}`, kind: "bill", data: { date, first, count, total } });
 
 /** The nightly "nothing written down today" reminder (made by /api/cron/reminder). */
 export const reminderEvent = (date: string): NoticeEvent => ({ key: `reminder:${date}`, kind: "reminder", data: { date } });
@@ -109,6 +112,19 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         title: t(`${name}-এ টাকা কমে গেছে`, `${name} is running low`),
         body: t(`মাত্র ${taka(num(d.balance), lang)} আছে (সতর্কতা ${taka(num(d.low), lang)}-এর নিচে)`, `Only ${taka(num(d.balance), lang)} left (alert under ${taka(num(d.low), lang)})`),
         href: "/balance",
+        tone: "amber",
+      };
+    }
+    case "bill": {
+      const first = nameIn(str(d.first), lang);
+      const more = num(d.count) - 1;
+      return {
+        title: t(`${dateIn(str(d.date), lang)}: নিয়মিত খরচের দিন`, `${dateIn(str(d.date), lang)}: repeating expenses due`),
+        body: t(
+          `${first}${more > 0 ? ` ও আরো ${bn(more, lang)}টি` : ""}, মোট ${taka(num(d.total), lang)}`,
+          `${first}${more > 0 ? ` and ${more} more` : ""}, ${taka(num(d.total), lang)} in all`,
+        ),
+        href: "/recurring",
         tone: "amber",
       };
     }
