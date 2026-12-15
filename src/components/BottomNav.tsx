@@ -188,8 +188,10 @@ function classic({ items, lit, item, mid, dense, hide }: Bar) {
       "group flex min-w-0 flex-col items-center justify-center gap-0.5 py-1",
       <>
         <span
-          className={`flex h-8 w-full max-w-14 items-center justify-center rounded-full transition ${
-            on ? "bg-emerald-100 text-emerald-700" : "text-slate-400 group-hover:text-slate-700"
+          // The pill behind the lit icon opens out from its middle (globals.css, .nav-pill).
+          data-on={on || undefined}
+          className={`nav-pill flex h-8 w-full max-w-14 items-center justify-center rounded-full transition-colors ${
+            on ? "text-emerald-700" : "text-slate-400 group-hover:text-slate-700"
           }`}
         >
           <Icon className="h-5 w-5" strokeWidth={on ? 2.4 : 2} />

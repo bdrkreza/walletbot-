@@ -226,6 +226,37 @@
   }
 }
 
+/* ---------- Bottom nav: the lit tab's pill (components/BottomNav.tsx) ---------- */
+/* As in Android's own bar: the pill behind the lit tab's icon opens out from its middle, and the
+   one left behind closes into it. Drawn behind the icon, so the icon itself doesn't stretch. */
+.nav-pill {
+  position: relative;
+  isolation: isolate;
+}
+.nav-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 9999px;
+  background-color: var(--color-emerald-100);
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: transform 0.35s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s linear;
+}
+.nav-pill[data-on]::before {
+  opacity: 1;
+  transform: none;
+}
+.dark .nav-pill::before {
+  background-color: color-mix(in srgb, #10b981 24%, var(--card));
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill::before {
+    transition: none;
+  }
+}
+
 /* ---------- AI screen: voice wave and mic ---------- */
 .wave {
   display: flex;

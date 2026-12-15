@@ -84,6 +84,11 @@ export async function GET(request: Request) {
         body: en ? "Nothing written down yet today. Add it before you forget." : "আজ এখনো কিছু লেখা হয়নি। ভুলে যাওয়ার আগে লিখে রাখুন।",
         url: "/",
         tag: "daily-reminder",
+        // Buttons under the reminder on Android, straight to writing it down.
+        actions: [
+          { action: "expense", title: en ? "Add expense" : "খরচ লিখুন", url: "/?add=expense" },
+          { action: "voice", title: en ? "Say it" : "বলে লিখুন", url: "/voice" },
+        ],
       });
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 6, timeout: 10_000 });
