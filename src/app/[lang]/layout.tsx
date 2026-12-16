@@ -59,7 +59,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // The theme and lock scripts may add classes ("dark", "locked") before React hydrates.
     <html lang={lang} className={`${hind.variable} ${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + LOCK_SCRIPT }} />
+        {/* The ";" matters: without it the two run together as one call, the browser throws after
+            the theme part, and the lock part never runs, so a freshly opened app asked for no PIN. */}
+        <script dangerouslySetInnerHTML={{ __html: `${THEME_SCRIPT};${LOCK_SCRIPT}` }} />
       </head>
       <body className="min-h-full">
         <AppSplash />
