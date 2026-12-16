@@ -419,26 +419,11 @@
   to { transform: rotate(360deg); }
 }
 /* ---------- Login: the lamp's light ---------- */
-/* A cone of light from the lamp at the top down to the wallet, and its pool on the floor. It comes
- * on with a flicker when the screen opens, as a lamp does. */
-.login-cone {
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(38% 0, 62% 0, 96% 100%, 4% 100%);
-  background: linear-gradient(rgb(110 231 183 / 0.34), rgb(110 231 183 / 0.02));
-}
-.login-floor {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  bottom: -10px;
-  height: 70px;
-  border-radius: 999px;
-  background: radial-gradient(ellipse, rgb(110 231 183 / 0.32), rgb(110 231 183 / 0) 70%);
-}
-.login-tile { box-shadow: 0 0 60px rgb(110 231 183 / 0.45); }
+/* The beam and the lit bulb (.login-light) come on with a flicker when the screen opens, as a lamp
+ * does, and go out when the cord is pulled ([data-lamp="off"] on the block around them). What the
+ * light falls on, the wallet and the two tags, dims with it. */
 .login-light { animation: login-light-on 0.9s ease-out 0.15s both; }
-.login-tile { animation: login-tile-on 0.9s ease-out 0.15s both; }
+[data-lamp="off"] .login-light { animation: none; opacity: 0; }
 @keyframes login-light-on {
   0% { opacity: 0; }
   12% { opacity: 0.7; }
@@ -447,12 +432,35 @@
   42% { opacity: 0.5; }
   60%, 100% { opacity: 1; }
 }
-@keyframes login-tile-on {
-  0%, 20% { box-shadow: 0 0 0 rgb(110 231 183 / 0); }
-  60%, 100% { box-shadow: 0 0 60px rgb(110 231 183 / 0.45); }
+.login-tile {
+  background: linear-gradient(145deg, #2fbf8f, #0b7a5a);
+  border: 1px solid rgb(167 243 208 / 0.55);
+  box-shadow: 0 0 50px rgb(45 212 191 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  transition: filter 0.25s, box-shadow 0.25s;
+}
+[data-lamp="off"] .login-tile { filter: brightness(0.5); box-shadow: none; }
+.login-tag {
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1f5f4;
+  background: rgb(13 26 23 / 0.92);
+  transition: box-shadow 0.25s, opacity 0.25s;
+}
+.login-tag-in { border: 1px solid rgb(52 211 153 / 0.55); box-shadow: 0 0 14px rgb(52 211 153 / 0.35); }
+.login-tag-out { border: 1px solid rgb(251 113 133 / 0.6); box-shadow: 0 0 14px rgb(251 113 133 / 0.35); }
+[data-lamp="off"] .login-tag { box-shadow: none; opacity: 0.7; }
+.login-ring { box-shadow: 0 0 8px rgb(94 234 212 / 0.6); }
+/* The first button, lit as the wallet is. */
+.login-go {
+  background: linear-gradient(180deg, #19a877, #0d7a57);
+  border: 1px solid rgb(110 231 183 / 0.55);
+  box-shadow: 0 0 24px rgb(16 185 129 / 0.45);
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-light, .login-tile { animation: none; }
+  .login-light { animation: none; }
 }
 
 @keyframes app-splash-giveup {

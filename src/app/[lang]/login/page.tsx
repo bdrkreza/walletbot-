@@ -8,6 +8,7 @@ import AppLogo from "@/components/AppLogo";
 import { useLang, useT } from "@/components/LangProvider";
 import UpdateNotice from "@/components/UpdateNotice";
 import { versionLabel } from "@/lib/app-version";
+import { haptic } from "@/lib/haptic";
 import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
@@ -76,6 +77,8 @@ function LoginCard() {
     () => false,
   );
   const [passkeyMsg, setPasskeyMsg] = useState("");
+  // The lamp on the first screen: on when the screen opens, switched by its cord.
+  const [lampOn, setLampOn] = useState(true);
 
   async function submitPhone(e: React.FormEvent) {
     e.preventDefault();
@@ -276,23 +279,76 @@ function LoginCard() {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
-        {/* A lamp at the top of the screen shines down on the wallet. The space above the wallet
-            follows the screen's height (so the buttons fit without scrolling), and the light is tied to the wallet, so it lands on it on
-            every phone, and with the update notice above it too. */}
-        <div className="relative flex w-full justify-center pt-[clamp(5rem,calc(100dvh-628px),13.5rem)]">
-          <span aria-hidden="true" className="absolute bottom-full left-1/2 mb-6 h-screen w-0.5 -translate-x-1/2 bg-[#1b2824]" />
-          <span aria-hidden="true" className="absolute -top-6 left-1/2 h-4 w-30 -translate-x-1/2 rounded-b-xl border-b-[3px] border-[#a7f3d0] bg-[#1b2824]" />
-          <div aria-hidden="true" className="login-light pointer-events-none absolute -inset-x-6 -top-2 -bottom-14">
-            <span className="login-cone" />
-            <span className="login-floor" />
+        {/* A desk lamp leans in from the left and lights the wallet. It is drawn from the screen's
+            top left corner at one size on every phone; the wallet sits in its beam. Its cord is a
+            real switch: pull it and the light goes off, pull again and it comes back. */}
+        <div data-lamp={lampOn ? "on" : "off"} className="relative flex w-full justify-center pt-[7.125rem]">
+          <div className="pointer-events-none absolute -inset-x-6 -top-6 h-[35rem] overflow-hidden">
+            <svg aria-hidden="true" width="640" height="560" viewBox="0 0 640 560" fill="none" className="absolute top-0 left-0 max-w-none">
+              <defs>
+                <linearGradient id="login-beam" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="380">
+                  <stop offset="0" stopColor="#2dd4bf" stopOpacity="0.4" />
+                  <stop offset="0.45" stopColor="#10b981" stopOpacity="0.16" />
+                  <stop offset="1" stopColor="#10b981" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="login-shade" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#3b5f5b" />
+                  <stop offset="1" stopColor="#14292a" />
+                </linearGradient>
+                <filter id="login-soft" x="-20%" y="-5%" width="140%" height="110%">
+                  <feGaussianBlur stdDeviation="5" />
+                </filter>
+                <filter id="login-glow" x="-150%" y="-150%" width="400%" height="400%">
+                  <feGaussianBlur stdDeviation="8" />
+                </filter>
+              </defs>
+              <g transform="translate(122 86) rotate(-29)">
+                <polygon className="login-light" points="-42,0 42,0 175,420 -247,420" fill="url(#login-beam)" filter="url(#login-soft)" />
+              </g>
+              <path d="M-8 204 20 119 100 46" stroke="#22332f" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="20" cy="119" r="8" fill="#1b2a26" stroke="#3a4f48" strokeWidth="2" />
+              <path d="M90 108v72" stroke="#3d8f86" strokeWidth="1.5" />
+              <g transform="translate(122 86) rotate(-29)">
+                <rect x="-9" y="-50" width="18" height="13" rx="3" fill="#22332f" />
+                <path d="M-42 0A42 40 0 0 1 42 0Z" fill="url(#login-shade)" />
+                <ellipse rx="42" ry="13" fill="#0f2a28" stroke="#3a4f48" strokeWidth="2.5" />
+                <ellipse cy="2" rx="17" ry="8" fill="#35504b" />
+                <g className="login-light">
+                  <ellipse rx="42" ry="13" stroke="#5eead4" strokeWidth="2.5" />
+                  <ellipse cy="4" rx="30" ry="14" fill="#99f6e4" filter="url(#login-glow)" />
+                  <ellipse cy="2" rx="17" ry="8" fill="#ecfdf5" />
+                </g>
+              </g>
+            </svg>
+            <button
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                setLampOn((on) => !on);
+              }}
+              aria-pressed={lampOn}
+              aria-label={t("বাতির দড়ি: টানলে আলো জ্বলে বা নেভে", "Lamp cord: pull to turn the light on or off")}
+              className="pointer-events-auto absolute top-[10.3rem] left-[4.25rem] flex h-11 w-11 items-center justify-center rounded-full transition active:translate-y-1"
+            >
+              <span className="login-ring h-3.5 w-3.5 rounded-full border-[2.5px] border-[#5eead4]" />
+            </button>
           </div>
-          <div className="login-tile relative flex h-26 w-26 items-center justify-center rounded-[1.9rem] bg-brand">
-            <AppLogo size={48} />
+          <div className="relative">
+            <div className="login-tile flex h-28 w-28 items-center justify-center rounded-[1.75rem]">
+              <AppLogo size={56} />
+            </div>
+            <span className="login-tag login-tag-in absolute -top-5 left-[55%]">
+              {t("আয়", "Income")} <b className="font-num text-[#34d399]">+৳5,000</b>
+            </span>
+            <span className="login-tag login-tag-out absolute right-[58%] -bottom-5">
+              {t("ব্যয়", "Expense")} <b className="font-num text-[#fb8a73]">−৳120</b>
+            </span>
           </div>
         </div>
 
-        <h1 className="mt-[clamp(1.75rem,6.6dvh,3.5rem)] text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
-        <p className="mt-3 max-w-75 text-base leading-relaxed text-muted">
+        {/* "relative" keeps the words above the beam, so the light falls behind them. */}
+        <h1 className="relative mt-[clamp(2.5rem,calc(100dvh-690px),5rem)] text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
+        <p className="relative mt-3 max-w-75 text-base leading-relaxed text-muted">
           {t(
             "কথা বলুন বা লিখুন, খরচ নিজে নিজেই ক্যাটাগরিতে সাজানো হবে।",
             "Speak or type, and your spending is sorted into categories for you.",
@@ -305,10 +361,9 @@ function LoginCard() {
             type="button"
             onClick={signInWithGoogle}
             disabled={loading}
-            className="flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
+            className="login-go flex min-h-14 w-full items-center justify-center gap-3 rounded-full px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
           >
-            {/* Google's mark sits on white in either theme (bg-white would turn dark here). */}
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ffffff]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0b1512]">
               <GoogleLogo />
             </span>
             {loading ? t("অপেক্ষা করুন…", "Please wait…") : t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
