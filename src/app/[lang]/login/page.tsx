@@ -8,19 +8,18 @@ import AppLogo from "@/components/AppLogo";
 import { useLang, useT } from "@/components/LangProvider";
 import UpdateNotice from "@/components/UpdateNotice";
 import { versionLabel } from "@/lib/app-version";
-import { haptic } from "@/lib/haptic";
 import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
 
-/** The kinds of spending round the wallet on the first screen: name, colour, place, in the light. */
-const LOGIN_CHIPS: [string, string, string, number, number, boolean][] = [
-  ["খাবার", "Food", "#fb923c", 70, 162, true],
-  ["বাজার", "Groceries", "#60a5fa", 252, 188, true],
-  ["যাতায়াত", "Transport", "#a78bfa", 84, 262, false],
-  ["বেতন", "Salary", "#34d399", 244, 276, false],
-  ["বিল", "Bills", "#fb7185", 166, 306, true],
+/** The kinds of spending round the wallet on the first screen: name, colour, place. */
+const LOGIN_CHIPS: [string, string, string, number, number][] = [
+  ["খাবার", "Food", "#f47230", 40, 60],
+  ["বাজার", "Groceries", "#257de0", 262, 88],
+  ["যাতায়াত", "Transport", "#8b5cf6", 22, 206],
+  ["বেতন", "Salary", "#12805a", 270, 238],
+  ["বিল", "Bills", "#e11d48", 160, 298],
 ];
 
 function GoogleLogo({ size = 18 }: { size?: number }) {
@@ -86,8 +85,6 @@ function LoginCard() {
     () => false,
   );
   const [passkeyMsg, setPasskeyMsg] = useState("");
-  // The lamp on the first screen: on when the screen opens, switched by its cord.
-  const [lampOn, setLampOn] = useState(true);
 
   async function submitPhone(e: React.FormEvent) {
     e.preventDefault();
@@ -288,65 +285,30 @@ function LoginCard() {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
-        {/* A lamp hangs from the top of the screen and lights the wallet, with the kinds of spending
-            the app sorts into round it: those in its light are bright, the others dim. The picture
-            is drawn once at 390 x 418 and scaled to the room the screen has (--k, globals.css), so
-            the buttons fit without scrolling. The cord is a real switch: pull it and the light goes
-            off, pull again and it comes back. */}
-        <div data-lamp={lampOn ? "on" : "off"} className="login-hero relative w-full">
+        {/* The wallet with the kinds of spending the app sorts into round it, on a soft disc. The
+            picture is drawn once at 390 x 382 and scaled to the room the screen has (--k,
+            globals.css), so the buttons fit without scrolling on a short phone. */}
+        <div aria-hidden="true" className="login-hero relative w-full">
           <div className="login-stage">
-            <div aria-hidden="true" className="login-light absolute top-16 left-3.75 h-[307px] w-[360px] blur-[6px]">
-              <div className="login-beam h-full w-full" />
+            <span className="login-disc absolute top-[46px] left-[65px] h-65 w-65 rounded-full" />
+            <div className="absolute top-32 left-[143px] flex h-26 w-26 items-center justify-center rounded-[1.75rem] bg-brand shadow-[0_18px_36px_rgba(18,128,90,0.3)]">
+              <AppLogo size={52} />
             </div>
-            <span aria-hidden="true" className="login-light login-pool absolute top-[236px] left-[45px] h-20 w-[300px]" />
-            <svg aria-hidden="true" width="390" height="418" viewBox="0 0 390 418" fill="none" className="absolute inset-0 overflow-visible">
-              <defs>
-                <filter id="login-glow" x="-50%" y="-200%" width="200%" height="500%">
-                  <feGaussianBlur stdDeviation="7" />
-                </filter>
-              </defs>
-              <path d="M195 -400V1" stroke="#25403e" strokeWidth="2.5" />
-              <g transform="translate(195 54) scale(0.85)">
-                <rect x="-8" y="-62" width="16" height="14" rx="3" fill="#1c2e2d" />
-                <path d="M-60 0A60 54 0 0 1 60 0Z" fill="#162625" stroke="#25403e" strokeWidth="2" />
-                <ellipse rx="60" ry="12" fill="#03201d" stroke="#25403e" strokeWidth="4" />
-                <ellipse cy="3" rx="36" ry="8" fill="#2a3f3d" />
-                <g className="login-light">
-                  <ellipse rx="60" ry="12" fill="#5eead4" opacity="0.7" filter="url(#login-glow)" />
-                  <ellipse rx="60" ry="12" stroke="#5eead4" strokeWidth="4" />
-                  <ellipse cy="3" rx="36" ry="8" fill="#ccfbf1" />
-                </g>
-              </g>
-              <path d="M232 59V135" stroke="#5eead4" strokeWidth="1.5" />
-            </svg>
-            {LOGIN_CHIPS.map(([bn, en, color, left, top, lit]) => (
-              <span key={en} aria-hidden="true" className={`login-chip${lit ? " login-chip-lit" : ""}`} style={{ left, top }}>
-                <span className="h-2.75 w-2.75 rounded-full" style={{ background: color }} />
+            {LOGIN_CHIPS.map(([bn, en, color, left, top]) => (
+              <span
+                key={en}
+                className="absolute flex items-center gap-2 rounded-full bg-white py-1.75 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap shadow-[0_6px_16px_rgba(15,23,42,0.08)]"
+                style={{ left, top }}
+              >
+                <span className="h-3 w-3 rounded-full" style={{ background: color }} />
                 {t(bn, en)}
               </span>
             ))}
-            <div aria-hidden="true" className="login-tile absolute top-[172px] left-[147px] flex items-center justify-center">
-              <AppLogo size={48} />
-            </div>
           </div>
-          {/* Outside the scaled picture, so it stays big enough to press on a small screen. */}
-          <button
-            type="button"
-            onClick={() => {
-              haptic("tap");
-              setLampOn((on) => !on);
-            }}
-            aria-pressed={lampOn}
-            aria-label={t("বাতির দড়ি: টানলে আলো জ্বলে বা নেভে", "Lamp cord: pull to turn the light on or off")}
-            className="login-cord absolute flex h-11 w-11 items-center justify-center rounded-full transition active:translate-y-1"
-          >
-            <span className="login-ring rounded-full border-[#5eead4] bg-[#041012]" />
-          </button>
         </div>
 
-        {/* "relative" keeps the words above the beam, so the light falls behind them. */}
-        <h1 className="login-title relative text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
-        <p className="relative mt-3 max-w-75 text-base leading-relaxed text-muted">
+        <h1 className="login-title text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
+        <p className="mt-3 max-w-75 text-base leading-relaxed text-muted">
           {t(
             "কথা বলুন বা লিখুন, খরচ নিজে নিজেই ক্যাটাগরিতে সাজানো হবে।",
             "Speak or type, and your spending is sorted into categories for you.",
@@ -359,9 +321,9 @@ function LoginCard() {
             type="button"
             onClick={signInWithGoogle}
             disabled={loading}
-            className="login-btn login-go flex min-h-14 w-full items-center justify-center gap-3 rounded-full px-5 text-[17px] font-semibold text-[#042f2e] transition disabled:opacity-60"
+            className="login-btn flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0b1512]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
               <GoogleLogo />
             </span>
             {loading ? t("অপেক্ষা করুন…", "Please wait…") : t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
@@ -370,9 +332,9 @@ function LoginCard() {
             type="button"
             onClick={() => openForm("login")}
             disabled={loading}
-            className="login-btn login-quiet flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] px-5 text-[17px] font-semibold transition disabled:opacity-60"
+            className="login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
           >
-            <Smartphone className="h-5 w-5 text-[#5eead4]" aria-hidden="true" />
+            <Smartphone className="h-5 w-5 text-brand" aria-hidden="true" />
             {t("মোবাইল নম্বর বা ইমেইল দিয়ে", "Use mobile number or email")}
           </button>
           {canPasskey && (
@@ -380,9 +342,9 @@ function LoginCard() {
               type="button"
               onClick={signInWithPasskey}
               disabled={loading}
-              className="login-btn login-quiet flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] px-5 text-[17px] font-semibold transition disabled:opacity-60"
+              className="login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
             >
-              <Fingerprint className="h-5 w-5 text-[#5eead4]" aria-hidden="true" />
+              <Fingerprint className="h-5 w-5 text-brand" aria-hidden="true" />
               {t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
             </button>
           )}
@@ -395,7 +357,7 @@ function LoginCard() {
             type="button"
             onClick={() => openForm("signup")}
             disabled={loading}
-            className="min-h-11 text-[15px] font-semibold text-[#5eead4] disabled:opacity-60"
+            className="min-h-11 text-[15px] font-semibold text-brand disabled:opacity-60"
           >
             {t("নতুন? অ্যাকাউন্ট খুলুন", "New here? Create an account")}
           </button>
@@ -441,7 +403,7 @@ function LoginCard() {
             }}
             aria-pressed={mode === m}
             className={`-mb-px min-h-12 border-b-[3px] text-[22px] transition ${
-              mode === m ? "border-[#5eead4] font-bold text-foreground" : "border-transparent font-semibold text-[#6b7a73]"
+              mode === m ? "border-brand font-bold text-foreground" : "border-transparent font-semibold text-[#6b7a73]"
             }`}
           >
             {m === "login" ? t("লগইন", "Log in") : t("সাইন আপ", "Sign up")}
@@ -556,7 +518,7 @@ function LoginCard() {
               type="button"
               onClick={forgotPassword}
               disabled={loading}
-              className="self-end text-[13px] font-semibold text-[#5eead4] underline-offset-2 hover:underline disabled:opacity-60"
+              className="self-end text-[13px] font-semibold text-brand underline-offset-2 hover:underline disabled:opacity-60"
             >
               {t("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}
             </button>
@@ -586,7 +548,7 @@ function LoginCard() {
         <button
           type="submit"
           disabled={loading}
-          className="login-go mt-1 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-[17px] font-semibold text-[#042f2e] transition disabled:opacity-60"
+          className="mt-1 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full bg-brand px-5 text-[17px] font-semibold text-white shadow-[0_10px_24px_rgba(18,128,90,0.22)] transition disabled:opacity-60"
         >
           {loading
             ? t("অপেক্ষা করুন…", "Please wait…")
@@ -623,7 +585,7 @@ function LoginCard() {
                 ? t("ইমেইল দিয়ে চালিয়ে যান", "Continue with email")
                 : t("মোবাইল নম্বর দিয়ে চালিয়ে যান", "Continue with mobile number")
             }
-            className="flex h-16 w-16 items-center justify-center rounded-[20px] border border-[#e3e8e5] bg-white text-[#5eead4] shadow-[0_1px_2px_rgba(15,23,42,0.05),0_6px_16px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 disabled:opacity-60"
+            className="flex h-16 w-16 items-center justify-center rounded-[20px] border border-[#e3e8e5] bg-white text-brand shadow-[0_1px_2px_rgba(15,23,42,0.05),0_6px_16px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 disabled:opacity-60"
           >
             {method === "phone" ? (
               <Mail className="h-6.5 w-6.5" aria-hidden="true" />
@@ -653,11 +615,11 @@ function VersionNote() {
 export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
-    // Login is a night screen in either theme ("dark" on <main> gives it the dark theme's colours),
-    // so the lamp's light shows; the status bar wears the same colour (BARS.night). "login-screen" lets
-    // what is inside measure the room it has (the phone's screen, or the frame on a wide one).
+    // Login has a soft green background of its own (BARS.login, so the status bar matches); the
+    // dark theme gives it the app's own dark. "login-screen" lets what is inside measure the room it has (the phone's
+    // screen, or the frame on a wide one).
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
-      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain dark bg-[#041012] px-6 text-foreground pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain bg-[#e3f2ec] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         <UpdateNotice className="relative z-10 -mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
         <Suspense>
           <LoginCard />

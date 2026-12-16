@@ -418,91 +418,33 @@
 @keyframes app-splash-turn {
   to { transform: rotate(360deg); }
 }
-/* ---------- Login: the lamp's light ---------- */
-/* The beam, its pool and the lit rim and bulb (.login-light) come on with a flicker when the screen
- * opens, as a lamp does, and go out when the cord is pulled ([data-lamp="off"] on the block round
- * them). What the light falls on, the wallet and the kinds of spending, dims with it. */
-.login-light { animation: login-light-on 0.9s ease-out 0.15s both; transition: opacity 0.2s; }
-[data-lamp="off"] .login-light { animation: none; opacity: 0; }
-@keyframes login-light-on {
-  0% { opacity: 0; }
-  12% { opacity: 0.7; }
-  20% { opacity: 0.15; }
-  34% { opacity: 0.9; }
-  42% { opacity: 0.5; }
-  60%, 100% { opacity: 1; }
-}
-.login-beam {
-  clip-path: polygon(37.5% 0, 62.5% 0, 100% 100%, 0 100%);
-  background: linear-gradient(rgb(45 212 191 / 0.4), rgb(45 212 191 / 0.13) 55%, rgb(45 212 191 / 0));
-}
-.login-pool { border-radius: 999px; background: radial-gradient(ellipse, rgb(94 234 212 / 0.28), rgb(94 234 212 / 0) 70%); }
+/* ---------- Login: the wallet and the kinds of spending ---------- */
 /* How much room there is decides the size of the picture. .login-screen is measured (its inside,
- * without its padding); the picture, drawn at 390 x 418, is scaled by --k so that it and everything
+ * without its padding); the picture, drawn at 390 x 382, is scaled by --k so that it and everything
  * under it fit. Under 704 px the buttons and the heading also get a little smaller. */
 .login-screen { container: login / size; }
-.login-hero { --k: 0.3; height: calc(418px * var(--k)); }
-@container login (min-height: 584px) { .login-hero { --k: 0.45; } }
-@container login (min-height: 624px) { .login-hero { --k: 0.55; } }
-@container login (min-height: 664px) { .login-hero { --k: 0.64; } }
-@container login (min-height: 704px) { .login-hero { --k: 0.67; } }
-@container login (min-height: 744px) { .login-hero { --k: 0.77; } }
-@container login (min-height: 784px) { .login-hero { --k: 0.87; } }
-@container login (min-height: 824px) { .login-hero { --k: 0.96; } }
-@container login (min-height: 864px) { .login-hero { --k: 1.05; } }
+.login-hero { --k: 0.33; height: calc(382px * var(--k)); }
+@container login (min-height: 544px) { .login-hero { --k: 0.42; } }
+@container login (min-height: 584px) { .login-hero { --k: 0.53; } }
+@container login (min-height: 624px) { .login-hero { --k: 0.63; } }
+@container login (min-height: 664px) { .login-hero { --k: 0.72; } }
+@container login (min-height: 704px) { .login-hero { --k: 0.74; } }
+@container login (min-height: 744px) { .login-hero { --k: 0.84; } }
+@container login (min-height: 784px) { .login-hero { --k: 0.95; } }
+@container login (min-height: 824px) { .login-hero { --k: 1.05; } }
+@container login (min-height: 864px) { .login-hero { --k: 1.1; } }
 @container login (max-height: 703px) {
   .login-btn { min-height: 3rem; }
   .login-title { font-size: 1.5rem; }
 }
-.login-stage { position: absolute; top: 0; left: 50%; width: 390px; height: 418px; transform: translateX(-50%) scale(var(--k)); transform-origin: 50% 0; }
-.login-tile {
-  width: 96px;
-  height: 96px;
-  border-radius: 26px;
-  background: linear-gradient(145deg, #2dd4bf, #0f766e);
-  border: 1px solid rgb(204 251 241 / 0.6);
-  box-shadow: 0 0 48px rgb(45 212 191 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.35);
-  transition: filter 0.25s, box-shadow 0.25s;
-}
-[data-lamp="off"] .login-tile { filter: brightness(0.5); box-shadow: none; }
-/* A kind of spending; those in the light have a glowing edge. */
-.login-chip {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  border-radius: 999px;
-  padding: 6px 13px 6px 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #e8f5f2;
-  background: rgb(6 24 24 / 0.88);
-  border: 1px solid rgb(94 234 212 / 0.22);
-  opacity: 0.75;
-  transition: opacity 0.25s, box-shadow 0.25s;
-}
-.login-chip-lit { opacity: 1; border-color: rgb(94 234 212 / 0.5); box-shadow: 0 0 16px rgb(45 212 191 / 0.3); }
-[data-lamp="off"] .login-chip { opacity: 0.55; box-shadow: none; border-color: rgb(94 234 212 / 0.22); }
-/* The cord's ring, where the picture puts it (232, 144), at the picture's size. */
-.login-cord { left: calc(50% + 37px * var(--k) - 22px); top: calc(144px * var(--k) - 22px); }
-.login-ring {
-  width: calc(18px * var(--k));
-  height: calc(18px * var(--k));
-  border-width: max(2px, calc(3px * var(--k)));
-  box-shadow: 0 0 8px rgb(94 234 212 / 0.6);
-}
-/* The first button, lit as the wallet is; the others quiet, on the night's own colour. Three
- * classes, so the dark theme's turn of bg-white and border-line (later in this file) gives way. */
-.login-go {
-  background: linear-gradient(180deg, #5eead4, #14b8a6);
-  border: 1px solid #99f6e4;
-  box-shadow: 0 0 28px rgb(45 212 191 / 0.45);
-}
-.login-screen .login-btn.login-quiet { background-color: rgb(6 24 24 / 0.88); border-color: rgb(94 234 212 / 0.22); color: #e8f5f2; }
-@media (prefers-reduced-motion: reduce) {
-  .login-light { animation: none; }
-}
+.login-stage { position: absolute; top: 0; left: 50%; width: 390px; height: 382px; transform: translateX(-50%) scale(var(--k)); transform-origin: 50% 0; }
+/* The soft disc behind the wallet: a deeper shade of the screen's green. In the dark theme the
+ * screen keeps the app's own dark (a green one would leave the green links hard to read), the disc
+ * a dark green, and the links and icons a lighter green. */
+.login-disc { background: #d3ebe1; }
+.dark .login-disc { background: color-mix(in srgb, #10b981 18%, var(--card)); }
+.dark main.login-screen { background-color: var(--shell); }
+.dark .login-screen .text-brand { color: #34d399; }
 
 @keyframes app-splash-giveup {
   to { visibility: hidden; pointer-events: none; }

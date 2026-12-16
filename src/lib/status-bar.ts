@@ -19,8 +19,8 @@ export const BARS = {
   ai: ["#f4f6f3", "#111a17"],
   /** White pages: the printable report. */
   card: ["#ffffff", "#131c19"],
-  /** Login: a night screen lit by a lamp, the same in either theme. */
-  night: ["#041012", "#041012"],
+  /** Login's soft green; in the dark theme the app's background, as the screen (globals.css). */
+  login: ["#e3f2ec", "#0c1311"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type Bar = keyof typeof BARS;
@@ -36,7 +36,7 @@ export const SPLASH = "#121b18";
 export const PATH_BARS: Record<string, Bar> = {
   "/chat": "shell",
   "/voice": "ai",
-  "/login": "night",
+  "/login": "login",
   "/reset-password": "shell",
   "/report": "card",
 };
