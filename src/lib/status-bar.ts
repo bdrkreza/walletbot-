@@ -20,7 +20,7 @@ export const BARS = {
   /** White pages: the printable report. */
   card: ["#ffffff", "#131c19"],
   /** Login: a night screen lit by a lamp, the same in either theme. */
-  night: ["#07100e", "#07100e"],
+  night: ["#041012", "#041012"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type Bar = keyof typeof BARS;
