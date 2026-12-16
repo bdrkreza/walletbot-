@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
@@ -13,14 +13,18 @@ import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
 
-/** The kinds of spending round the wallet on the first screen: name, colour, place. */
+/** The kinds of spending on their orbits round the wallet on the first screen: name, colour, and
+ *  where on which orbit (degrees clockwise from the top, the orbit's radius). */
 const LOGIN_CHIPS: [string, string, string, number, number][] = [
-  ["খাবার", "Food", "#f47230", 40, 60],
-  ["বাজার", "Groceries", "#257de0", 262, 88],
-  ["যাতায়াত", "Transport", "#8b5cf6", 22, 206],
-  ["বেতন", "Salary", "#12805a", 270, 238],
-  ["বিল", "Bills", "#e11d48", 160, 298],
+  ["খাবার", "Food", "#f47230", -38, 155],
+  ["বাজার", "Groceries", "#257de0", 52, 155],
+  ["যাতায়াত", "Transport", "#8b5cf6", 250, 95],
+  ["বেতন", "Salary", "#12805a", 118, 155],
+  ["বিল", "Bills", "#e11d48", 190, 155],
 ];
+/** The centre of the orbits in the 390 x 382 picture. */
+const ORBIT_X = 195;
+const ORBIT_Y = 186;
 
 function GoogleLogo({ size = 18 }: { size?: number }) {
   return (
@@ -285,22 +289,44 @@ function LoginCard() {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
-        {/* The wallet with the kinds of spending the app sorts into round it, on a soft disc. The
+        {/* The wallet with the kinds of spending the app sorts into on orbits round it, each with a
+            trail of light in its own colour behind it. The
             picture is drawn once at 390 x 382 and scaled to the room the screen has (--k,
             globals.css), so the buttons fit without scrolling on a short phone. */}
         <div aria-hidden="true" className="login-hero relative w-full">
           <div className="login-stage">
-            <span className="login-disc absolute top-[46px] left-[65px] h-65 w-65 rounded-full" />
-            <div className="absolute top-32 left-[143px] flex h-26 w-26 items-center justify-center rounded-[1.75rem] bg-brand shadow-[0_18px_36px_rgba(18,128,90,0.3)]">
-              <AppLogo size={52} />
-            </div>
-            {LOGIN_CHIPS.map(([bn, en, color, left, top]) => (
+            <span className="login-halo absolute top-[-24px] left-[-15px] h-105 w-105 rounded-full" />
+            <span className="login-ring absolute top-[91px] left-[100px] h-[190px] w-[190px] rounded-full border-dashed" />
+            <span className="login-ring absolute top-[31px] left-10 h-[310px] w-[310px] rounded-full" />
+            {LOGIN_CHIPS.map(([, en, color, angle, r]) => (
               <span
                 key={en}
-                className="absolute flex items-center gap-2 rounded-full bg-white py-1.75 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap shadow-[0_6px_16px_rgba(15,23,42,0.08)]"
-                style={{ left, top }}
+                className="login-trail absolute rounded-full"
+                style={{
+                  left: ORBIT_X - r,
+                  top: ORBIT_Y - r,
+                  width: r * 2,
+                  height: r * 2,
+                  "--to": `${angle}deg`,
+                  "--c": color,
+                } as CSSProperties}
+              />
+            ))}
+            <div className="absolute top-[140px] left-[149px] flex h-23 w-23 items-center justify-center rounded-[1.6rem] bg-brand shadow-[0_16px_34px_rgba(18,128,90,0.3)]">
+              <AppLogo size={46} />
+            </div>
+            {LOGIN_CHIPS.map(([bn, en, color, angle, r]) => (
+              <span
+                key={en}
+                className={`absolute flex -translate-y-1/2 items-center gap-2 rounded-full bg-white py-1.5 pr-3.25 pl-2.5 text-sm font-semibold whitespace-nowrap shadow-[0_6px_16px_rgba(15,23,42,0.08)] ${
+                  r < 155 ? "-translate-x-[80%]" : "-translate-x-1/2"
+                }`}
+                style={{
+                  left: Math.round(ORBIT_X + r * Math.sin((angle * Math.PI) / 180)),
+                  top: Math.round(ORBIT_Y - r * Math.cos((angle * Math.PI) / 180)),
+                }}
               >
-                <span className="h-3 w-3 rounded-full" style={{ background: color }} />
+                <span className="h-2.75 w-2.75 rounded-full" style={{ background: color }} />
                 {t(bn, en)}
               </span>
             ))}
