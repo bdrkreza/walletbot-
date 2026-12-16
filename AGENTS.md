@@ -249,7 +249,7 @@ migration has run, as `queries.ts` does for optional columns.
 - Commit messages: one short sentence in plain English saying what the user gets
   ("See, change and delete entries waiting offline"), no `feat:` prefixes. Work happens on a branch
   (currently `ai-chat`) and is merged into `main`. Raise `version` in `package.json` for a release
-  users should notice; every deploy changes the build id, which triggers the update notice.
+  users should notice, and add that version to the top of `CHANGELOG.md` (in Bangla: what is new, what was fixed); every deploy changes the build id, which triggers the update notice.
 
 ## Environment variables (`.env.local`, and Vercel)
 
