@@ -9,7 +9,7 @@
  * the app's background, so its colour is that mix, not plain white. Light, then dark.
  */
 export const BARS = {
-  /** The app's background: login, the AI chat. */
+  /** The app's background: the AI chat, the new-password page. */
   shell: ["#f4f7f6", "#0c1311"],
   /** The header of the app's screens. */
   header: ["#fdfefd", "#121b18"],
@@ -19,6 +19,8 @@ export const BARS = {
   ai: ["#f4f6f3", "#111a17"],
   /** White pages: the printable report. */
   card: ["#ffffff", "#131c19"],
+  /** Login's soft green; in the dark theme the app's background, as the screen (globals.css). */
+  login: ["#e3f2ec", "#0c1311"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type Bar = keyof typeof BARS;
@@ -34,7 +36,7 @@ export const SPLASH = "#121b18";
 export const PATH_BARS: Record<string, Bar> = {
   "/chat": "shell",
   "/voice": "ai",
-  "/login": "shell",
+  "/login": "login",
   "/reset-password": "shell",
   "/report": "card",
 };

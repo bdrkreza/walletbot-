@@ -418,6 +418,34 @@
 @keyframes app-splash-turn {
   to { transform: rotate(360deg); }
 }
+/* ---------- Login: the wallet and the kinds of spending ---------- */
+/* How much room there is decides the size of the picture. .login-screen is measured (its inside,
+ * without its padding); the picture, drawn at 390 x 382, is scaled by --k so that it and everything
+ * under it fit. Under 704 px the buttons and the heading also get a little smaller. */
+.login-screen { container: login / size; }
+.login-hero { --k: 0.33; height: calc(382px * var(--k)); }
+@container login (min-height: 544px) { .login-hero { --k: 0.42; } }
+@container login (min-height: 584px) { .login-hero { --k: 0.53; } }
+@container login (min-height: 624px) { .login-hero { --k: 0.63; } }
+@container login (min-height: 664px) { .login-hero { --k: 0.72; } }
+@container login (min-height: 704px) { .login-hero { --k: 0.74; } }
+@container login (min-height: 744px) { .login-hero { --k: 0.84; } }
+@container login (min-height: 784px) { .login-hero { --k: 0.95; } }
+@container login (min-height: 824px) { .login-hero { --k: 1.05; } }
+@container login (min-height: 864px) { .login-hero { --k: 1.1; } }
+@container login (max-height: 703px) {
+  .login-btn { min-height: 3rem; }
+  .login-title { font-size: 1.5rem; }
+}
+.login-stage { position: absolute; top: 0; left: 50%; width: 390px; height: 382px; transform: translateX(-50%) scale(var(--k)); transform-origin: 50% 0; }
+/* The soft disc behind the wallet: a deeper shade of the screen's green. In the dark theme the
+ * screen keeps the app's own dark (a green one would leave the green links hard to read), the disc
+ * a dark green, and the links and icons a lighter green. */
+.login-disc { background: #d3ebe1; }
+.dark .login-disc { background: color-mix(in srgb, #10b981 18%, var(--card)); }
+.dark main.login-screen { background-color: var(--shell); }
+.dark .login-screen .text-brand { color: #34d399; }
+
 @keyframes app-splash-giveup {
   to { visibility: hidden; pointer-events: none; }
 }

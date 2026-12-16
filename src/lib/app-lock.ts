@@ -12,6 +12,68 @@ const UNLOCKED_KEY = "walletbot:unlocked";
 /** Background time after which the PIN is asked again. */
 export const RELOCK_MS = 60_000;
 
+/*
+ * Wrong PINs. A 4-digit PIN is one of 10,000, so guessing has to be slow: the first FREE_TRIES
+ * wrong ones cost nothing, the next one a 30 second wait, and each one after that twice the wait
+ * before it, up to 15 minutes. The count is kept in this browser, so closing and opening the app
+ * does not start it over; the right PIN, the fingerprint or a fresh login does.
+ */
+const TRIES_KEY = "walletbot:lock-tries";
+export const FREE_TRIES = 5;
+const FIRST_WAIT_MS = 30_000;
+const LONGEST_WAIT_MS = 15 * 60_000;
+
+function tries(): { n: number; until: number } {
+  try {
+    const t = JSON.parse(localStorage.getItem(TRIES_KEY) ?? "null") as { n?: unknown; until?: unknown } | null;
+    return { n: typeof t?.n === "number" ? t.n : 0, until: typeof t?.until === "number" ? t.until : 0 };
+  } catch {
+    return { n: 0, until: 0 };
+  }
+}
+
+/** Seconds until a PIN may be tried again; 0 when one may be tried now. */
+export function pinWait(): number {
+  const { until } = tries();
+  // A wait longer than the longest there is means the clock was moved back: count from now.
+  return Math.ceil(Math.min(Math.max(0, until - Date.now()), LONGEST_WAIT_MS) / 1000);
+}
+
+/** Wrong PINs still free before the waits begin. */
+export const pinTriesLeft = () => Math.max(0, FREE_TRIES - tries().n);
+
+/** Notes a wrong PIN and starts the wait it has earned, if any. */
+export function wrongPin() {
+  const n = tries().n + 1;
+  const wait = n < FREE_TRIES ? 0 : Math.min(FIRST_WAIT_MS * 2 ** (n - FREE_TRIES), LONGEST_WAIT_MS);
+  try {
+    localStorage.setItem(TRIES_KEY, JSON.stringify({ n, until: wait ? Date.now() + wait : 0 }));
+  } catch {
+    // Storage blocked: nothing to count in.
+  }
+  waitListeners.forEach((l) => l());
+}
+
+function forgetWrongPins() {
+  try {
+    localStorage.removeItem(TRIES_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+  waitListeners.forEach((l) => l());
+}
+
+const waitListeners = new Set<() => void>();
+/** For useSyncExternalStore on pinWait: told every second while subscribed, so a countdown moves. */
+export function subscribePinWait(onChange: () => void) {
+  waitListeners.add(onChange);
+  const tick = setInterval(onChange, 1000);
+  return () => {
+    waitListeners.delete(onChange);
+    clearInterval(tick);
+  };
+}
+
 interface StoredLock {
   salt: string;
   hash: string;
@@ -78,6 +140,8 @@ export async function setPin(pin: string) {
 export async function checkPin(pin: string): Promise<boolean> {
   const lock = read();
   if (!lock) return true;
+  // While a wait is on, no PIN is even looked at.
+  if (pinWait() > 0) return false;
   return (await hashPin(pin, unb64(lock.salt))) === lock.hash;
 }
 
@@ -86,6 +150,7 @@ export const pinLength = () => read()?.len ?? null;
 
 export function removeLock() {
   write(null);
+  forgetWrongPins();
 }
 
 export function markUnlocked() {
@@ -94,6 +159,7 @@ export function markUnlocked() {
   } catch {
     // Storage blocked: asked again on the next load.
   }
+  forgetWrongPins();
   document.documentElement.classList.remove("locked");
 }
 

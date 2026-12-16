@@ -13,6 +13,15 @@ import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
 
+/** The kinds of spending round the wallet on the first screen: name, colour, place. */
+const LOGIN_CHIPS: [string, string, string, number, number][] = [
+  ["খাবার", "Food", "#f47230", 40, 60],
+  ["বাজার", "Groceries", "#257de0", 262, 88],
+  ["যাতায়াত", "Transport", "#8b5cf6", 22, 206],
+  ["বেতন", "Salary", "#12805a", 270, 238],
+  ["বিল", "Bills", "#e11d48", 160, 298],
+];
+
 function GoogleLogo({ size = 18 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
@@ -276,19 +285,29 @@ function LoginCard() {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
-        <div className="relative mt-10 flex h-44 w-44 items-center justify-center rounded-[3rem] bg-[#e3f2ec] sm:mt-16">
-          <div className="flex h-26 w-26 items-center justify-center rounded-[1.9rem] bg-brand shadow-[0_16px_32px_rgba(18,128,90,0.28)]">
-            <AppLogo size={62} />
+        {/* The wallet with the kinds of spending the app sorts into round it, on a soft disc. The
+            picture is drawn once at 390 x 382 and scaled to the room the screen has (--k,
+            globals.css), so the buttons fit without scrolling on a short phone. */}
+        <div aria-hidden="true" className="login-hero relative w-full">
+          <div className="login-stage">
+            <span className="login-disc absolute top-[46px] left-[65px] h-65 w-65 rounded-full" />
+            <div className="absolute top-32 left-[143px] flex h-26 w-26 items-center justify-center rounded-[1.75rem] bg-brand shadow-[0_18px_36px_rgba(18,128,90,0.3)]">
+              <AppLogo size={52} />
+            </div>
+            {LOGIN_CHIPS.map(([bn, en, color, left, top]) => (
+              <span
+                key={en}
+                className="absolute flex items-center gap-2 rounded-full bg-white py-1.75 pr-3.5 pl-2.5 text-sm font-semibold whitespace-nowrap shadow-[0_6px_16px_rgba(15,23,42,0.08)]"
+                style={{ left, top }}
+              >
+                <span className="h-3 w-3 rounded-full" style={{ background: color }} />
+                {t(bn, en)}
+              </span>
+            ))}
           </div>
-          <span className="absolute top-4 -right-5 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
-            {t("আয়", "Income")} <b className="font-num text-[#0b6b4a]">+৳5,000</b>
-          </span>
-          <span className="absolute bottom-5 -left-7 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
-            {t("ব্যয়", "Expense")} <b className="font-num text-[#c2432b]">−৳120</b>
-          </span>
         </div>
 
-        <h1 className="mt-10 text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
+        <h1 className="login-title text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
         <p className="mt-3 max-w-75 text-base leading-relaxed text-muted">
           {t(
             "কথা বলুন বা লিখুন, খরচ নিজে নিজেই ক্যাটাগরিতে সাজানো হবে।",
@@ -296,13 +315,13 @@ function LoginCard() {
           )}
         </p>
 
-        <div className="mt-auto flex w-full flex-col gap-3 pt-10">
+        <div className="mt-auto flex w-full flex-col gap-3 pt-6">
           {loginError}
           <button
             type="button"
             onClick={signInWithGoogle}
             disabled={loading}
-            className="flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
+            className="login-btn flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
               <GoogleLogo />
@@ -313,7 +332,7 @@ function LoginCard() {
             type="button"
             onClick={() => openForm("login")}
             disabled={loading}
-            className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
+            className="login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
           >
             <Smartphone className="h-5 w-5 text-brand" aria-hidden="true" />
             {t("মোবাইল নম্বর বা ইমেইল দিয়ে", "Use mobile number or email")}
@@ -323,7 +342,7 @@ function LoginCard() {
               type="button"
               onClick={signInWithPasskey}
               disabled={loading}
-              className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
+              className="login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
             >
               <Fingerprint className="h-5 w-5 text-brand" aria-hidden="true" />
               {t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
@@ -596,9 +615,12 @@ function VersionNote() {
 export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
+    // Login has a soft green background of its own (BARS.login, so the status bar matches); the
+    // dark theme gives it the app's own dark. "login-screen" lets what is inside measure the room it has (the phone's
+    // screen, or the frame on a wide one).
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
-      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto overscroll-y-contain bg-shell px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
-        <UpdateNotice className="-mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
+      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain bg-[#e3f2ec] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+        <UpdateNotice className="relative z-10 -mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
         <Suspense>
           <LoginCard />
         </Suspense>

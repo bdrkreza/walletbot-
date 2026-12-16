@@ -57,7 +57,7 @@ import { Sheet } from "@/components/Sheet";
 import { promptInstall, useInstall } from "@/lib/install";
 import { forgetSessionUser } from "@/lib/offline-queue";
 import { warmPages } from "@/lib/offline-pages";
-import { bioAvailable, checkPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
+import { bioAvailable, checkPin, pinWait, wrongPin, disableBio, enableBio, isValidPin, lockState, removeLock, setPin, subscribeLock } from "@/lib/app-lock";
 import { askNotifyPermission, notifySupported } from "@/lib/notify";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "@/lib/push";
@@ -631,6 +631,7 @@ function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | n
 
 function LockSheet({ state, onClose, onDone }: { state: "none" | "pin" | "bio"; onClose: () => void; onDone: (message: string) => void }) {
   const t = useT();
+  const lang = useLang();
   const [step, setStep] = useState<"menu" | "new" | "confirm" | "off">(state === "none" ? "new" : "menu");
   const [first, setFirst] = useState("");
   const [value, setValue] = useState("");
@@ -666,12 +667,24 @@ function LockSheet({ state, onClose, onDone }: { state: "none" | "pin" | "bio"; 
       return onDone(t("অ্যাপ লক চালু হয়েছে", "App lock is on"));
     }
     if (step === "off") {
+      // Wrong PINs here count with the lock screen's, so this is no way around its waits.
+      const waiting = () => {
+        const s = pinWait();
+        return s >= 60
+          ? t(`অনেকবার ভুল হয়েছে। ${bn(Math.ceil(s / 60), lang)} মিনিট পর আবার চেষ্টা করুন`, `Too many wrong tries. Try again in ${Math.ceil(s / 60)} min`)
+          : t(`অনেকবার ভুল হয়েছে। ${bn(s, lang)} সেকেন্ড পর আবার চেষ্টা করুন`, `Too many wrong tries. Try again in ${s} s`);
+      };
+      if (pinWait() > 0) {
+        setValue("");
+        return setError(waiting());
+      }
       setBusy(true);
       const ok = await checkPin(value);
       setBusy(false);
       if (!ok) {
+        wrongPin();
         setValue("");
-        return setError(t("PIN মেলেনি", "Wrong PIN"));
+        return setError(pinWait() > 0 ? waiting() : t("PIN মেলেনি", "Wrong PIN"));
       }
       removeLock();
       return onDone(t("অ্যাপ লক বন্ধ হয়েছে", "App lock is off"));
