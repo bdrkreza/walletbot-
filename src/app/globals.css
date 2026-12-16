@@ -423,7 +423,7 @@
  * without its padding); the picture, drawn at 390 x 382, is scaled by --k so that it and everything
  * under it fit. Under 704 px the buttons and the heading also get a little smaller. */
 .login-screen { container: login / size; }
-.login-hero { --k: 0.33; height: calc(382px * var(--k)); }
+.login-hero { --k: 0.33; height: calc(382px * var(--k)); overflow-x: clip; }
 @container login (min-height: 544px) { .login-hero { --k: 0.42; } }
 @container login (min-height: 584px) { .login-hero { --k: 0.53; } }
 @container login (min-height: 624px) { .login-hero { --k: 0.63; } }
@@ -438,11 +438,20 @@
   .login-title { font-size: 1.5rem; }
 }
 .login-stage { position: absolute; top: 0; left: 50%; width: 390px; height: 382px; transform: translateX(-50%) scale(var(--k)); transform-origin: 50% 0; }
-/* The soft disc behind the wallet: a deeper shade of the screen's green. In the dark theme the
- * screen keeps the app's own dark (a green one would leave the green links hard to read), the disc
- * a dark green, and the links and icons a lighter green. */
-.login-disc { background: #d3ebe1; }
-.dark .login-disc { background: color-mix(in srgb, #10b981 18%, var(--card)); }
+/* A soft glow round the wallet, the two orbits, and on them a trail of light in each kind's own
+ * colour that ends where its chip sits (--to, degrees clockwise from the top). In the dark theme the
+ * screen keeps the app's own dark (a green one would leave the green links hard to read), the glow
+ * a faint green, and the links and icons a lighter green. */
+.login-halo { background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.3) 35%, rgba(255, 255, 255, 0) 65%); }
+.dark .login-halo { background: radial-gradient(circle, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.05) 35%, rgba(16, 185, 129, 0) 65%); }
+.login-ring { border-width: 1.5px; border-color: rgba(18, 128, 90, 0.28); }
+.dark .login-ring { border-color: rgba(52, 211, 153, 0.22); }
+.login-trail {
+  opacity: 0.85;
+  background: conic-gradient(from calc(var(--to) - 70deg), transparent 0deg, var(--c) 70deg, transparent 70.5deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+}
 .dark main.login-screen { background-color: var(--shell); }
 .dark .login-screen .text-brand { color: #34d399; }
 
