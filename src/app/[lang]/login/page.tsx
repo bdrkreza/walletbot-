@@ -276,19 +276,22 @@ function LoginCard() {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
-        <div className="relative mt-10 flex h-44 w-44 items-center justify-center rounded-[3rem] bg-[#e3f2ec] sm:mt-16">
-          <div className="flex h-26 w-26 items-center justify-center rounded-[1.9rem] bg-brand shadow-[0_16px_32px_rgba(18,128,90,0.28)]">
-            <AppLogo size={62} />
+        {/* A lamp at the top of the screen shines down on the wallet. The space above the wallet
+            follows the screen's height (so the buttons fit without scrolling), and the light is tied to the wallet, so it lands on it on
+            every phone, and with the update notice above it too. */}
+        <div className="relative flex w-full justify-center pt-[clamp(5rem,calc(100dvh-628px),13.5rem)]">
+          <span aria-hidden="true" className="absolute bottom-full left-1/2 mb-6 h-screen w-0.5 -translate-x-1/2 bg-[#1b2824]" />
+          <span aria-hidden="true" className="absolute -top-6 left-1/2 h-4 w-30 -translate-x-1/2 rounded-b-xl border-b-[3px] border-[#a7f3d0] bg-[#1b2824]" />
+          <div aria-hidden="true" className="login-light pointer-events-none absolute -inset-x-6 -top-2 -bottom-14">
+            <span className="login-cone" />
+            <span className="login-floor" />
           </div>
-          <span className="absolute top-4 -right-5 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
-            {t("আয়", "Income")} <b className="font-num text-[#0b6b4a]">+৳5,000</b>
-          </span>
-          <span className="absolute bottom-5 -left-7 rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
-            {t("ব্যয়", "Expense")} <b className="font-num text-[#c2432b]">−৳120</b>
-          </span>
+          <div className="login-tile relative flex h-26 w-26 items-center justify-center rounded-[1.9rem] bg-brand">
+            <AppLogo size={48} />
+          </div>
         </div>
 
-        <h1 className="mt-10 text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
+        <h1 className="mt-[clamp(1.75rem,6.6dvh,3.5rem)] text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
         <p className="mt-3 max-w-75 text-base leading-relaxed text-muted">
           {t(
             "কথা বলুন বা লিখুন, খরচ নিজে নিজেই ক্যাটাগরিতে সাজানো হবে।",
@@ -296,7 +299,7 @@ function LoginCard() {
           )}
         </p>
 
-        <div className="mt-auto flex w-full flex-col gap-3 pt-10">
+        <div className="mt-auto flex w-full flex-col gap-3 pt-6">
           {loginError}
           <button
             type="button"
@@ -304,7 +307,8 @@ function LoginCard() {
             disabled={loading}
             className="flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
+            {/* Google's mark sits on white in either theme (bg-white would turn dark here). */}
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ffffff]">
               <GoogleLogo />
             </span>
             {loading ? t("অপেক্ষা করুন…", "Please wait…") : t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
@@ -315,7 +319,7 @@ function LoginCard() {
             disabled={loading}
             className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
           >
-            <Smartphone className="h-5 w-5 text-brand" aria-hidden="true" />
+            <Smartphone className="h-5 w-5 text-[#34d399]" aria-hidden="true" />
             {t("মোবাইল নম্বর বা ইমেইল দিয়ে", "Use mobile number or email")}
           </button>
           {canPasskey && (
@@ -325,7 +329,7 @@ function LoginCard() {
               disabled={loading}
               className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
             >
-              <Fingerprint className="h-5 w-5 text-brand" aria-hidden="true" />
+              <Fingerprint className="h-5 w-5 text-[#34d399]" aria-hidden="true" />
               {t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
             </button>
           )}
@@ -338,7 +342,7 @@ function LoginCard() {
             type="button"
             onClick={() => openForm("signup")}
             disabled={loading}
-            className="min-h-11 text-[15px] font-semibold text-brand disabled:opacity-60"
+            className="min-h-11 text-[15px] font-semibold text-[#34d399] disabled:opacity-60"
           >
             {t("নতুন? অ্যাকাউন্ট খুলুন", "New here? Create an account")}
           </button>
@@ -499,7 +503,7 @@ function LoginCard() {
               type="button"
               onClick={forgotPassword}
               disabled={loading}
-              className="self-end text-[13px] font-semibold text-brand underline-offset-2 hover:underline disabled:opacity-60"
+              className="self-end text-[13px] font-semibold text-[#34d399] underline-offset-2 hover:underline disabled:opacity-60"
             >
               {t("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}
             </button>
@@ -566,7 +570,7 @@ function LoginCard() {
                 ? t("ইমেইল দিয়ে চালিয়ে যান", "Continue with email")
                 : t("মোবাইল নম্বর দিয়ে চালিয়ে যান", "Continue with mobile number")
             }
-            className="flex h-16 w-16 items-center justify-center rounded-[20px] border border-[#e3e8e5] bg-white text-brand shadow-[0_1px_2px_rgba(15,23,42,0.05),0_6px_16px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 disabled:opacity-60"
+            className="flex h-16 w-16 items-center justify-center rounded-[20px] border border-[#e3e8e5] bg-white text-[#34d399] shadow-[0_1px_2px_rgba(15,23,42,0.05),0_6px_16px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 disabled:opacity-60"
           >
             {method === "phone" ? (
               <Mail className="h-6.5 w-6.5" aria-hidden="true" />
@@ -596,9 +600,11 @@ function VersionNote() {
 export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
+    // Login is a night screen in either theme ("dark" on <main> gives it the dark theme's colours),
+    // so the lamp's light shows; the status bar wears the same colour (BARS.night).
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
-      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto overscroll-y-contain bg-shell px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
-        <UpdateNotice className="-mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
+      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto overscroll-y-contain dark bg-[#07100e] px-6 text-foreground pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+        <UpdateNotice className="relative z-10 -mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
         <Suspense>
           <LoginCard />
         </Suspense>

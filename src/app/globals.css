@@ -418,6 +418,43 @@
 @keyframes app-splash-turn {
   to { transform: rotate(360deg); }
 }
+/* ---------- Login: the lamp's light ---------- */
+/* A cone of light from the lamp at the top down to the wallet, and its pool on the floor. It comes
+ * on with a flicker when the screen opens, as a lamp does. */
+.login-cone {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(38% 0, 62% 0, 96% 100%, 4% 100%);
+  background: linear-gradient(rgb(110 231 183 / 0.34), rgb(110 231 183 / 0.02));
+}
+.login-floor {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -10px;
+  height: 70px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse, rgb(110 231 183 / 0.32), rgb(110 231 183 / 0) 70%);
+}
+.login-tile { box-shadow: 0 0 60px rgb(110 231 183 / 0.45); }
+.login-light { animation: login-light-on 0.9s ease-out 0.15s both; }
+.login-tile { animation: login-tile-on 0.9s ease-out 0.15s both; }
+@keyframes login-light-on {
+  0% { opacity: 0; }
+  12% { opacity: 0.7; }
+  20% { opacity: 0.15; }
+  34% { opacity: 0.9; }
+  42% { opacity: 0.5; }
+  60%, 100% { opacity: 1; }
+}
+@keyframes login-tile-on {
+  0%, 20% { box-shadow: 0 0 0 rgb(110 231 183 / 0); }
+  60%, 100% { box-shadow: 0 0 60px rgb(110 231 183 / 0.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-light, .login-tile { animation: none; }
+}
+
 @keyframes app-splash-giveup {
   to { visibility: hidden; pointer-events: none; }
 }
