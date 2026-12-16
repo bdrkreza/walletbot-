@@ -122,6 +122,10 @@ Key `lib/` modules:
   `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
 - `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
 - `app-lock.ts`, `theme.ts`: browser-only settings, with inline scripts that run before first paint.
+- `private-income.ts` + `components/PrivateIncome.tsx`: "আয় গোপন" (account page, this browser only). While on, income
+  amounts are dots or a locked panel on every screen (`useIncomeHidden`, `IncomeAmount`, `IncomeLocked`, `IncomeGate`) until
+  asked for, through the app lock when one is set; they hide again when the app is left. Home's balance card never shows
+  income. A new place that shows income uses these. `safe-spend.ts`: what can still be spent today within the month's budget (Home).
 - `notifications.ts`, `budget-alert.ts`, `low-balance.ts`, `dues.ts`, `unusual.ts`, `month-summary.ts` (the month just ended, on Home in a new month's first days), `charges.ts` (the usual cash-out charge, offered in the transfer form): the warnings
   and the bell's notifications. `recurring.ts`, `salary.ts`, `installments.ts`, `events.ts`, `tags.ts`,
   `csv-import.ts`, `backup.ts`: the features their names say.

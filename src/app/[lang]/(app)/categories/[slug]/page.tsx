@@ -9,6 +9,7 @@ import { catOf } from "@/lib/category-stats";
 import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
 import { getBudgets, getTransactions } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
+import { IncomeGate } from "@/components/PrivateIncome";
 import CategoryDetailClient from "./CategoryDetailClient";
 
 type Props = {
@@ -52,7 +53,7 @@ async function Category({ params, searchParams }: Props) {
   const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const today = month === currentMonth() ? Number(todayDhaka().slice(8, 10)) : days;
 
-  return (
+  const detail = (
     <CategoryDetailClient
       key={month}
       name={name}
@@ -66,4 +67,6 @@ async function Category({ params, searchParams }: Props) {
       today={today}
     />
   );
+  // An income category is income from top to bottom: with "আয় গোপন" on it is asked for first.
+  return kind === "income" ? <IncomeGate>{detail}</IncomeGate> : detail;
 }

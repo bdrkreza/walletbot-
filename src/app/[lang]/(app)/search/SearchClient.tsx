@@ -13,6 +13,8 @@ import { useDeleteEntry } from "@/components/use-delete-entry";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
+import { useIncomeHidden } from "@/components/PrivateIncome";
+import { revealIncome } from "@/lib/private-income";
 import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
 import { bn, dayLabel, monthEnd, monthLabel, money, shiftMonth, shortDate } from "@/lib/format";
@@ -101,6 +103,8 @@ export default function SearchClient({
   const activeTag = tagQuery(query);
   const moves = filterTransfers(transfers, f);
 
+  // With "আয় গোপন" on, income amounts are dots until asked for (a tap on the total).
+  const incomeShut = useIncomeHidden();
   let income = 0;
   let expense = 0;
   for (const r of txs) {
@@ -292,7 +296,14 @@ export default function SearchClient({
           {shortDate(from, lang)} – {shortDate(to, lang)} · {t(`${bn(txs.length + moves.length)}টি`, `${txs.length + moves.length} found`)}
         </span>
         <span className="font-num font-bold">
-          <span className="text-emerald-600">+{money(income)}</span> <span className="text-rose-600">-{money(expense)}</span>
+          {incomeShut ? (
+            <button type="button" onClick={revealIncome} aria-label={t("আয় লুকানো আছে, দেখতে চাপুন", "Income is hidden: tap to show")} className="-my-3 min-h-11 text-emerald-600">
+              +৳ •••••
+            </button>
+          ) : (
+            <span className="text-emerald-600">+{money(income)}</span>
+          )}{" "}
+          <span className="text-rose-600">-{money(expense)}</span>
         </span>
       </div>
 
@@ -329,7 +340,7 @@ export default function SearchClient({
                       </span>
                       <span className={`font-num shrink-0 text-[13px] font-bold ${it.row.kind === "income" ? "text-emerald-600" : "text-rose-600"}`}>
                         {it.row.kind === "income" ? "+" : "-"}
-                        {money(it.row.amount)}
+                        {it.row.kind === "income" && incomeShut ? "৳ •••••" : money(it.row.amount)}
                       </span>
                     </button>
                     </SwipeRow>

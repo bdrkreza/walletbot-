@@ -54,6 +54,8 @@ import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { categoryStats } from "@/lib/category-stats";
 import type { DueState } from "@/lib/dues";
+import { safeSpend } from "@/lib/safe-spend";
+import { useIncomeHidden } from "@/components/PrivateIncome";
 import { bn, currentMonth, money, monthLabel, monthRange, shortDate, todayDhaka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
@@ -136,6 +138,7 @@ export default function HomeClient({
   reminders,
   unusual,
   lastMonth = null,
+  budget = null,
   month,
 }: {
   rows: TxRow[];
@@ -152,6 +155,8 @@ export default function HomeClient({
   unusual: Unusual[];
   /** The month just ended, in a new month's first days. */
   lastMonth?: MonthSummary | null;
+  /** The month's budget, when one is set (current month only). */
+  budget?: number | null;
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
@@ -199,6 +204,9 @@ export default function HomeClient({
   const fabSmall = useScrollShrink();
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
+  // With "আয় গোপন" on, an income entry's amount stays dots even when the eye is open.
+  const incomeShut = useIncomeHidden();
+  const shownAs = (kind: "expense" | "income", n: number) => (kind === "income" && incomeShut ? "৳ •••••" : shown(n));
 
   // The app icon's "খরচ যোগ" / "আয় যোগ" shortcuts open here with ?add=…: open the entry form once.
   useEffect(() => {
@@ -330,6 +338,9 @@ export default function HomeClient({
   // Only today's entries are listed here; older ones are on the analytics and category pages.
   const todays = scoped.filter((r) => r.occurred_on === today);
   const spentToday = todays.reduce((sum, r) => (r.kind === "expense" ? sum + r.amount : sum), 0);
+  // What today can still take from the month's budget. The budget is for everything, so the
+  // figure is left out while one wallet is picked.
+  const safe = budget && !month && wallet === "all" ? safeSpend(budget, expense, spentToday, today) : null;
   const todaysTransfers =
     filter === "all" && !q
       ? transfers.filter((x) => x.occurred_on === today && (wallet === "all" || x.from === wallet || x.to === wallet))
@@ -521,6 +532,22 @@ export default function HomeClient({
           {!month && <SpentTile label={t("আজ খরচ", "Spent today")} value={shown(spentToday)} href={spentHref(today)} />}
           <SpentTile label={month ? t("মাসের খরচ", "Spent in the month") : t("এ মাসে খরচ", "Spent this month")} value={shown(expense)} href={spentHref()} />
         </div>
+        {safe && (
+          <Link
+            href="/budget"
+            className={`mt-2 flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold ${safe.left > 0 ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}
+          >
+            <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              {safe.left > 0
+                ? t(`আজ আরও ${shown(safe.left)} খরচ করা যায়`, `${shown(safe.left)} more can be spent today`)
+                : safe.daily > 0
+                  ? t(`আজকের সীমা ${shown(safe.daily)}, ${shown(-safe.left)} বেশি খরচ হয়েছে`, `Today's limit was ${shown(safe.daily)}: ${shown(-safe.left)} over`)
+                  : t("এ মাসের বাজেট শেষ", "This month's budget is used up")}
+            </span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+          </Link>
+        )}
       </section>
 
       {/* Quick actions */}
@@ -864,7 +891,7 @@ export default function HomeClient({
                       </span>
                       <span className={`font-num shrink-0 text-sm font-extrabold ${income ? "text-emerald-600" : "text-rose-600"}`}>
                         {income ? "+" : "-"}
-                        {shown(g.total)}
+                        {shownAs(g.kind, g.total)}
                       </span>
                       <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                     </span>
@@ -930,7 +957,7 @@ export default function HomeClient({
                                     {r.note && sub && <span className="truncate">{sub}</span>}
                                   </span>
                                 </span>
-                                <span className="font-num shrink-0 py-3.5 text-[13px] font-bold text-slate-900">{shown(r.amount)}</span>
+                                <span className="font-num shrink-0 py-3.5 text-[13px] font-bold text-slate-900">{shownAs(r.kind, r.amount)}</span>
                               </button>
                             </li>
                           );
@@ -954,7 +981,7 @@ export default function HomeClient({
                                   {r.note && sub && <span className="truncate">{sub}</span>}
                                 </p>
                               </div>
-                              <span className="font-num shrink-0 text-[13px] font-bold text-slate-900">{shown(r.amount)}</span>
+                              <span className="font-num shrink-0 text-[13px] font-bold text-slate-900">{shownAs(r.kind, r.amount)}</span>
                               <button
                                 type="button"
                                 aria-haspopup="menu"

@@ -8,6 +8,7 @@ import CategoryPicker from "@/components/CategoryPicker";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
+import { IncomeAmount } from "@/components/PrivateIncome";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
 import { parseAmountInput } from "@/lib/budget";
@@ -74,7 +75,7 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
           </div>
           <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/90 p-3.5">
             <span className="text-xs font-bold text-emerald-700">{t("প্রতি মাসের আয়", "Monthly income")}</span>
-            <div className="font-num mt-1 text-xl font-extrabold text-emerald-800">{money(monthly("income"))}</div>
+            <div className="font-num mt-1 text-xl font-extrabold text-emerald-800"><IncomeAmount>{money(monthly("income"))}</IncomeAmount></div>
           </div>
         </div>
       )}
@@ -123,7 +124,7 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
                 </div>
                 <span className={`font-num shrink-0 text-sm font-extrabold ${r.kind === "income" ? "text-emerald-600" : "text-rose-600"}`}>
                   {r.kind === "income" ? "+" : "-"}
-                  {money(r.amount)}
+                  {r.kind === "income" ? <IncomeAmount>{money(r.amount)}</IncomeAmount> : money(r.amount)}
                 </span>
                 </SwipeRow>
               </li>

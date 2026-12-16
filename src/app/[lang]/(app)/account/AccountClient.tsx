@@ -4,6 +4,7 @@ import {
   Bell,
   BellRing,
   EyeOff,
+  ShieldCheck,
   CalendarClock,
   FileSpreadsheet,
   FileText,
@@ -64,6 +65,7 @@ import { bn, dayLabel } from "@/lib/format";
 import { maskEmail } from "@/lib/mask-email";
 import { getTheme, setTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { hideMoney, setHideMoney, subscribeHideMoney } from "@/lib/hide-money";
+import { privateIncomeOn, setPrivateIncome, subscribePrivateIncome, turnOffPrivateIncome } from "@/lib/private-income";
 import { getNavLayout, getServerNavLayout, isDefaultNav, subscribeNavLayout } from "@/lib/nav-layout";
 import { versionLabel } from "@/lib/app-version";
 import { clearChatHistory } from "../chat-actions";
@@ -422,6 +424,7 @@ function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | n
   const { toast } = useAppUI();
   const lock = useSyncExternalStore(subscribeLock, lockState, () => "none" as const);
   const moneyHidden = useSyncExternalStore(subscribeHideMoney, hideMoney, () => true);
+  const incomePrivate = useSyncExternalStore(subscribePrivateIncome, privateIncomeOn, () => false);
   const [lockOpen, setLockOpen] = useState(false);
   const [passkeysOpen, setPasskeysOpen] = useState(false);
   const canPasskey = useSyncExternalStore(
@@ -522,6 +525,31 @@ function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | n
           onClick={() => {
             setHideMoney(!moneyHidden);
             toast(moneyHidden ? t("হোমে টাকা এখন দেখা যাবে", "Amounts now show on home") : t("হোমে টাকা লুকানো থাকবে", "Amounts stay hidden on home"));
+          }}
+        />
+        <Row
+          icon={ShieldCheck}
+          tile="bg-emerald-50 text-emerald-700"
+          title={t("আয় গোপন রাখুন", "Keep income private")}
+          sub={
+            incomePrivate
+              ? lock === "none"
+                ? t("চালু: সব পাতায় আয় লুকানো, চাপলে দেখায়। অ্যাপ লক দিলে PIN ছাড়া দেখাবে না", "On: income is hidden everywhere and shows on a tap. Set an app lock and it will ask for the PIN")
+                : t("চালু: সব পাতায় আয় লুকানো, PIN বা আঙুলের ছাপ দিলে দেখায়", "On: income is hidden everywhere and shows after the PIN or fingerprint")
+              : t("বন্ধ: চালু করলে বিশ্লেষণ, বছর, খোঁজ আর রিপোর্টে আয় লুকানো থাকবে", "Off: turn on to hide income in analytics, year, search and the report")
+          }
+          badge={
+            incomePrivate
+              ? { text: t("চালু", "On"), className: "bg-emerald-100 text-emerald-800" }
+              : { text: t("বন্ধ", "Off"), className: "bg-slate-100 text-slate-600" }
+          }
+          onClick={() => {
+            if (!incomePrivate) {
+              setPrivateIncome(true);
+              return toast(t("আয় এখন সব পাতায় লুকানো থাকবে", "Income now stays hidden on every screen"));
+            }
+            // Turning it off shows income, so it goes through the lock like showing it does.
+            turnOffPrivateIncome(() => toast(t("আয় এখন দেখা যাবে", "Income now shows")));
           }}
         />
         <Row
