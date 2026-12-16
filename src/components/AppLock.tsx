@@ -3,8 +3,24 @@
 import { Delete, Fingerprint, Lock } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { forgetSessionUser } from "@/lib/offline-queue";
-import { checkPin, lockState, markLocked, markUnlocked, pinLength, removeLock, RELOCK_MS, subscribeLock, unlockWithBio } from "@/lib/app-lock";
-import { useT } from "./LangProvider";
+import {
+  checkPin,
+  lockState,
+  markLocked,
+  markUnlocked,
+  pinLength,
+  pinTriesLeft,
+  pinWait,
+  removeLock,
+  RELOCK_MS,
+  subscribeLock,
+  subscribePinWait,
+  unlockWithBio,
+  wrongPin,
+} from "@/lib/app-lock";
+import { bn } from "@/lib/format";
+import { haptic } from "@/lib/haptic";
+import { useLang, useT } from "./LangProvider";
 
 /** Whether the <html> element carries the "locked" class (set before paint by the lock script). */
 function subscribeLockedClass(onChange: () => void) {
@@ -25,6 +41,10 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
   const locked = useSyncExternalStore(subscribeLockedClass, lockedNow, () => false);
   const [pin, setPin] = useState("");
   const [wrong, setWrong] = useState(false);
+  const lang = useLang();
+  // Seconds left of the wait that too many wrong PINs have earned; the pad is shut meanwhile.
+  const wait = useSyncExternalStore(subscribePinWait, pinWait, () => 0);
+  const [triesLeft, setTriesLeft] = useState<number | null>(null);
   const checking = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -48,7 +68,7 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
   if (state === "none" || !locked) return null;
 
   async function type(digit: string) {
-    if (pin.length >= 6) return;
+    if (wait > 0 || pin.length >= 6) return;
     const next = pin + digit;
     setPin(next);
     setWrong(false);
@@ -60,6 +80,10 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
       setPin("");
       markUnlocked();
     } else if (next.length >= (pinLength() ?? 6)) {
+      // A whole PIN was typed and it was wrong: that is one try.
+      wrongPin();
+      haptic("error");
+      setTriesLeft(pinTriesLeft());
       setWrong(true);
       setPin("");
     }
@@ -88,8 +112,17 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
         <Lock className="h-7 w-7" />
       </span>
       <h2 className="mt-4 text-lg font-bold text-slate-900">{t("PIN দিন", "Enter your PIN")}</h2>
-      <p className={`mt-1 h-4 text-xs font-semibold ${wrong ? "text-rose-600" : "text-slate-500"}`} role="alert">
-        {wrong ? t("PIN মেলেনি, আবার চেষ্টা করুন", "Wrong PIN, try again") : ""}
+      <p className={`mt-1 min-h-4 text-center text-xs font-semibold ${wrong || wait > 0 ? "text-rose-600" : "text-slate-500"}`} role="alert">
+        {wait > 0
+          ? t(
+              `অনেকবার ভুল হয়েছে। ${wait >= 60 ? `${bn(Math.ceil(wait / 60), lang)} মিনিট` : `${bn(wait, lang)} সেকেন্ড`} পর আবার চেষ্টা করুন`,
+              `Too many wrong tries. Try again in ${wait >= 60 ? `${Math.ceil(wait / 60)} min` : `${wait} s`}`,
+            )
+          : wrong
+            ? triesLeft !== null && triesLeft > 0 && triesLeft <= 2
+              ? t(`PIN মেলেনি। আর ${bn(triesLeft, lang)} বার ভুল হলে অপেক্ষা করতে হবে`, `Wrong PIN. ${triesLeft} more wrong ${triesLeft === 1 ? "try" : "tries"} and you will have to wait`)
+              : t("PIN মেলেনি, আবার চেষ্টা করুন", "Wrong PIN, try again")
+            : ""}
       </p>
       <div className="mt-4 flex gap-3" aria-label={t(`${pin.length}টি সংখ্যা দেওয়া হয়েছে`, `${pin.length} digits entered`)}>
         {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
@@ -99,7 +132,7 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
 
       <div className="mt-8 grid w-full max-w-64 grid-cols-3 gap-2" onKeyDown={(e) => /^\d$/.test(e.key) && void type(e.key)}>
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-          <button key={d} type="button" onClick={() => void type(d)} className={`${key} font-num`}>
+          <button key={d} type="button" disabled={wait > 0} onClick={() => void type(d)} className={`${key} font-num disabled:opacity-40`}>
             {d}
           </button>
         ))}
@@ -110,7 +143,7 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
         ) : (
           <span />
         )}
-        <button type="button" onClick={() => void type("0")} className={`${key} font-num`}>
+        <button type="button" disabled={wait > 0} onClick={() => void type("0")} className={`${key} font-num disabled:opacity-40`}>
           0
         </button>
         <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} aria-label={t("মুছুন", "Delete")} className={`${key} text-slate-500`}>
