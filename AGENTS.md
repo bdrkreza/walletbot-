@@ -43,6 +43,7 @@ Features (route → what it does):
 | `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); a due pressed and held, or its three dots in the list, opens a sheet with its details, one main button and edit and delete (`DueSheet`); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`); money still to come can be asked for with a ready message, and a person's open dues sent to them as one account (`shareText`); the two totals at the top filter the list; older settled dues come with `?old=1` |
 | `/emi` | Installments (কিস্তি) |
 | `/split` | Split a bill: your share as an expense, the others' shares as dues |
+| `/bills` | What is coming in the next 30 days in one list: repeating expenses, installments and dues with a pay-back date, late ones first, with what to keep ready (`lib/upcoming.ts`; read-only, rows open the screen they belong to) |
 | `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
 | `/goals` | Savings goals |
 | `/worth` | Net worth: wallets, assets written down (savings, gold, property), and dues |
