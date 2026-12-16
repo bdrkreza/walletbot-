@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { applyAutoSalary } from "@/app/[lang]/(app)/salary-actions";
 import { bn, taka } from "@/lib/format";
 import { useLang, useT } from "@/components/LangProvider";
+import { incomeHidden } from "@/lib/private-income";
 
 const CHECKED_KEY = "walletbot:salary-checked";
 
@@ -27,7 +28,12 @@ export default function AutoSalary() {
       .then((res) => {
         if (cancelled || (!res.added && !res.recurring)) return;
         const parts = [
-          res.added ? t(`এ মাসের বেতন ${taka(res.added, lang)} আয়ে যোগ হয়েছে`, `This month's salary of ${taka(res.added, lang)} was added to income`) : "",
+          // With "আয় গোপন" on, the toast says the salary came without saying how much.
+          res.added
+            ? incomeHidden()
+              ? t("এ মাসের বেতন আয়ে যোগ হয়েছে", "This month's salary was added to income")
+              : t(`এ মাসের বেতন ${taka(res.added, lang)} আয়ে যোগ হয়েছে`, `This month's salary of ${taka(res.added, lang)} was added to income`)
+            : "",
           res.recurring
             ? t(`${bn(res.recurring)}টি নিয়মিত হিসাব যোগ হয়েছে`, `${res.recurring} repeating ${res.recurring === 1 ? "entry was" : "entries were"} added`)
             : "",

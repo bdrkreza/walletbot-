@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useLang, useT } from "@/components/LangProvider";
+import { ShowIncome, useIncomeHidden } from "@/components/PrivateIncome";
 import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
 import { bn, money, monthLabel, shortMonth } from "@/lib/format";
@@ -27,6 +28,10 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
   const t = useT();
   const lang = useLang();
   const [hover, setHover] = useState<number | null>(null);
+  // With "আয় গোপন" on, income and everything worked out from it (saved, the best month) stay
+  // out of sight until asked for; spending is shown as always.
+  const shut = useIncomeHidden();
+  const priv = (n: number) => (shut ? "৳ •••••" : money(n));
 
   const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${String(i + 1).padStart(2, "0")}`, income: 0, expense: 0 }));
   const cats = new Map<string, number>();
@@ -45,7 +50,8 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
   const best = active.length ? active.reduce((a, m) => (m.income - m.expense > a.income - a.expense ? m : a)) : null;
   const heaviest = active.length ? active.reduce((a, m) => (m.expense > a.expense ? m : a)) : null;
 
-  const max = Math.max(1, ...months.map((m) => Math.max(m.income, m.expense)));
+  // Hidden income mustn't set the chart's height either.
+  const max = Math.max(1, ...months.map((m) => Math.max(shut ? 0 : m.income, m.expense)));
   const grid = [0, max / 2, max];
   const slot = (W - PAD.left - PAD.right) / 12;
   const bar = Math.max(3, slot / 2 - 3);
@@ -98,17 +104,23 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
         <>
           <div className="grid grid-cols-3 gap-2">
             {[
-              { label: t("মোট আয়", "Income"), value: income },
-              { label: t("মোট ব্যয়", "Spent"), value: expense },
-              { label: t("জমেছে", "Saved"), value: saved },
+              { label: t("মোট আয়", "Income"), value: priv(income) },
+              { label: t("মোট ব্যয়", "Spent"), value: money(expense) },
+              { label: t("জমেছে", "Saved"), value: priv(saved) },
             ].map((s) => (
               <div key={s.label} className="card-shadow rounded-2xl border border-slate-900/6 bg-white p-3">
                 <p className="text-[11px] font-semibold text-slate-500">{s.label}</p>
-                <p className="font-num mt-0.5 text-sm font-extrabold text-slate-900">{money(s.value)}</p>
+                <p className="font-num mt-0.5 text-sm font-extrabold text-slate-900">{s.value}</p>
               </div>
             ))}
           </div>
-          {rate !== null && (
+          {shut && (
+            <p className="flex items-center justify-between gap-2 px-1 text-xs text-slate-600">
+              {t("আয় লুকানো আছে।", "Income is hidden.")}
+              <ShowIncome />
+            </p>
+          )}
+          {rate !== null && !shut && (
             <p className="px-1 text-xs text-slate-600">
               {rate >= 0
                 ? t(`আয়ের ${bn(rate)}% জমেছে।`, `You saved ${rate}% of what came in.`)
@@ -123,7 +135,7 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
                 <span className="flex items-center gap-1">
                   <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--viz-1)" }} aria-hidden="true" />
                   {t("আয়", "Income")}
-                  {h && <b className="font-num text-slate-900">{money(h.income)}</b>}
+                  {h && <b className="font-num text-slate-900">{priv(h.income)}</b>}
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--viz-2)" }} aria-hidden="true" />
@@ -151,7 +163,7 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
                 const x0 = PAD.left + i * slot + (slot - bar * 2 - 2) / 2;
                 return (
                   <g key={m.month} opacity={hover === null || hover === i ? 1 : 0.45}>
-                    <path d={barPath(x0, m.income)} fill="var(--viz-1)" />
+                    {!shut && <path d={barPath(x0, m.income)} fill="var(--viz-1)" />}
                     <path d={barPath(x0 + bar + 2, m.expense)} fill="var(--viz-2)" />
                     <text x={PAD.left + i * slot + slot / 2} y={H - 6} textAnchor="middle" className="fill-slate-400 text-[8px]">
                       {shortMonth(m.month, lang).split(" ")[0]}
@@ -184,9 +196,9 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
                   {months.map((m) => (
                     <tr key={m.month} className="border-t border-slate-100">
                       <td className="py-1 text-slate-500">{shortMonth(m.month, lang)}</td>
-                      <td className="font-num py-1 text-right text-slate-800">{money(m.income)}</td>
+                      <td className="font-num py-1 text-right text-slate-800">{priv(m.income)}</td>
                       <td className="font-num py-1 text-right text-slate-800">{money(m.expense)}</td>
-                      <td className="font-num py-1 text-right font-bold text-slate-900">{money(m.income - m.expense)}</td>
+                      <td className="font-num py-1 text-right font-bold text-slate-900">{priv(m.income - m.expense)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -196,7 +208,7 @@ export default function YearClient({ year, thisYear, rows }: { year: number; thi
 
           {(best || heaviest) && (
             <div className="grid grid-cols-2 gap-2 text-xs">
-              {best && (
+              {best && !shut && (
                 <div className="card-shadow rounded-2xl border border-slate-900/6 bg-white p-3">
                   <p className="text-slate-500">{t("সবচেয়ে বেশি জমেছে", "Best month")}</p>
                   <p className="mt-0.5 font-bold text-slate-900">{monthLabel(best.month, lang)}</p>

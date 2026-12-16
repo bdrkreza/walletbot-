@@ -10,6 +10,7 @@ import { getTransactions, getTransfersBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
 import AppLock from "@/components/AppLock";
+import { IncomeGate } from "@/components/PrivateIncome";
 import PrintBar from "./PrintButton";
 
 type Params = Promise<{ m?: string }>;
@@ -77,6 +78,8 @@ async function Report({ searchParams }: { searchParams: Params }) {
 
   return (
     <main className="mx-auto max-w-3xl bg-white p-6 text-slate-900 print:max-w-none print:p-0">
+      {/* The statement is income from top to bottom: with "আয় গোপন" on it is asked for first. */}
+      <IncomeGate>
       <PrintBar back={month === currentMonth() ? "/" : `/?m=${month}`} summary={summary} />
 
       <header className="mb-6 flex items-end justify-between border-b-2 border-emerald-700 pb-3">
@@ -175,6 +178,7 @@ async function Report({ searchParams }: { searchParams: Params }) {
       </section>
 
       <p className="mt-8 text-center text-xs text-slate-400">My Wallet · {t("কথা বলেই হিসাব রাখুন", "Keep your accounts just by talking")}</p>
+      </IncomeGate>
     </main>
   );
 }

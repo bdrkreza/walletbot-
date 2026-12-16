@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import CatIcon from "@/components/CatIcon";
 import RangeCalendar from "@/components/RangeCalendar";
 import { useLang, useT } from "@/components/LangProvider";
+import { IncomeLocked, useIncomeHidden } from "@/components/PrivateIncome";
 import { Sheet } from "@/components/Sheet";
 import { nameIn } from "@/lib/categories";
 import { bn, money, monthLabel, shortDate } from "@/lib/format";
@@ -66,6 +67,8 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
   const [openName, setOpenName] = useState<string | null>(null);
   const active = data.presets.find((p) => p.start === data.start && p.end === data.end)?.id ?? null;
   const [customOpen, setCustomOpen] = useState(active === null);
+  // With "আয় গোপন" on, the income side stays shut until it is asked for.
+  const incomeShut = useIncomeHidden();
 
   const cats = data[kind];
   const total = cats.reduce((s, c) => s + c.total, 0);
@@ -189,6 +192,9 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
         ))}
       </div>
 
+      {kind === "income" && incomeShut ? (
+        <IncomeLocked />
+      ) : (
       <div className={card}>
         {total === 0 ? (
           <p className="py-10 text-center text-sm text-slate-500">
@@ -263,8 +269,9 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
           </div>
         )}
       </div>
+      )}
 
-      {open && (
+      {open && !(kind === "income" && incomeShut) && (
         <CategorySheet
           cat={open}
           kind={kind}
