@@ -453,6 +453,37 @@
   mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
 }
 .dark main.login-screen { background-color: var(--shell); }
+
+/* Waiting for the password to be checked (LoginWait): the first screen's orbits turn round the
+ * wallet, each with a dot in a kind of spending's colour; when the account opens they close in on
+ * the wallet and a check pops onto it. */
+.login-wait { background-color: #e3f2ec; }
+.dark .login-wait { background-color: var(--shell); }
+.login-orbit { position: relative; grid-area: 1 / 1; border-radius: 9999px; border: 1.5px dashed rgba(18, 128, 90, 0.3); animation: login-spin var(--t) linear infinite; }
+.login-orbit.rev { animation-direction: reverse; }
+.dark .login-orbit { border-color: rgba(52, 211, 153, 0.25); }
+.login-orbit > i { position: absolute; left: 50%; top: -7px; margin-left: -7px; width: 14px; height: 14px; border-radius: 9999px; box-shadow: 0 0 0 4px #e3f2ec; }
+.dark .login-orbit > i { box-shadow: 0 0 0 4px var(--shell); }
+.login-orbits { transition: transform 0.55s cubic-bezier(0.6, 0, 0.3, 1), opacity 0.45s ease 0.1s; }
+.login-wait[data-stage="done"] .login-orbits { transform: scale(0.4); opacity: 0; }
+.login-wait-logo { transition: transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.login-wait[data-stage="done"] .login-wait-logo { transform: scale(1.06); }
+.login-wait-badge { transform: scale(0); transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s; }
+.login-wait[data-stage="done"] .login-wait-badge { transform: none; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
+/* A wrong password: the password field gives a short shake (with a buzz, haptic "error"). */
+.login-shake { animation: login-shake 0.45s ease-in-out; }
+@keyframes login-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-9px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-orbit, .login-shake { animation: none; }
+  .login-orbits, .login-wait-logo, .login-wait-badge { transition: none; }
+}
 .dark .login-screen .text-brand { color: #34d399; }
 
 @keyframes app-splash-giveup {

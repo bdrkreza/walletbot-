@@ -12,6 +12,9 @@ import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
+import { haptic } from "@/lib/haptic";
+import type { Session } from "@supabase/supabase-js";
+import LoginWait from "./LoginWait";
 
 /** The kinds of spending on their orbits round the wallet on the first screen: name, colour, and
  *  where on which orbit (degrees clockwise from the top, the orbit's radius). */
@@ -89,6 +92,24 @@ function LoginCard() {
     () => false,
   );
   const [passkeyMsg, setPasskeyMsg] = useState("");
+  // The wait after "Log in": the wallet with its turning orbits, then the welcome (LoginWait).
+  const [stage, setStage] = useState<"wait" | "done" | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [welcomeName, setWelcomeName] = useState("");
+  // A wrong password shakes the password field once.
+  const [shaking, setShaking] = useState(false);
+
+  /** The account is open: greet the person on the wallet for a moment, then go home. */
+  async function finishLogin(session: Session) {
+    const full = String(session.user.user_metadata?.full_name ?? "").trim();
+    setWelcomeName(full.split(/\s+/)[0] ?? "");
+    setStage("done");
+    haptic("success");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await new Promise((r) => setTimeout(r, still ? 150 : 900));
+    router.replace("/");
+    router.refresh();
+  }
 
   async function submitPhone(e: React.FormEvent) {
     e.preventDefault();
@@ -117,18 +138,53 @@ function LoginCard() {
       return;
     }
     setLoading(true);
+    // The wallet takes the screen while the password is checked; a slow network is said.
+    document.querySelector("main.login-screen")?.scrollTo({ top: 0 });
+    setSlow(false);
+    setStage("wait");
+    router.prefetch("/");
+    const started = Date.now();
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
+    // An answer back very fast still lets the orbits be seen turning, rather than a flash.
+    const settle = async () => {
+      clearTimeout(slowTimer);
+      const left = 600 - (Date.now() - started);
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+    };
+    /** It didn't work: back to the form, with a buzz and the password field shaking. */
+    const fail = (msg: string) => {
+      setStage(null);
+      setFormError(msg);
+      setShaking(true);
+      haptic("error");
+      setLoading(false);
+    };
     const supabase = createClient();
     const creds = { email: loginEmail, password };
     const legacy = method === "phone" && normalizedPhone ? phoneToEmail(normalizedPhone, LEGACY_PHONE_EMAIL_DOMAIN) : null;
     const signUp = (email: string) =>
       supabase.auth.signUp({ email, password, options: { data: { full_name: fullName.trim().slice(0, 60) } } });
-    let { data, error } = mode === "login" ? await supabase.auth.signInWithPassword(creds) : await signUp(loginEmail);
-    // A phone account made before its address moved: log in with the old address.
-    if (mode === "login" && legacy && error?.code === "invalid_credentials") {
-      ({ data, error } = await supabase.auth.signInWithPassword({ email: legacy, password }));
+    const attempt = async () => {
+      let res = mode === "login" ? await supabase.auth.signInWithPassword(creds) : await signUp(loginEmail);
+      // A phone account made before its address moved: log in with the old address.
+      if (mode === "login" && legacy && res.error?.code === "invalid_credentials") {
+        res = await supabase.auth.signInWithPassword({ email: legacy, password });
+      }
+      // The new address refused by Supabase: fall back to the old one, so signing up still works.
+      if (mode === "signup" && legacy && res.error?.code === "email_address_invalid") res = await signUp(legacy);
+      return res;
+    };
+    let res: Awaited<ReturnType<typeof attempt>>;
+    try {
+      res = await attempt();
+    } catch {
+      // No answer at all (offline): never leave the wallet turning for good.
+      await settle();
+      fail(t("হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "That didn't work. Check the internet and try again."));
+      return;
     }
-    // The new address refused by Supabase: fall back to the old one, so signing up still works.
-    if (mode === "signup" && legacy && error?.code === "email_address_invalid") ({ data, error } = await signUp(legacy));
+    await settle();
+    const { data, error } = res;
     if (error) {
       const msg =
         error.code === "invalid_credentials"
@@ -143,23 +199,20 @@ function LoginCard() {
               : error.code === "weak_password"
               ? t("পাসওয়ার্ড আরও শক্ত দিন।", "Choose a stronger password.")
               : t("হয়নি। আবার চেষ্টা করুন।", "That didn't work. Please try again.");
-      setFormError(msg);
-      setLoading(false);
+      fail(msg);
       return;
     }
     if (!data.session) {
       // Email confirmation is still on in Supabase, or it is already registered.
-      setFormError(
+      fail(
         t(
           "অ্যাকাউন্ট তৈরি হয়নি। লগইন করে দেখুন, অথবা Supabase-এ Confirm email বন্ধ করুন।",
           "The account wasn't created. Try logging in, or turn off Confirm email in Supabase.",
         ),
       );
-      setLoading(false);
       return;
     }
-    router.replace("/");
-    router.refresh();
+    await finishLogin(data.session);
   }
 
   async function signInWithGoogle() {
@@ -191,8 +244,7 @@ function LoginCard() {
       setLoading(false);
       return;
     }
-    router.replace("/");
-    router.refresh();
+    await finishLogin(data.session);
   }
 
   /**
@@ -289,6 +341,7 @@ function LoginCard() {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
+        {stage && <LoginWait stage={stage} slow={slow} name={welcomeName} />}
         {/* The wallet with the kinds of spending the app sorts into on orbits round it, each with a
             trail of light in its own colour behind it. The
             picture is drawn once at 390 x 382 and scaled to the room the screen has (--k,
@@ -406,6 +459,7 @@ function LoginCard() {
 
   return (
     <div className="flex w-full max-w-sm flex-1 animate-fade flex-col">
+      {stage && <LoginWait stage={stage} slow={slow} name={welcomeName} />}
       <button
         type="button"
         onClick={() => {
@@ -507,7 +561,7 @@ function LoginCard() {
           <label htmlFor="login-password" className="text-sm font-semibold">
             {t("পাসওয়ার্ড", "Password")}
           </label>
-          <div className="relative">
+          <div className={`relative ${shaking ? "login-shake" : ""}`} onAnimationEnd={() => setShaking(false)}>
             <input
               id="login-password"
               type={showPassword ? "text" : "password"}
