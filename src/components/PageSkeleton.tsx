@@ -262,22 +262,30 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
     </div>
   ),
 
-  // The hero runs to the edges; its colour comes with the data, so it stays grey here.
+  // Icon, name and total in the middle; then the one card with its two views, the stats and the list.
   category: () => (
-    <div className="space-y-4 px-4">
-      <div className="skeleton -mx-4 flex h-82 flex-col items-center justify-center rounded-b-4xl">
-        <div className="h-44 w-44 rounded-full border-12 border-slate-100/70" />
+    <div className="space-y-4 px-4 pt-3.5">
+      <div className="-mx-4 -mt-3.5 space-y-4 rounded-b-4xl bg-slate-100 px-4 pb-6 pt-3.5">
+        <div className="flex justify-between">
+          <Bone className="h-11 w-11 rounded-2xl" />
+          <Bone className="mt-3.5 h-3.5 w-24 rounded-md" />
+          <span className="h-11 w-11" />
+        </div>
+        <div className="flex flex-col items-center gap-2">
+          <Bone className="h-16 w-16 rounded-[22px]" />
+          <Bone className="h-4 w-28 rounded-md" />
+          <Bone className="h-9 w-36 rounded-xl" />
+          <Bone className="h-3 w-52 rounded-md" />
+        </div>
       </div>
-      <div className="-mt-15 grid grid-cols-3 gap-2 px-1">
+      <div className={`${CARD} space-y-3.5 p-4 pt-3`}>
+        <Segment n={2} className="h-11 rounded-2xl" />
+        <Bone className="h-3.5 rounded-full" />
         {[0, 1, 2].map((i) => (
-          <div key={i} className="card-shadow space-y-2 rounded-2xl bg-white p-2.5">
-            <Bone className="h-6 w-6 rounded-lg" />
-            <Bone className="h-2.5 w-14 rounded-md" />
-            <Bone className="h-3 w-16 rounded-md" />
-          </div>
+          <Bone key={i} className="h-4 rounded-md" />
         ))}
       </div>
-      <Segment n={3} className="h-11 rounded-2xl" />
+      <Tiles n={3} className="h-15 rounded-2xl" />
       <ListCard n={4} icon="" className="px-4 py-3" />
     </div>
   ),
