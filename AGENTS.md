@@ -247,9 +247,13 @@ migration has run, as `queries.ts` does for optional columns.
   neutralises formula starts; push endpoints limited to known hosts.
 - Comments explain why, in plain sentences, from the user's point of view. Keep that style.
 - Commit messages: one short sentence in plain English saying what the user gets
-  ("See, change and delete entries waiting offline"), no `feat:` prefixes. Work happens on a branch
-  (currently `ai-chat`) and is merged into `main`. Raise `version` in `package.json` for a release
-  users should notice, and add that version to the top of `CHANGELOG.md` (in Bangla: what is new, what was fixed); every deploy changes the build id, which triggers the update notice.
+  ("See, change and delete entries waiting offline"), no `feat:` prefixes. Each piece of work gets a
+  new branch from `main`, named for it (`category-page`, `login-orbit-wait`), and is merged back
+  with `--no-ff` as "Merge <branch>: what the user gets". Before merging, raise `version` in
+  `package.json` (a commit of its own, "Version x.y.z") for a release users should notice, and add
+  that version to the top of `CHANGELOG.md` (in Bangla: what is new, what was fixed). Vercel deploys
+  `main` when it is pushed; every deploy changes the build id, which triggers the update notice. A
+  merged branch is deleted, here and on GitHub.
 
 ## Environment variables (`.env.local`, and Vercel)
 
