@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useCatalog } from "@/components/CatalogProvider";
 import CatIcon from "@/components/CatIcon";
 import { useLang, useT } from "@/components/LangProvider";
@@ -11,6 +11,7 @@ import { catOf } from "@/lib/category-stats";
 import { bn, currentMonth, dayLabel, money, monthLabel, shiftMonth } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { usePeriodSwipe } from "@/lib/use-period-swipe";
+import { useLocalEntries } from "@/lib/use-local-entries";
 
 /** Bangladesh's week starts on Saturday. */
 const WEEK_BN = ["শনি", "রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র"];
@@ -24,7 +25,10 @@ function monthHref(month: string) {
   return month === currentMonth() ? "/calendar" : `/calendar?m=${month}`;
 }
 
-export default function CalendarClient({ month, rows, today }: { month: string; rows: TxRow[]; today: string }) {
+export default function CalendarClient({ month, rows: serverRows, today }: { month: string; rows: TxRow[]; today: string }) {
+  // The month's spending, from the copy kept on the phone when it is as new (lib/use-local-entries).
+  const all = useLocalEntries(month, serverRows);
+  const rows = useMemo(() => all.filter((r) => r.kind === "expense"), [all]);
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();

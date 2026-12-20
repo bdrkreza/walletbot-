@@ -120,8 +120,12 @@ Key `lib/` modules:
   app it also asks for a daily Periodic Background Sync (`askForDailyWarm`, `lib/offline-pages.ts`)
   that keeps the main pages fresh offline.
 - `local-db.ts` (RxDB over IndexedDB, loaded on demand) + `use-local-entries.ts`: the account's
-  entries and categories kept on the phone. Home's month shows from that copy when it is as new as
-  the server's (opened offline or on the kept page: at once; else once it has synced). It is a
+  entries and categories kept on the phone. Home, the calendar, the year, a category's page and
+  the dashboard show from that copy when it is as new as the server's (opened offline or on the
+  kept page: at once; else once it has synced): `useLocalEntries(month, rows)` for a month,
+  `useLocalRange(from, to, fromServer)` for any range (null while the server's should show; the
+  dashboard works its figures out again with `summarizeRows`, `lib/dashboard-summary.ts`, the same
+  code the server uses). A new screen of entries uses these. It is a
   copy only: writes still go through the Server Actions, then `syncLocal` fetches rows changed
   since (`updated_at`, kept by a trigger) and rows deleted since (`deleted_rows`, written by a
   trigger, cleared after `TOMBSTONE_DAYS` by the cron). Raise `VERSION` when a collection's shape

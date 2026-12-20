@@ -7,19 +7,22 @@ import { isKeptCopy, subscribeKeptCopy } from "./page-copy";
 import type { TxRow } from "./queries";
 
 /**
- * A month's entries for Home, from the copy kept on the phone (lib/local-db) when it is as new as
- * the server's, else from the server's rows the page came with. So:
- * - Opened without a connection, or on the page kept on the phone (whose rows are as old as the
+ * The entries from `from` to `to` (dates, `to` not included) from the copy kept on the phone
+ * (lib/local-db), when it is as new as what the server sent; null while the screen should show
+ * the server's. So:
+ * - Opened without a connection, or on the page kept on the phone (whose figures are as old as the
  *   page), the phone's copy shows at once: it is the newest the phone has.
- * - Opened fresh from the server, the server's rows show until the copy has caught up (a moment),
- *   then the copy, which looks the same, so nothing jumps.
- * - After a save or delete here, the server sends new rows: those show at once, and the copy takes
- *   over again once it has fetched the same change.
+ * - Opened fresh from the server, the server's figures show until the copy has caught up (a
+ *   moment), then the copy, which looks the same, so nothing jumps.
+ * - After a save or delete, the server sends new figures (`fromServer` changes): those show at
+ *   once, and the copy takes over again once it has fetched the same change.
  * - Coming back to the app fetches what changed meanwhile (on another phone, say), and the screen
  *   follows the copy.
- * Anything that fails (no IndexedDB, RxDB not loading, the sync failing) leaves the server's rows.
+ * Anything that fails (no IndexedDB, RxDB not loading, the sync failing) leaves the server's.
+ * `fromServer` is what the page got from the server (rows, or figures worked out from them): only
+ * whether it changed matters, so pass the prop itself, not something rebuilt on every render.
  */
-export function useLocalEntries(month: string, serverRows: TxRow[]): TxRow[] {
+export function useLocalRange(from: string, to: string, fromServer: unknown): TxRow[] | null {
   const [localRows, setLocalRows] = useState<TxRow[] | null>(null);
   const [useLocal, setUseLocal] = useState(false);
   const keptCopy = useSyncExternalStore(subscribeKeptCopy, isKeptCopy, () => false);
@@ -39,7 +42,7 @@ export function useLocalEntries(month: string, serverRows: TxRow[]): TxRow[] {
         if (!live) return;
         const synced = await hasSynced(db);
         local.current = { sync: () => syncLocal(db), synced };
-        stop = watchEntries(db, ...monthRange(month), (rows) => live && setLocalRows(rows));
+        stop = watchEntries(db, from, to, (rows) => live && setLocalRows(rows));
         if (synced && (!navigator.onLine || isKeptCopy())) setUseLocal(true);
         if (await syncLocal(db)) {
           if (!live) return;
@@ -47,21 +50,21 @@ export function useLocalEntries(month: string, serverRows: TxRow[]): TxRow[] {
           setUseLocal(true);
         }
       } catch {
-        // The server's rows stay.
+        // The server's stay.
       }
     })();
     return () => {
       live = false;
       stop?.();
     };
-  }, [month]);
+  }, [from, to]);
 
-  // The kept page was found out only after opening: the copy is newer than its rows.
+  // The kept page was found out only after opening: the copy is newer than its figures.
   useEffect(() => {
     if (keptCopy && local.current?.synced) setUseLocal(true);
   }, [keptCopy]);
 
-  // New rows from the server (a save, a delete, a refresh): shown at once, the copy catches up.
+  // New figures from the server (a save, a delete, a refresh): shown at once, the copy catches up.
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -77,7 +80,7 @@ export function useLocalEntries(month: string, serverRows: TxRow[]): TxRow[] {
     return () => {
       live = false;
     };
-  }, [serverRows]);
+  }, [fromServer]);
 
   // Back in the app: fetch what changed meanwhile.
   useEffect(() => {
@@ -92,5 +95,10 @@ export function useLocalEntries(month: string, serverRows: TxRow[]): TxRow[] {
     };
   }, []);
 
-  return useLocal && localRows ? localRows : serverRows;
+  return useLocal && localRows ? localRows : null;
+}
+
+/** A month's entries (YYYY-MM), from the phone's copy when it is as new, else the server's rows. */
+export function useLocalEntries(month: string, serverRows: TxRow[]): TxRow[] {
+  return useLocalRange(...monthRange(month), serverRows) ?? serverRows;
 }

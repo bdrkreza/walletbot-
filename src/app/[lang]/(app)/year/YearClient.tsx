@@ -10,6 +10,7 @@ import { catOf } from "@/lib/category-stats";
 import { bn, money, monthLabel, shortMonth } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { usePeriodSwipe } from "@/lib/use-period-swipe";
+import { useLocalRange } from "@/lib/use-local-entries";
 
 const W = 340;
 const H = 170;
@@ -24,7 +25,9 @@ const yearHref = (y: number, thisYear: number) => (y === thisYear ? "/year" : `/
 const compact = (n: number) => (n >= 100_000 ? `৳${(n / 100_000).toFixed(1)}L` : n >= 1000 ? `৳${Math.round(n / 1000)}k` : `৳${Math.round(n)}`);
 
 /** The year in numbers: totals, month by month, and where the money went. */
-export default function YearClient({ year, thisYear, rows }: { year: number; thisYear: number; rows: TxRow[] }) {
+export default function YearClient({ year, thisYear, rows: serverRows }: { year: number; thisYear: number; rows: TxRow[] }) {
+  // The year's entries, from the copy kept on the phone when it is as new (lib/use-local-entries).
+  const rows = useLocalRange(`${year}-01-01`, `${year + 1}-01-01`, serverRows) ?? serverRows;
   const t = useT();
   const lang = useLang();
   const [hover, setHover] = useState<number | null>(null);
