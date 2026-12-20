@@ -5,7 +5,7 @@ import { todayDhaka } from "@/lib/format";
 import { getDebtMovesBetween, getTransactionsBetween, getTransfersBetween, getWalletTotals } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { WalletId } from "@/lib/wallets";
-import BalanceClient from "./BalanceClient";
+import BalanceClient, { BalanceRecall } from "./BalanceClient";
 
 const RANGES = [30, 90, 365] as const;
 
@@ -18,7 +18,11 @@ const addDays = (date: string, n: number) => {
 export default function BalancePage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="balance" />}>
+      <Suspense fallback={
+          <BalanceRecall>
+            <PageSkeleton variant="balance" />
+          </BalanceRecall>
+        }>
         <Balance searchParams={searchParams} />
       </Suspense>
     </PageTransition>

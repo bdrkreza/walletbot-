@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Send, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -35,7 +36,7 @@ const FILTERS = (t: T): { key: Filter; label: string }[] => [
   { key: "borrowed", label: t("দেবো", "To pay") },
 ];
 
-export default function DuesClient({ debts: saved, today, moreSettled = false }: { debts: Debt[]; today: string; /** There may be older settled dues than the ones loaded. */ moreSettled?: boolean }) {
+function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[]; today: string; /** There may be older settled dues than the ones loaded. */ moreSettled?: boolean }) {
   const { openEntry, toast, confirm } = useAppUI();
   const t = useT();
   const lang = useLang();
@@ -909,4 +910,15 @@ function DueBadge({ state, date, lent }: { state: DueState | null; date: string;
       {label}
     </span>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function DuesClient(props: import("react").ComponentProps<typeof DuesView>) {
+  useRememberScreen("dues", props);
+  return <DuesView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function DuesRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="dues" fallback={children} view={(props: import("react").ComponentProps<typeof DuesView>) => <DuesView {...props} />} />;
 }

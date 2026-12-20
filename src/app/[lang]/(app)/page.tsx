@@ -7,7 +7,7 @@ import { currentMonth, isMonth, monthRange, shiftMonth, todayDhaka } from "@/lib
 import { monthSummary, SUMMARY_DAYS } from "@/lib/month-summary";
 import { getOpenDebts, getSettings, getTransactions, getTransactionsBetween, getTransfersBetween, getWalletTotals, NO_WALLET_STATE } from "@/lib/queries";
 import { UNUSUAL_DAYS, unusualSpending } from "@/lib/unusual";
-import HomeClient from "./HomeClient";
+import HomeClient, { HomeRecall } from "./HomeClient";
 
 type Params = Promise<{ m?: string }>;
 
@@ -20,7 +20,11 @@ const addDays = (date: string, n: number) => {
 export default function HomePage({ searchParams }: { searchParams: Params }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="home" />}>
+      <Suspense fallback={
+          <HomeRecall>
+            <PageSkeleton variant="home" />
+          </HomeRecall>
+        }>
         <Home searchParams={searchParams} />
       </Suspense>
     </PageTransition>

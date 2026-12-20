@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Minus, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -23,7 +24,7 @@ export interface Goal {
 
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 
-export default function GoalsClient({ goals, missing, today }: { goals: Goal[]; missing: boolean; today: string }) {
+function GoalsView({ goals, missing, today }: { goals: Goal[]; missing: boolean; today: string }) {
   const t = useT();
   const lang = useLang();
   const { toast, confirm } = useAppUI();
@@ -336,4 +337,15 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
       </form>
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function GoalsClient(props: import("react").ComponentProps<typeof GoalsView>) {
+  useRememberScreen("goals", props);
+  return <GoalsView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function GoalsRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="goals" fallback={children} view={(props: import("react").ComponentProps<typeof GoalsView>) => <GoalsView {...props} />} />;
 }

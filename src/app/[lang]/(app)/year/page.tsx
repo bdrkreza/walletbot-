@@ -4,12 +4,16 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
 import { getTransactionsBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import YearClient from "./YearClient";
+import YearClient, { YearRecall } from "./YearClient";
 
 export default function YearPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="year" />}>
+      <Suspense fallback={
+          <YearRecall>
+            <PageSkeleton variant="year" />
+          </YearRecall>
+        }>
         <Year searchParams={searchParams} />
       </Suspense>
     </PageTransition>

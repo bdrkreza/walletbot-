@@ -3,12 +3,16 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { getOpenDebts, getWalletTotals, missingTable } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import WorthClient, { type Asset } from "./WorthClient";
+import WorthClient, { WorthRecall, type Asset } from "./WorthClient";
 
 export default function WorthPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="goals" />}>
+      <Suspense fallback={
+          <WorthRecall>
+            <PageSkeleton variant="goals" />
+          </WorthRecall>
+        }>
         <Worth />
       </Suspense>
     </PageTransition>

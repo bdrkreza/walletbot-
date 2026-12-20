@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarHeart, Hash, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -27,7 +28,7 @@ const addDays = (date: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export default function EventsClient({ events, missing, today }: { events: EventView[]; missing: boolean; today: string }) {
+function EventsView({ events, missing, today }: { events: EventView[]; missing: boolean; today: string }) {
   const t = useT();
   const lang = useLang();
   const { toast, confirm } = useAppUI();
@@ -266,4 +267,15 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
       </form>
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function EventsClient(props: import("react").ComponentProps<typeof EventsView>) {
+  useRememberScreen("events", props);
+  return <EventsView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function EventsRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="events" fallback={children} view={(props: import("react").ComponentProps<typeof EventsView>) => <EventsView {...props} />} />;
 }

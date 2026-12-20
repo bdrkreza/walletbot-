@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Coins, HandCoins, Landmark, MapPinned, Package, Pencil, Plus, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -35,7 +36,7 @@ const KINDS = (t: T): Record<AssetKind, { label: string; icon: LucideIcon; tile:
  * What the person is worth in all: the money in their wallets, what they own besides (written
  * down here at the value they give it), and what others owe them, less what they owe.
  */
-export default function WorthClient({
+function WorthView({
   assets,
   missing,
   wallets,
@@ -242,4 +243,15 @@ function AssetSheet({ asset, onClose, onSaved }: { asset: Asset | null; onClose:
       </form>
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function WorthClient(props: import("react").ComponentProps<typeof WorthView>) {
+  useRememberScreen("worth", props);
+  return <WorthView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function WorthRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="worth" fallback={children} view={(props: import("react").ComponentProps<typeof WorthView>) => <WorthView {...props} />} />;
 }

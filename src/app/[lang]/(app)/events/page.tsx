@@ -5,7 +5,7 @@ import { byCategory, eventRows, getEventBudgets } from "@/lib/events";
 import { todayDhaka } from "@/lib/format";
 import { getTransactionsBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import EventsClient, { type EventView } from "./EventsClient";
+import EventsClient, { EventsRecall, type EventView } from "./EventsClient";
 
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -16,7 +16,11 @@ const addDays = (date: string, n: number) => {
 export default function EventsPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="events" />}>
+      <Suspense fallback={
+          <EventsRecall>
+            <PageSkeleton variant="events" />
+          </EventsRecall>
+        }>
         <Events />
       </Suspense>
     </PageTransition>

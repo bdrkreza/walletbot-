@@ -14,10 +14,12 @@ import { THEME_SCRIPT } from "@/lib/theme";
 import { BARS } from "@/lib/status-bar";
 import "../globals.css";
 
+// Only the weights the screens use (font-medium is rare, and shows as regular): each weight is
+// a file the phone downloads before the text looks right.
 const hind = Hind_Siliguri({
   variable: "--font-hind",
   subsets: ["bengali", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "600", "700"],
 });
 
 const jakarta = Plus_Jakarta_Sans({

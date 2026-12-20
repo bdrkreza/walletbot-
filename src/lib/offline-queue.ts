@@ -2,8 +2,8 @@ import { idbSet, idbUpdate } from "./idb-kv";
 import { forgetPages } from "./offline-pages";
 import type { DebtSet, EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import type { TransferInput } from "@/app/[lang]/(app)/transfer-actions";
-import { createClient } from "@/lib/supabase/client";
 import { wipeLocalCopies } from "./local-db-wipe";
+import { forgetScreens } from "./remembered-screens";
 
 /**
  * Entries made without a connection, kept in this browser until they can be sent. Each carries
@@ -174,6 +174,8 @@ const ME_KEY = "walletbot:me";
 export async function sessionUserId(): Promise<string | null> {
   let id: string | null = null;
   try {
+    // Loaded when first needed, not with every screen: the library is the app's biggest piece.
+    const { createClient } = await import("@/lib/supabase/client");
     const { data } = await createClient().auth.getSession();
     id = data.session?.user.id ?? null;
   } catch {
@@ -198,6 +200,8 @@ export function forgetSessionUser() {
   forgetPages();
   // The entries kept on the phone go too (lib/local-db).
   void wipeLocalCopies();
+  // And the screens last shown (lib/remembered-screens).
+  forgetScreens();
 }
 
 /** Keeps an entry to send later; `id` may be given so a send already tried keeps its id. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Check, ChevronRight, Landmark, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -17,7 +18,7 @@ import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { runOrKeep, waitingCalls } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
 
-export default function EmiClient({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
+function EmiView({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
   const t = useT();
   const lang = useLang();
   const { toast, confirm } = useAppUI();
@@ -394,4 +395,15 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
       </form>
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function EmiClient(props: import("react").ComponentProps<typeof EmiView>) {
+  useRememberScreen("emi", props);
+  return <EmiView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function EmiRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="emi" fallback={children} view={(props: import("react").ComponentProps<typeof EmiView>) => <EmiView {...props} />} />;
 }

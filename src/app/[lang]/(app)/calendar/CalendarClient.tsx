@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
@@ -26,7 +27,7 @@ function monthHref(month: string) {
   return month === currentMonth() ? "/calendar" : `/calendar?m=${month}`;
 }
 
-export default function CalendarClient({ month, rows: serverRows, today }: { month: string; rows: TxRow[]; today: string }) {
+function CalendarView({ month, rows: serverRows, today }: { month: string; rows: TxRow[]; today: string }) {
   // The month's spending, from the copy kept on the phone when it is as new (lib/use-local-entries).
   const kept = useLocalEntries(month, serverRows);
   // With what waits on this phone to be sent laid over (components/use-pending-rows).
@@ -161,4 +162,15 @@ export default function CalendarClient({ month, rows: serverRows, today }: { mon
       )}
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function CalendarClient(props: import("react").ComponentProps<typeof CalendarView>) {
+  useRememberScreen("calendar", props);
+  return <CalendarView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function CalendarRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="calendar" fallback={children} view={(props: import("react").ComponentProps<typeof CalendarView>) => <CalendarView {...props} />} />;
 }

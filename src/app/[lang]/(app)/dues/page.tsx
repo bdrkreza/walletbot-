@@ -4,7 +4,7 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { todayDhaka } from "@/lib/format";
 import { getOpenDebts, getSettledDebts } from "@/lib/queries";
-import DuesClient from "./DuesClient";
+import DuesClient, { DuesRecall } from "./DuesClient";
 
 /** How many settled dues come at first, and with "show older" (`?old=1`). */
 const RECENT = 20;
@@ -13,7 +13,11 @@ const OLDER = 500;
 export default function DuesPage({ searchParams }: { searchParams: Promise<{ old?: string }> }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="dues" />}>
+      <Suspense fallback={
+          <DuesRecall>
+            <PageSkeleton variant="dues" />
+          </DuesRecall>
+        }>
         <Dues searchParams={searchParams} />
       </Suspense>
     </PageTransition>

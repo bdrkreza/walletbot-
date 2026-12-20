@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import {
   AlarmClock,
   AlertTriangle,
@@ -133,7 +134,7 @@ export interface DuesSummary {
   people: number;
 }
 
-export default function HomeClient({
+function HomeView({
   rows: serverRows,
   transfers: savedTransfers,
   totals,
@@ -1162,4 +1163,15 @@ function SpentTile({ label, value, href }: { label: string; value: string; href:
       </span>
     </Link>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function HomeClient(props: import("react").ComponentProps<typeof HomeView>) {
+  useRememberScreen("home", props);
+  return <HomeView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function HomeRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="home" fallback={children} view={(props: import("react").ComponentProps<typeof HomeView>) => <HomeView {...props} />} />;
 }

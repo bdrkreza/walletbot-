@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { CalendarHeart, ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
@@ -137,7 +138,7 @@ function Jar({
   );
 }
 
-export default function BudgetClient({
+function BudgetView({
   rows,
   monthLabel,
   daysLeft,
@@ -919,4 +920,15 @@ function EditSheet({
         </form>
     </BudgetSheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function BudgetClient(props: import("react").ComponentProps<typeof BudgetView>) {
+  useRememberScreen("budget", props);
+  return <BudgetView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function BudgetRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="budget" fallback={children} view={(props: import("react").ComponentProps<typeof BudgetView>) => <BudgetView {...props} />} />;
 }

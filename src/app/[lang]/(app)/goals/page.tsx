@@ -4,12 +4,16 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
 import { missingTable } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import GoalsClient, { type Goal } from "./GoalsClient";
+import GoalsClient, { GoalsRecall, type Goal } from "./GoalsClient";
 
 export default function GoalsPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="goals" />}>
+      <Suspense fallback={
+          <GoalsRecall>
+            <PageSkeleton variant="goals" />
+          </GoalsRecall>
+        }>
         <Goals />
       </Suspense>
     </PageTransition>
