@@ -1,9 +1,8 @@
 import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { todayDhaka } from "@/lib/format";
-import { getInstallments } from "@/lib/installments";
 import { createClient } from "@/lib/supabase/server";
+import { emiData } from "../screen-data";
 import EmiClient, { EmiRecall } from "./EmiClient";
 
 export default function EmiPage() {
@@ -22,6 +21,5 @@ export default function EmiPage() {
 
 async function Emi() {
   const supabase = await createClient();
-  const { items, missing } = await getInstallments(supabase);
-  return <EmiClient items={items} missing={missing} today={todayDhaka()} />;
+  return <EmiClient {...await emiData(supabase)} />;
 }

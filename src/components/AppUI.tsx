@@ -4,7 +4,6 @@ import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { deleteTx, saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
-import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { useCatalog } from "./CatalogProvider";
 import { useLang, useT } from "./LangProvider";
 import { nameIn } from "@/lib/categories";
@@ -402,21 +401,12 @@ function EntrySheet({
       const transfer = { from: wallet, to: toW, amount: value, fee: charge ?? 0, date, note };
       if (queued) return keepEdited({ kind: "transfer", input: transfer });
       if (offline) return keepOffline({ kind: "transfer", input: transfer });
-      // One id for this save, kept if it has to wait offline, so it is never saved twice.
-      const clientId = crypto.randomUUID();
-      start(async () => {
-        let res;
-        try {
-          res = await saveTransfer({ ...transfer, clientId });
-        } catch {
-          // No answer (a weak connection the phone still calls online): keep it, don't lose it.
-          return keepOffline({ kind: "transfer", input: transfer, id: clientId });
-        }
-        if (!res.ok) return setError(res.message);
-        haptic("success");
-        onClose();
-        toast(res.warning ? `${res.message} · ⚠ ${res.warning}` : res.message);
-      });
+      // Saved in the background, as an entry is: the sheet closes at once, and the wallets move
+      // a moment later (components/OfflineSync), with any low-balance warning then.
+      void enqueue({ kind: "transfer", input: transfer, id: crypto.randomUUID(), live: true });
+      haptic("success");
+      onClose();
+      toast(t("ট্রান্সফার সংরক্ষিত হয়েছে", "Transfer saved"));
       return;
     }
     const input: EntryInput = {
@@ -451,6 +441,15 @@ function EntrySheet({
     // on the list at once (laid over it from the queue, components/use-pending-rows), as if it
     // were already saved; the server has it a moment later (components/OfflineSync), and a
     // budget warning comes then. Without an answer it simply waits, as one made offline.
+    // A new due too: the dues list has it a moment later.
+    if (mode === "due" && !tx) {
+      void enqueue({ kind: "entry", input, id: crypto.randomUUID(), live: true });
+      haptic("success");
+      onClose();
+      toast(t("বাকি/পাওনার হিসাব যুক্ত হয়েছে", "Due added"));
+      router.push("/dues");
+      return;
+    }
     if (mode === "expense" || mode === "income") {
       if (!tx) {
         void enqueue({ kind: "entry", input, id: crypto.randomUUID(), live: true });

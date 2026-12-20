@@ -35,7 +35,7 @@ function EmiView({ items, missing, today }: { items: Installment[]; missing: boo
       title: t("কিস্তি মুছবেন?", "Delete this installment?"),
       message: t(`"${x.name}" এর হিসাব মুছে যাবে। আগে দেওয়া কিস্তিগুলো খরচে থেকে যাবে।`, `"${x.name}" will be deleted. Installments already paid stay as expenses.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await runOrKeep("deleteInstallment", [x.id], t, { label: t(`মুছবে · ${x.name}`, `To delete · ${x.name}`) })).message),
+      onConfirm: async () => toast((await runOrKeep("deleteInstallment", [x.id], t, { done: t("মুছে ফেলা হয়েছে", "Deleted"), label: t(`মুছবে · ${x.name}`, `To delete · ${x.name}`) })).message),
     });
   }
 
@@ -353,6 +353,10 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
             const seen = item.paidCount + waitingCalls("payInstallment", item.id).length;
             const res = await runOrKeep("payInstallment", [item.id, value, date], t, {
               label: t(`কিস্তি ${bn(seen + 1)}/${bn(item.months)} · ${item.name}`, `Installment ${seen + 1}/${item.months} · ${item.name}`),
+              done:
+                seen + 1 >= item.months
+                  ? t("শেষ কিস্তি দেওয়া হলো! ঋণমুক্ত 🎉", "Last installment paid! All done 🎉")
+                  : t(`কিস্তি ${bn(seen + 1)}/${bn(item.months)} খরচে যোগ হয়েছে`, `Installment ${seen + 1}/${item.months} added as an expense`),
               amount: value,
               offlineArgs: [item.id, value, date, seen],
             });

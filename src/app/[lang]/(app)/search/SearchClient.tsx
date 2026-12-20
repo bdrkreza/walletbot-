@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -33,7 +34,7 @@ const addDays = (date: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export default function SearchClient({
+function SearchView({
   rows: serverRows,
   transfers,
   from,
@@ -521,4 +522,15 @@ function FilterSheet({
       </div>
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function SearchClient(props: import("react").ComponentProps<typeof SearchView>) {
+  useRememberScreen("search", props);
+  return <SearchView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function SearchRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen={"search"} fallback={children} view={(props: import("react").ComponentProps<typeof SearchView>) => <SearchView {...props} />} />;
 }

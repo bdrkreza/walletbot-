@@ -39,7 +39,7 @@ function GoalsView({ goals, missing, today }: { goals: Goal[]; missing: boolean;
       title: t("লক্ষ্য মুছবেন?", "Delete this goal?"),
       message: t(`"${g.name}" আর তার জমার হিসাব মুছে যাবে।`, `"${g.name}" and what it has saved will be deleted.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await runOrKeep("deleteGoal", [g.id], t, { label: t(`মুছবে · ${g.name}`, `To delete · ${g.name}`) })).message),
+      onConfirm: async () => toast((await runOrKeep("deleteGoal", [g.id], t, { done: t("মুছে ফেলা হয়েছে", "Deleted"), label: t(`মুছবে · ${g.name}`, `To delete · ${g.name}`) })).message),
     });
   }
 
@@ -283,6 +283,11 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
             for (const c of waitingCalls("addToGoal", goal.id)) seen = Math.max(0, Math.round((seen + Number(c.args[1])) * 100) / 100);
             const res = await runOrKeep("addToGoal", [goal.id, change], t, {
               label: out ? t(`তোলা · ${goal.name}`, `Take out · ${goal.name}`) : t(`জমা · ${goal.name}`, `Add · ${goal.name}`),
+              done: out
+                ? t("তুলে নেওয়া হয়েছে", "Taken out")
+                : seen + value >= goal.target
+                  ? t("অভিনন্দন! লক্ষ্য পূরণ হয়েছে 🎉", "Congratulations! Goal reached 🎉")
+                  : t("জমা হয়েছে", "Added"),
               amount: value,
               offlineArgs: [goal.id, change, seen],
             });

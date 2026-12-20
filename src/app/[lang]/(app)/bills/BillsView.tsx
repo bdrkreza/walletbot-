@@ -1,3 +1,6 @@
+"use client";
+
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowDownLeft, ArrowLeft, CalendarClock, ChevronRight, Landmark, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { nameIn } from "@/lib/categories";
@@ -13,7 +16,7 @@ const LOOK: Record<Upcoming["kind"], { icon: LucideIcon; tile: string; href: str
 };
 
 /** The list itself: totals on top, then what is late, what comes this week, and the rest. */
-export default function BillsView({ items, today, lang }: { items: Upcoming[]; today: string; lang: Lang }) {
+function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: string; lang: Lang }) {
   const t = tFor(lang);
   const week = new Date(`${today}T12:00:00Z`);
   week.setUTCDate(week.getUTCDate() + 7);
@@ -105,4 +108,15 @@ export default function BillsView({ items, today, lang }: { items: Upcoming[]; t
       )}
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function BillsView(props: import("react").ComponentProps<typeof BillsViewScreen>) {
+  useRememberScreen("bills", props);
+  return <BillsViewScreen {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function BillsRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen={"bills"} fallback={children} view={(props: import("react").ComponentProps<typeof BillsViewScreen>) => <BillsViewScreen {...props} />} />;
 }

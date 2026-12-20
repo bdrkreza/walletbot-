@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import {
   Bell,
   BellRing,
@@ -173,7 +174,7 @@ function Row({
   );
 }
 
-export default function AccountClient({
+function AccountView({
   recovery,
   devices,
   name,
@@ -1556,4 +1557,15 @@ function RecoverySheet({ info, onClose, onDone }: { info: RecoveryInfo; onClose:
       )}
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function AccountClient(props: import("react").ComponentProps<typeof AccountView>) {
+  useRememberScreen("account", props);
+  return <AccountView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function AccountRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen={"account"} fallback={children} view={(props: import("react").ComponentProps<typeof AccountView>) => <AccountView {...props} />} />;
 }

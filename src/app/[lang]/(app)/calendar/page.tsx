@@ -1,9 +1,8 @@
 import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { currentMonth, isMonth, todayDhaka } from "@/lib/format";
-import { getTransactions } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
+import { calendarData } from "../screen-data";
 import CalendarClient, { CalendarRecall } from "./CalendarClient";
 
 export default function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
@@ -23,7 +22,6 @@ export default function CalendarPage({ searchParams }: { searchParams: Promise<{
 async function Calendar({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { m } = await searchParams;
   const supabase = await createClient();
-  const month = isMonth(m) ? m : currentMonth();
-  const rows = (await getTransactions(supabase, month)).filter((r) => r.kind === "expense");
-  return <CalendarClient key={month} month={month} rows={rows} today={todayDhaka()} />;
+  const props = await calendarData(supabase, m);
+  return <CalendarClient key={props.month} {...props} />;
 }

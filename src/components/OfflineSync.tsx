@@ -213,6 +213,9 @@ export default function OfflineSync() {
       // Saved in the background as they were made (live): no word of offline, but what the
       // server warns of (a budget passed, a wallet running low) is said.
       let liveSent = 0;
+      // Of those, ones with nothing laid over the screen meanwhile (a due, a transfer, a goal's
+      // deposit...): the screen is asked for again once they are saved.
+      let liveUnshown = false;
       const warnings: string[] = [];
       let waiting = false;
       const refused: string[] = [];
@@ -246,6 +249,7 @@ export default function OfflineSync() {
               dequeue(item.id);
               if (item.live) {
                 liveSent++;
+                if (item.kind !== "entry" || item.input.mode === "due") liveUnshown = true;
                 if ("warning" in res && typeof res.warning === "string" && res.warning) warnings.push(res.warning);
               } else sent++;
             } else if (res.retry) {
@@ -285,14 +289,17 @@ export default function OfflineSync() {
         warmPages({ core: true });
         toast(t(`অফলাইনের ${bn(sent)}টি হিসাব সেভ হয়েছে`, `${sent} offline ${sent === 1 ? "entry" : "entries"} saved`));
         router.refresh();
-      } else if (liveSent) warmPages({ core: true });
+      } else if (liveSent) {
+        warmPages({ core: true });
+        if (liveUnshown) router.refresh();
+      }
       if (warnings.length) toast(`⚠ ${[...new Set(warnings)].join(" · ")}`);
       if (overtaken.length) {
         toast(t(`এই বদল রাখা হয়নি: ${overtaken.join("; ")}`, `This change was not kept: ${overtaken.join("; ")}`));
         router.refresh();
       }
       if (refused.length) {
-        toast(t(`এই অফলাইন হিসাব সেভ হয়নি, আবার লিখুন: ${refused.join("; ")}`, `Not saved, please add again: ${refused.join("; ")}`));
+        toast(t(`এই হিসাব সেভ হয়নি, আবার লিখুন: ${refused.join("; ")}`, `Not saved, please add again: ${refused.join("; ")}`));
       }
     })();
   }, [offline, me, queue.length, attempt, router, t, toast, copyEntry]);

@@ -46,7 +46,7 @@ function RecurringView({ items, missing, today }: { items: Recurring[]; missing:
       message: t("আর নিজে থেকে যোগ হবে না। আগে যোগ হওয়া হিসাবগুলো থাকবে।", "It won't be added any more. Entries already added stay."),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
       onConfirm: async () =>
-        toast((await runOrKeep("deleteRecurring", [r.id], t, { label: t(`মুছবে · ${r.note || nameIn(r.category, lang)}`, `To delete · ${r.note || nameIn(r.category, lang)}`), amount: r.amount })).message),
+        toast((await runOrKeep("deleteRecurring", [r.id], t, { done: t("মুছে ফেলা হয়েছে", "Deleted"), label: t(`মুছবে · ${r.note || nameIn(r.category, lang)}`, `To delete · ${r.note || nameIn(r.category, lang)}`), amount: r.amount })).message),
     });
   }
 
@@ -118,6 +118,7 @@ function RecurringView({ items, missing, today }: { items: Recurring[]; missing:
                             (
                               await runOrKeep("setRecurringActive", [r.id, !r.active], t, {
                                 label: r.active ? t(`বন্ধ · ${title}`, `Pause · ${title}`) : t(`চালু · ${title}`, `Turn on · ${title}`),
+                                done: r.active ? t("বন্ধ করা হয়েছে", "Paused") : t("আবার চালু হয়েছে", "Turned on"),
                                 amount: r.amount,
                               })
                             ).message,

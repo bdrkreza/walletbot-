@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { onlineOnly } from "@/lib/offline-run";
 import { Eye, Plus, Search, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
@@ -18,7 +19,7 @@ import type { Usage } from "./DeleteDialog";
 const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
 
 /** The categories to manage: make, change, hide or delete them and their types. */
-export default function CategoriesClient({
+function CategoriesView({
   usage,
   budgets,
 }: {
@@ -249,4 +250,15 @@ function NewCategoryFab({ onClick }: { onClick: () => void }) {
       </button>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function CategoriesClient(props: import("react").ComponentProps<typeof CategoriesView>) {
+  useRememberScreen("categories", props);
+  return <CategoriesView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function CategoriesRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen={"categories"} fallback={children} view={(props: import("react").ComponentProps<typeof CategoriesView>) => <CategoriesView {...props} />} />;
 }

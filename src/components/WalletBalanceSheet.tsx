@@ -50,7 +50,7 @@ export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: 
       input.push({ wallet: w.id, amount, low, changed: values[w.id].trim() !== shown(totals[w.id]) });
     }
     start(async () => {
-      const res = await runOrKeep("setWalletBalances", [input], t, { label: t("ওয়ালেটের ব্যালেন্স", "Wallet balances") });
+      const res = await runOrKeep("setWalletBalances", [input], t, { label: t("ওয়ালেটের ব্যালেন্স", "Wallet balances"), done: t("ওয়ালেটের ব্যালেন্স সেভ হয়েছে", "Wallet balances saved") });
       if (!res.ok) return setError(res.message);
       onClose();
       toast(res.message);

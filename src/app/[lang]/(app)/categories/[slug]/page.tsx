@@ -10,7 +10,7 @@ import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib
 import { getBudgets, getTransactions } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { IncomeGate } from "@/components/PrivateIncome";
-import CategoryDetailClient from "./CategoryDetailClient";
+import CategoryDetailClient, { CategoryDetailRecall } from "./CategoryDetailClient";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -25,7 +25,11 @@ export function generateStaticParams() {
 export default function CategoryPage(props: Props) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="category" />}>
+      <Suspense fallback={
+          <CategoryDetailRecall>
+            <PageSkeleton variant="category" />
+          </CategoryDetailRecall>
+        }>
         <Category {...props} />
       </Suspense>
     </PageTransition>
