@@ -10,8 +10,10 @@ import { Sheet } from "@/components/Sheet";
 import { parseAmountInput } from "@/lib/budget";
 import { CUSTOM_COLORS } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
-import { runOrKeep, waitingCalls } from "@/lib/offline-run";
+import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyGoals } from "@/lib/waiting-apply";
 
 export interface Goal {
   id: string;
@@ -277,10 +279,9 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
           if (out && value > goal.saved) return setError(t(`জমা আছে ${money(goal.saved)}।`, `Only ${money(goal.saved)} is saved.`));
           start(async () => {
             const change = out ? -value : value;
-            // Offline: kept with what the goal holds as this phone sees it (with what already waits
-            // for it), so it is added once, and only to that.
-            let seen = goal.saved;
-            for (const c of waitingCalls("addToGoal", goal.id)) seen = Math.max(0, Math.round((seen + Number(c.args[1])) * 100) / 100);
+            // Kept with what the goal holds as this phone shows it (what already waits for it laid
+            // over it, components/use-waiting-items), so it is added once, and only to that.
+            const seen = goal.saved;
             const res = await runOrKeep("addToGoal", [goal.id, change], t, {
               label: out ? t(`তোলা · ${goal.name}`, `Take out · ${goal.name}`) : t(`জমা · ${goal.name}`, `Add · ${goal.name}`),
               done: out
@@ -347,10 +348,15 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function GoalsClient(props: import("react").ComponentProps<typeof GoalsView>) {
   useRememberScreen("goals", props);
-  return <GoalsView {...props} />;
+  return <GoalsShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function GoalsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="goals" fallback={children} view={(props: import("react").ComponentProps<typeof GoalsView>) => <GoalsView {...props} />} />;
+  return <Recall screen="goals" fallback={children} view={(props: import("react").ComponentProps<typeof GoalsView>) => <GoalsShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function GoalsShown(props: import("react").ComponentProps<typeof GoalsView>) {
+  return <GoalsView {...useWaitingItems(props, applyGoals)} />;
 }

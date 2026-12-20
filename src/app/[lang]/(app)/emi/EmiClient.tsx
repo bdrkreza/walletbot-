@@ -15,8 +15,10 @@ import { nameIn } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { isFinished, nextDue, remaining, type Installment } from "@/lib/installments";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
-import { runOrKeep, waitingCalls } from "@/lib/offline-run";
+import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyInstallments } from "@/lib/waiting-apply";
 
 function EmiView({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
   const t = useT();
@@ -348,9 +350,9 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
           const value = parseAmountInput(amount);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
           start(async () => {
-            // Offline: kept with how many are paid as this phone sees it (with those already
-            // waiting), so it is paid once, and only as that one.
-            const seen = item.paidCount + waitingCalls("payInstallment", item.id).length;
+            // Kept with how many are paid as this phone shows it (those already waiting laid over
+            // it, components/use-waiting-items), so it is paid once, and only as that one.
+            const seen = item.paidCount;
             const res = await runOrKeep("payInstallment", [item.id, value, date], t, {
               label: t(`কিস্তি ${bn(seen + 1)}/${bn(item.months)} · ${item.name}`, `Installment ${seen + 1}/${item.months} · ${item.name}`),
               done:
@@ -404,10 +406,15 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function EmiClient(props: import("react").ComponentProps<typeof EmiView>) {
   useRememberScreen("emi", props);
-  return <EmiView {...props} />;
+  return <EmiShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function EmiRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="emi" fallback={children} view={(props: import("react").ComponentProps<typeof EmiView>) => <EmiView {...props} />} />;
+  return <Recall screen="emi" fallback={children} view={(props: import("react").ComponentProps<typeof EmiView>) => <EmiShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function EmiShown(props: import("react").ComponentProps<typeof EmiView>) {
+  return <EmiView {...useWaitingItems(props, applyInstallments)} />;
 }

@@ -26,6 +26,8 @@ import { useWaitingDebts } from "@/components/use-pending-rows";
 import { haptic } from "@/lib/haptic";
 import { keepDebtChange } from "@/lib/offline-queue";
 import type { DebtSet } from "../entry-actions";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyDues } from "@/lib/waiting-apply";
 
 type Debt = DebtRow & { settled: boolean };
 type Filter = "all" | "lent" | "borrowed";
@@ -915,10 +917,15 @@ function DueBadge({ state, date, lent }: { state: DueState | null; date: string;
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function DuesClient(props: import("react").ComponentProps<typeof DuesView>) {
   useRememberScreen("dues", props);
-  return <DuesView {...props} />;
+  return <DuesShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function DuesRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="dues" fallback={children} view={(props: import("react").ComponentProps<typeof DuesView>) => <DuesView {...props} />} />;
+  return <Recall screen="dues" fallback={children} view={(props: import("react").ComponentProps<typeof DuesView>) => <DuesShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function DuesShown(props: import("react").ComponentProps<typeof DuesView>) {
+  return <DuesView {...useWaitingItems(props, applyDues)} />;
 }

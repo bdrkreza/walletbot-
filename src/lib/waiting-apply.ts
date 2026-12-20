@@ -1,0 +1,275 @@
+import type { BudgetRow, SalarySetting } from "@/app/[lang]/(app)/budget/BudgetClient";
+import type { EventView } from "@/app/[lang]/(app)/events/EventsClient";
+import type { Goal } from "@/app/[lang]/(app)/goals/GoalsClient";
+import type { Asset } from "@/app/[lang]/(app)/worth/WorthClient";
+import type { EventInput } from "@/app/[lang]/(app)/events/actions";
+import type { GoalInput } from "@/app/[lang]/(app)/goals/actions";
+import type { InstallmentInput } from "@/app/[lang]/(app)/emi/actions";
+import type { RecurringInput } from "@/app/[lang]/(app)/recurring/actions";
+import type { WalletBalanceInput } from "@/app/[lang]/(app)/wallet-actions";
+import type { AssetInput } from "@/app/[lang]/(app)/worth/actions";
+import { currentMonth } from "./format";
+import type { Installment } from "./installments";
+import type { QueuedItem } from "./offline-queue";
+import type { OfflineActionName } from "./offline-actions";
+import type { DebtRow, TransferRow, WalletTotals } from "./queries";
+import type { Recurring } from "./recurring";
+import { isWallet, type WalletId } from "./wallets";
+
+/**
+ * How each screen looks with one change waiting to be sent (or just sent) laid over it
+ * (components/use-waiting-items). Each leaves the figures as they are when the change is already
+ * in them, so one laid over the fresh figures too adds nothing twice:
+ * - a new row has the id made on the phone (its `clientId`, the row's id once saved): it is
+ *   added only when no row has that id yet, else it is an edit of it;
+ * - edits, deletes and set values come out the same however often they are laid;
+ * - money added to a goal and an installment paid carry what the phone saw (the amount, the count
+ *   paid): laid only while the figures still show that.
+ */
+
+/** The arguments of a waiting call to that action, or null for any other item. */
+function argsOf(item: QueuedItem, name: OfflineActionName): unknown[] | null {
+  return item.kind === "action" && item.input.name === name ? item.input.args : null;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const wallet = (w: unknown): WalletId => (isWallet(w) ? w : "cash");
+const keyOf = (input: { id?: string; clientId?: string }) => input.id ?? input.clientId ?? null;
+
+/** A list with a row put in place of the one with its id, or added when there is none. */
+function upsert<R extends { id: string }>(list: R[], id: string, make: (old: R | undefined) => R | null): R[] {
+  const i = list.findIndex((x) => x.id === id);
+  const row = make(i >= 0 ? list[i] : undefined);
+  if (!row) return list;
+  if (i < 0) return [...list, row];
+  const out = list.slice();
+  out[i] = row;
+  return out;
+}
+
+const without = <R extends { id: string }>(list: R[], id: unknown) => (list.some((x) => x.id === id) ? list.filter((x) => x.id !== id) : list);
+
+/** Wallets' balances (and low marks) as set in the balance sheet. */
+function withBalances(totals: WalletTotals, lows: WalletTotals | null, input: WalletBalanceInput[]) {
+  const t = { ...totals };
+  const l = lows ? { ...lows } : null;
+  for (const b of input) {
+    if (!isWallet(b.wallet)) continue;
+    if (b.amount === null) {
+      delete t[b.wallet];
+      if (l) delete l[b.wallet];
+      continue;
+    }
+    if (b.changed || t[b.wallet] === undefined) t[b.wallet] = b.amount;
+    if (l && b.low !== undefined) {
+      if (b.low === null) delete l[b.wallet];
+      else l[b.wallet] = b.low;
+    }
+  }
+  return { totals: t, lows: l };
+}
+
+export function applyGoals<P extends { goals: Goal[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveGoal");
+  if (a) {
+    const g = a[0] as GoalInput;
+    const id = keyOf(g);
+    if (!id) return p;
+    return {
+      ...p,
+      goals: upsert(p.goals, id, (old) => ({
+        id,
+        name: g.name,
+        target: Number(g.target),
+        saved: old?.saved ?? 0,
+        deadline: g.deadline || null,
+        color: g.color,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "deleteGoal"))) return { ...p, goals: without(p.goals, a[0]) };
+  if ((a = argsOf(item, "addToGoal"))) {
+    const [id, change, seen] = a as [string, number, number | undefined];
+    return {
+      ...p,
+      goals: upsert(p.goals, id, (old) =>
+        !old || (seen !== undefined && round2(old.saved) !== round2(seen)) ? (old ?? null) : { ...old, saved: Math.max(0, round2(old.saved + Number(change))) },
+      ),
+    };
+  }
+  return p;
+}
+
+export function applyInstallments<P extends { items: Installment[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveInstallment");
+  if (a) {
+    const x = a[0] as InstallmentInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    return {
+      ...p,
+      items: upsert(p.items, id, (old) => {
+        const monthly = Number(x.monthly);
+        const paidCount = Number(x.paidCount);
+        return {
+          id,
+          name: x.name,
+          monthly,
+          months: Number(x.months),
+          paidCount,
+          paidAmount: old ? Math.max(0, old.paidAmount + (paidCount - old.paidCount) * monthly) : paidCount * monthly,
+          startMonth: x.startMonth,
+          day: Number(x.day),
+          category: x.category,
+          sub: x.sub,
+          wallet: wallet(x.wallet),
+        };
+      }),
+    };
+  }
+  if ((a = argsOf(item, "deleteInstallment"))) return { ...p, items: without(p.items, a[0]) };
+  if ((a = argsOf(item, "payInstallment"))) {
+    const [id, amount, , seen] = a as [string, number, string, number | undefined];
+    return {
+      ...p,
+      items: upsert(p.items, id, (old) =>
+        !old || (seen !== undefined && old.paidCount !== seen) || old.paidCount >= old.months
+          ? (old ?? null)
+          : { ...old, paidCount: old.paidCount + 1, paidAmount: round2(old.paidAmount + Number(amount)) },
+      ),
+    };
+  }
+  return p;
+}
+
+export function applyRecurring<P extends { items: Recurring[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveRecurring");
+  if (a) {
+    const r = a[0] as RecurringInput;
+    const id = keyOf(r);
+    if (!id) return p;
+    return {
+      ...p,
+      items: upsert(p.items, id, (old) => ({
+        id,
+        kind: r.kind,
+        amount: Number(r.amount),
+        category: r.category,
+        sub: r.sub,
+        wallet: wallet(r.wallet),
+        note: r.note || null,
+        day: Number(r.day),
+        lastMonth: old?.lastMonth ?? null,
+        active: old?.active ?? true,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "setRecurringActive"))) {
+    const [id, active] = a as [string, boolean];
+    return { ...p, items: upsert(p.items, id, (old) => (old ? { ...old, active: !!active } : null)) };
+  }
+  if ((a = argsOf(item, "deleteRecurring"))) return { ...p, items: without(p.items, a[0]) };
+  return p;
+}
+
+export function applyEvents<P extends { events: EventView[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveEvent");
+  if (a) {
+    const e = a[0] as EventInput;
+    const id = keyOf(e);
+    if (!id) return p;
+    const tag = e.tag.trim().replace(/^#/, "");
+    return {
+      ...p,
+      // What is spent in it is counted again by the server; until then, what was counted before.
+      events: upsert(p.events, id, (old) => ({
+        id,
+        name: e.name,
+        budget: Number(e.budget),
+        startOn: e.startOn,
+        endOn: e.endOn,
+        categories: e.categories,
+        tag: tag || null,
+        spent: old?.spent ?? 0,
+        count: old?.count ?? 0,
+        cats: old?.cats ?? [],
+      })),
+    };
+  }
+  if ((a = argsOf(item, "deleteEvent"))) return { ...p, events: without(p.events, a[0]) };
+  return p;
+}
+
+export function applyWorth<P extends { assets: Asset[]; wallets: WalletTotals }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveAsset");
+  if (a) {
+    const x = a[0] as AssetInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    return { ...p, assets: upsert(p.assets, id, () => ({ id, name: x.name, kind: x.kind as Asset["kind"], amount: Number(x.amount) })) };
+  }
+  if ((a = argsOf(item, "deleteAsset"))) return { ...p, assets: without(p.assets, a[0]) };
+  if ((a = argsOf(item, "setWalletBalances"))) return { ...p, wallets: withBalances(p.wallets, null, a[0] as WalletBalanceInput[]).totals };
+  return p;
+}
+
+export function applyBudget<P extends { rows: BudgetRow[]; monthlyBudget: number | null; salary: SalarySetting }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveBudget");
+  if (a) {
+    const [name, amount] = a as [string, number | null];
+    if (!p.rows.some((r) => r.name === name)) return p;
+    return { ...p, rows: p.rows.map((r) => (r.name === name ? { ...r, budget: amount } : r)) };
+  }
+  if ((a = argsOf(item, "saveMonthlyBudget"))) return { ...p, monthlyBudget: a[0] as number | null };
+  if ((a = argsOf(item, "saveSalary"))) {
+    const [amount, day] = a as [number | null, number];
+    return { ...p, salary: { amount, day: amount === null ? null : day } };
+  }
+  return p;
+}
+
+/** A due added (from the entry sheet's "due" tab): on the list at once. */
+export function applyDues<D extends DebtRow & { settled: boolean }, P extends { debts: D[] }>(p: P, item: QueuedItem): P {
+  if (item.kind !== "entry" || item.input.mode !== "due" || item.input.id) return p;
+  if (p.debts.some((d) => d.id === item.id)) return p;
+  const e = item.input;
+  const debt = {
+    id: item.id,
+    person: e.person ?? "",
+    direction: e.direction ?? "lent",
+    amount: Number(e.amount),
+    note: e.note || null,
+    occurred_on: e.date,
+    due_on: e.dueOn || null,
+    wallet: isWallet(e.wallet) ? e.wallet : null,
+    settled_wallet: null,
+    part_of: null,
+    settled: false,
+  } as D;
+  return { ...p, debts: [debt, ...p.debts] };
+}
+
+/**
+ * Home: a transfer made (on the list of the month it is in, and in its wallets' balances) and
+ * the wallets' balances as set.
+ */
+export function applyHome<P extends { transfers: TransferRow[]; totals: WalletTotals; lows: WalletTotals; month: string | null }>(p: P, item: QueuedItem): P {
+  if (item.kind === "transfer") {
+    const x = item.input;
+    if (p.transfers.some((r) => r.id === item.id) || !isWallet(x.from) || !isWallet(x.to)) return p;
+    if (x.date.slice(0, 7) !== (p.month ?? currentMonth())) return p;
+    const amount = Number(x.amount);
+    const fee = Number(x.fee || 0);
+    const totals = { ...p.totals };
+    if (totals[x.from] !== undefined) totals[x.from] = round2((totals[x.from] ?? 0) - amount - fee);
+    if (totals[x.to] !== undefined) totals[x.to] = round2((totals[x.to] ?? 0) + amount);
+    const row: TransferRow = { id: item.id, from: x.from, to: x.to, amount, fee, note: x.note || null, occurred_on: x.date };
+    return { ...p, totals, transfers: [row, ...p.transfers] };
+  }
+  const a = argsOf(item, "setWalletBalances");
+  if (a) {
+    const { totals, lows } = withBalances(p.totals, p.lows, a[0] as WalletBalanceInput[]);
+    return { ...p, totals, lows: lows ?? p.lows };
+  }
+  return p;
+}
