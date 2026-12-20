@@ -23,6 +23,7 @@ import { tagQuery, tagTotals } from "@/lib/tags";
 import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
 import { focusOnOpen } from "@/lib/focus";
+import { useLocalRange } from "@/lib/use-local-entries";
 
 type Kind = TxFilters["kind"];
 
@@ -33,7 +34,7 @@ const addDays = (date: string, n: number) => {
 };
 
 export default function SearchClient({
-  rows,
+  rows: serverRows,
   transfers,
   from,
   to,
@@ -48,6 +49,9 @@ export default function SearchClient({
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
+  // The period's entries from the copy kept on the phone when it is as new (lib/use-local-entries).
+  // Moves between wallets aren't kept on the phone: they still come from the server.
+  const rows = useLocalRange(from, addDays(to, 1), serverRows) ?? serverRows;
   const { openEntry } = useAppUI();
   const deleteEntry = useDeleteEntry();
   const editTx = (row: TxRow) =>
