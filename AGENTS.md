@@ -271,6 +271,13 @@ migration has run, as `queries.ts` does for optional columns.
     `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
+- **The app never looks like it is loading.** A new or changed expense/income, and a deleted
+  entry, go through the offline queue even online, as `live` items: the sheet closes and the list
+  shows the change at once (`usePendingRows`), and `OfflineSync` saves it a moment later without a
+  bar or a "waiting" mark (`WaitingBadge` hides live items while online); what can't be sent
+  becomes an ordinary waiting item (`unlive`). A screen visited in the last 3 minutes opens from
+  the client cache (`staleTimes.dynamic`), and `PageSkeleton` fades in only after 450 ms
+  (`.skeleton-late`). Background refreshes say nothing on screen.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). An edit or
   delete of a saved entry made offline waits too (`keepChange`: one per entry, an "entry" item with
   `input.id` or a "delete" item) with `base`, the entry's `updated_at` as the phone saw it; the server

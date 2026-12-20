@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { changeDebt, deleteTx, saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { offlineAction } from "@/lib/offline-actions";
+import type { WalletId } from "@/lib/wallets";
 import { deleteTransfer, saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
 import { setKeptCopy } from "@/lib/page-copy";
@@ -21,6 +22,7 @@ import {
   sessionUserId,
   subscribeQueue,
   type ActionCall,
+  unlive,
   type QueuedItem,
 } from "@/lib/offline-queue";
 import { createClient } from "@/lib/supabase/client";
@@ -71,7 +73,7 @@ async function sendAction(call: ActionCall): Promise<{ ok: boolean; message: str
 export default function OfflineSync() {
   const t = useT();
   const router = useRouter();
-  const { toast } = useAppUI();
+  const { toast, copyEntry } = useAppUI();
   const offline = useIsOffline();
   const allQueued = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
   const [me, setMe] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export default function OfflineSync() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   // Opened on the page kept on the phone, the fresh one still coming (see below).
   const [onCopy, setOnCopy] = useState(false);
-  const [refreshing, startRefresh] = useTransition();
+  const [, startRefresh] = useTransition();
   // Some entries are still waiting though the app is online (the server didn't answer, or turned
   // one away for now): said in the bar, with a button to try again. `attempt` asks for that try.
   const [stalled, setStalled] = useState(false);
@@ -155,8 +157,8 @@ export default function OfflineSync() {
   }, []);
 
   // Opened on the copy kept on the phone (sw.js shows it at once, as the server may be asleep):
-  // "updating" shows until the fresh page is in, which then replaces it in place, keeping the
-  // scroll. Asked once on opening too, as the worker's word may come before anything here listens.
+  // the fresh page, once in, replaces it in place, quietly, keeping the scroll. Asked once on
+  // opening too, as the worker's word may come before anything here listens.
   useEffect(() => {
     const sw = navigator.serviceWorker;
     if (!sw) return;
@@ -183,7 +185,6 @@ export default function OfflineSync() {
     sw.controller?.postMessage({ type: "fresh?" });
     return () => sw.removeEventListener("message", fromWorker);
   }, [router]);
-  const updating = !offline && (onCopy || refreshing);
 
   // Stalled: tried again whenever the app comes back to the screen.
   useEffect(() => {
@@ -200,6 +201,10 @@ export default function OfflineSync() {
     setStalled(false);
     void (async () => {
       let sent = 0;
+      // Saved in the background as they were made (live): no word of offline, but what the
+      // server warns of (a budget passed, a wallet running low) is said.
+      let liveSent = 0;
+      const warnings: string[] = [];
       let waiting = false;
       const refused: string[] = [];
       // Changes to saved entries that found them changed or deleted elsewhere meanwhile.
@@ -230,11 +235,21 @@ export default function OfflineSync() {
                         : await saveTransfer({ ...item.input, clientId: item.id });
             if (res.ok) {
               dequeue(item.id);
-              sent++;
+              if (item.live) {
+                liveSent++;
+                if ("warning" in res && typeof res.warning === "string" && res.warning) warnings.push(res.warning);
+              } else sent++;
             } else if (res.retry) {
               // Not saved for a passing reason: kept, and the rest wait behind it, oldest first.
               waiting = true;
               break;
+            } else if (item.live && item.kind === "entry" && !item.input.id && (item.input.mode === "expense" || item.input.mode === "income")) {
+              // A new entry the server turned away (say, its category was deleted meanwhile): the
+              // sheet opens again with it filled in, and says why.
+              dequeue(item.id);
+              const e = item.input;
+              copyEntry({ id: "", kind: e.mode as "expense" | "income", amount: e.amount, category: e.category ?? "", sub: e.sub ?? null, wallet: (e.wallet ?? "cash") as WalletId, date: e.date, note: e.note });
+              toast(res.message);
             } else {
               // Refused for what it holds (say, its category was deleted since): it can never go
               // through as it is, so say exactly which one, for it to be written again.
@@ -248,6 +263,8 @@ export default function OfflineSync() {
             break;
           }
         }
+        // What couldn't go now waits as anything made offline does, marked and listed.
+        if (waiting) unlive();
       });
       busy.current = false;
       setSending(false);
@@ -259,7 +276,8 @@ export default function OfflineSync() {
         warmPages({ core: true });
         toast(t(`অফলাইনের ${bn(sent)}টি হিসাব সেভ হয়েছে`, `${sent} offline ${sent === 1 ? "entry" : "entries"} saved`));
         router.refresh();
-      }
+      } else if (liveSent) warmPages({ core: true });
+      if (warnings.length) toast(`⚠ ${[...new Set(warnings)].join(" · ")}`);
       if (overtaken.length) {
         toast(t(`এই বদল রাখা হয়নি: ${overtaken.join("; ")}`, `This change was not kept: ${overtaken.join("; ")}`));
         router.refresh();
@@ -268,7 +286,7 @@ export default function OfflineSync() {
         toast(t(`এই অফলাইন হিসাব সেভ হয়নি, আবার লিখুন: ${refused.join("; ")}`, `Not saved, please add again: ${refused.join("; ")}`));
       }
     })();
-  }, [offline, me, queue.length, attempt, router, t, toast]);
+  }, [offline, me, queue.length, attempt, router, t, toast, copyEntry]);
 
   const list = listOpen && <OfflineQueueSheet items={queue} locked={sending} onClose={() => setListOpen(false)} />;
   const see = (
@@ -285,21 +303,10 @@ export default function OfflineSync() {
       ? t(`আজ ${new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`, `today ${new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`)
       : new Date(at).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
-  if (!offline && !sending) {
-    if (updating && !(stalled && queue.length > 0)) {
-      return (
-        <>
-          <div role="status" className="flex w-full shrink-0 items-center justify-center gap-2 bg-slate-800 px-3 py-1 text-center text-[11px] font-semibold text-white">
-            <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-            {t("হালনাগাদ হচ্ছে…", "Updating…")}
-            {onCopy && savedAt && (
-              <span className="font-normal text-slate-300">{t(`(দেখাচ্ছে ${savedLabel(savedAt)}-এর)`, `(showing ${savedLabel(savedAt)})`)}</span>
-            )}
-          </div>
-          {list}
-        </>
-      );
-    }
+  // Saving what was just made with a connection, or the fresh page replacing the kept one: done
+  // quietly, as an app does; only what truly waits is said.
+  const quiet = queue.every((x) => x.live);
+  if (!offline && (!sending || quiet)) {
     if (!stalled || queue.length === 0) return list || null;
     return (
       <>

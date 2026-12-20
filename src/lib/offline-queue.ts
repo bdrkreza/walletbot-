@@ -26,6 +26,12 @@ export type QueuedItem = {
    * has, so an older change arriving late never undoes a newer one made on another phone.
    */
   base?: string;
+  /**
+   * Made with a connection, and saved a moment later in the background (components/OfflineSync):
+   * the screen shows it at once without saying it waits. If it can't be sent, it becomes an
+   * ordinary waiting item (`unlive`), marked and listed as one.
+   */
+  live?: boolean;
 } & (
   | { kind: "entry"; input: EntryInput }
   | { kind: "transfer"; input: TransferInput }
@@ -209,15 +215,21 @@ export function dequeue(id: string) {
  * at most one change waiting: a second replaces the first, keeping its place in line and the time
  * the entry was first seen at (`base`), which is what the server still has.
  */
-export async function keepChange(change: { kind: "entry"; input: EntryInput & { id: string } } | { kind: "delete"; input: DeleteInput }, base: string) {
+export async function keepChange(change: { kind: "entry"; input: EntryInput & { id: string } } | { kind: "delete"; input: DeleteInput }, base: string, live = false) {
   const items = readQueue();
   const earlier = items.find((x) => changedRow(x) === change.input.id);
   if (earlier) {
-    write(items.map((x) => (x === earlier ? ({ ...x, ...change } as QueuedItem) : x)));
+    write(items.map((x) => (x === earlier ? ({ ...x, ...change, live: live && !!earlier.live } as QueuedItem) : x)));
     return;
   }
   const owner = (await sessionUserId()) ?? undefined;
-  write([...readQueue(), { ...change, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
+  write([...readQueue(), { ...change, id: crypto.randomUUID(), at: Date.now(), owner, base, live } as QueuedItem]);
+}
+
+/** The live items couldn't be sent: from now on they wait as anything made offline does. */
+export function unlive() {
+  const items = readQueue();
+  if (items.some((x) => x.live)) write(items.map((x) => (x.live ? { ...x, live: false } : x)));
 }
 
 /**

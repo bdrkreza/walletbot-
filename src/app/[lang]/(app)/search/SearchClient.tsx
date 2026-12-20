@@ -329,7 +329,7 @@ export default function SearchClient({
                           {it.row.note || catalog.subName(catOf(it.row), it.row.sub, lang) || nameIn(catOf(it.row), lang)}
                         </span>
                         <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
-                          {waiting.has(it.row.id) && <WaitingBadge />}
+                          {waiting.has(it.row.id) && <WaitingBadge item={waiting.get(it.row.id)?.item} />}
                           <span className="truncate">
                             {nameIn(catOf(it.row), lang)} · {walletLabel(walletMeta(it.row.wallet), lang)}
                           </span>

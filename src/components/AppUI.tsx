@@ -447,6 +447,26 @@ function EntrySheet({
       return;
     }
     if (offline) return keepOffline({ kind: "entry", input });
+    // An expense or income is saved in the background: the sheet closes at once and the entry is
+    // on the list at once (laid over it from the queue, components/use-pending-rows), as if it
+    // were already saved; the server has it a moment later (components/OfflineSync), and a
+    // budget warning comes then. Without an answer it simply waits, as one made offline.
+    if (mode === "expense" || mode === "income") {
+      if (!tx) {
+        void enqueue({ kind: "entry", input, id: crypto.randomUUID(), live: true });
+        haptic("success");
+        onClose();
+        toast(t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"));
+        return;
+      }
+      if (tx.updated) {
+        void keepChange({ kind: "entry", input: { ...input, id: tx.id } }, tx.updated, true);
+        haptic("success");
+        onClose();
+        toast(t("লেনদেন আপডেট হয়েছে", "Transaction updated"));
+        return;
+      }
+    }
     const clientId = tx?.id ? undefined : crypto.randomUUID();
     start(async () => {
       let res;
