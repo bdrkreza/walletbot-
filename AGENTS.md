@@ -51,7 +51,7 @@ Features (route → what it does):
 | `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
 | `/search` | Search and filters (text, kind, wallet, category, amount, dates, `#tags`), kept in the URL |
 | `/import` | CSV import from other apps or bank statements |
-| `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, backup/restore, export, install, version |
+| `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, the phones signed in (`#devices`, sign out every other one), backup/restore, export, install, version |
 | `/report` | Printable monthly report (outside the `(app)` shell) |
 | `/login`, `/reset-password` | Google, email + password, phone + password, passkey |
 | `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due (the dues screen opens the same due form, `EditDebtForm`, in a sheet over the list); an entry can keep a photo of its receipt (`ReceiptPhoto`, `/api/receipt-photo`) |
@@ -119,6 +119,16 @@ Key `lib/` modules:
   Background Sync when the app is closed, and notes the ids it sent for the app to take off. On an installed
   app it also asks for a daily Periodic Background Sync (`askForDailyWarm`, `lib/offline-pages.ts`)
   that keeps the main pages fresh offline.
+- `devices.ts` + `components/DeviceCheck.tsx` + `device-actions.ts`: each browser keeps a random key
+  (`walletbot:device`); on every app open it notes itself (`seenDevice`). A key the account had
+  not seen, within `NEW_LOGIN_MS` of signing in (the JWT's `amr` time), while other phones were
+  in use, is a new login: a push to the other phones and a `login` notification in the bell.
+  `signOutOtherDevices` ends every other session (`signOut({ scope: "others" })`). The phone's
+  name is worked out on the server from the user agent, never taken from the client.
+- `supabase/session.ts`: the session cookie lasts 30 days from the last use (`SESSION_DAYS`);
+  `@supabase/ssr` would make it 400, so every client passes its cookies through `sessionCookie`.
+  `lib/supabase/proxy.ts` lets a request through when the token could not be refreshed for a
+  network reason (`isAuthRetryableFetchError`), so a slow network never signs anyone out.
 - `ai-guard.ts`: per-account hourly and daily AI caps (`claim_ai_use` in the database).
   `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
 - `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
@@ -170,6 +180,7 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
   (set amounts + `low_at`) and the `wallet_totals()` function.
 - `user_settings` (monthly budget, salary), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`), `installments`, `event_budgets`.
 - `transactions.receipt_path`: where the receipt's photo is in the private storage bucket `receipts` (`<user id>/<entry id>.jpg`; own folder only).
+- `devices` (phones signed in: `device_key`, `label`, `session_id`, `last_seen_at`).
 - `chat_messages` (chat history and pending entry cards), `notifications` (bell), `push_subscriptions`
   (`claim_push_subscription()`; endpoints limited to known push hosts, `lib/push-hosts.ts`).
 - `ai_usage` (`claim_ai_use()`), `account_recovery`, `reset_lookups` (`claim_reset_lookup()`).

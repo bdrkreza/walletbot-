@@ -21,6 +21,7 @@ import {
 import { bn } from "@/lib/format";
 import { haptic } from "@/lib/haptic";
 import { useLang, useT } from "./LangProvider";
+import { DeviceField } from "./DeviceCheck";
 
 /** Whether the <html> element carries the "locked" class (set before paint by the lock script). */
 function subscribeLockedClass(onChange: () => void) {
@@ -160,6 +161,7 @@ export default function AppLock({ fullPage = false }: { fullPage?: boolean }) {
         }}
         className="mt-8"
       >
+        <DeviceField />
         <button className="text-xs font-semibold text-slate-500 underline underline-offset-2">
           {t("PIN ভুলে গেছেন? লগআউট করে আবার লগইন করুন", "Forgot the PIN? Log out and sign in again")}
         </button>

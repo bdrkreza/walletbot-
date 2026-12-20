@@ -28,6 +28,9 @@ import {
   Languages,
   Lock,
   LogOut,
+  Monitor,
+  MonitorSmartphone,
+  Smartphone,
   MessageSquareX,
   Moon,
   PanelBottom,
@@ -50,6 +53,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
+import { DeviceField } from "@/components/DeviceCheck";
 import FileLink from "@/components/FileLink";
 import { useLang, useT } from "@/components/LangProvider";
 import NavCustomizer from "@/components/NavCustomizer";
@@ -70,6 +74,9 @@ import { privateIncomeOn, setPrivateIncome, subscribePrivateIncome, turnOffPriva
 import { getNavLayout, getServerNavLayout, isDefaultNav, subscribeNavLayout } from "@/lib/nav-layout";
 import { versionLabel } from "@/lib/app-version";
 import { clearChatHistory } from "../chat-actions";
+import { signOutOtherDevices } from "../device-actions";
+import { deviceKey, type DeviceInfo } from "@/lib/devices";
+import { noticeTime } from "@/lib/notifications";
 import { setLanguage, updateName } from "./actions";
 import { removeRecoveryEmail, sendRecoveryCode, verifyRecoveryCode } from "./recovery-actions";
 import type { Lang } from "@/lib/i18n";
@@ -168,6 +175,7 @@ function Row({
 
 export default function AccountClient({
   recovery,
+  devices,
   name,
   contact,
   method,
@@ -176,6 +184,8 @@ export default function AccountClient({
 }: {
   /** A phone account's recovery email; null for other accounts. */
   recovery: RecoveryInfo | null;
+  /** The phones and browsers signed in to this account, last used first. */
+  devices: DeviceInfo[];
   name: string;
   contact: string;
   method: string;
@@ -303,6 +313,8 @@ export default function AccountClient({
 
       <SecuritySettings recovery={recovery} onRecovery={() => setRecoveryOpen(true)} />
 
+      {devices.length > 0 && <Devices devices={devices} />}
+
       {recoveryOpen && recovery && (
         <RecoverySheet
           info={recovery}
@@ -335,6 +347,7 @@ export default function AccountClient({
         }}
         className={CARD}
       >
+        <DeviceField />
         <button className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-rose-50">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
             <LogOut className="h-4 w-4" />
@@ -360,6 +373,88 @@ export default function AccountClient({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The phones and browsers signed in to this account (each notes itself when the app opens), and
+ * one button that signs out all but this one: what to press after a "signed in on a new phone"
+ * alert that wasn't the owner. The alert opens this card (#devices).
+ */
+function Devices({ devices }: { devices: DeviceInfo[] }) {
+  const t = useT();
+  const lang = useLang();
+  const { confirm, toast } = useAppUI();
+  const router = useRouter();
+  const mine = useSyncExternalStore(
+    () => () => {},
+    () => deviceKey(),
+    () => null,
+  );
+  const others = devices.filter((d) => d.key !== mine).length;
+
+  function signOutOthers() {
+    confirm({
+      title: t("অন্য সব ফোন থেকে বের করবেন?", "Sign out on every other phone?"),
+      message: t(
+        "এই ফোন ছাড়া বাকি সব ফোন আর ব্রাউজারে আবার পাসওয়ার্ড দিয়ে লগইন করতে হবে। চেনা না লাগলে পরে পাসওয়ার্ডও বদলে নিন।",
+        "Every phone and browser but this one will need the password again. If one looked unfamiliar, change the password too.",
+      ),
+      confirmLabel: t("হ্যাঁ, বের করুন", "Yes, sign them out"),
+      onConfirm: async () => {
+        const res = await signOutOtherDevices(mine).catch(() => ({ ok: false, message: t("নেট সংযোগ নেই, পরে আবার চেষ্টা করুন", "No connection, try again later") }));
+        toast(res.message);
+        if (res.ok) router.refresh();
+      },
+    });
+  }
+
+  return (
+    <section id="devices" aria-labelledby="devicesTitle" className="scroll-mt-4">
+      <h3 id="devicesTitle" className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+        {t("যেসব ফোনে লগইন আছে", "Signed in on")}
+      </h3>
+      <div className={`${CARD} divide-y divide-slate-100`}>
+        <ul className="divide-y divide-slate-100">
+          {devices.map((d) => {
+            const here = d.key === mine;
+            const Icon = /Windows|Mac|Linux|Chromebook/.test(d.label) ? Monitor : Smartphone;
+            return (
+              <li key={d.id} className="flex items-center gap-3 px-4 py-3">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${here ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-slate-900">{d.label}</span>
+                  <span className="block text-[11px] text-slate-500">
+                    {here ? t("এখন এখানে খোলা", "Open here now") : t(`শেষ খোলা: ${noticeTime(d.seen, lang)}`, `Last opened: ${noticeTime(d.seen, lang)}`)}
+                  </span>
+                </span>
+                {here && <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">{t("এই ফোন", "This phone")}</span>}
+              </li>
+            );
+          })}
+        </ul>
+        <Row
+          icon={MonitorSmartphone}
+          tile="bg-rose-50 text-rose-600"
+          title={t("অন্য সব ফোন থেকে বের করুন", "Sign out on every other phone")}
+          sub={
+            others > 0
+              ? t(`এই ফোন ছাড়া বাকি ${bn(others)}টিতে আবার পাসওয়ার্ড চাইবে`, `The other ${others} will need the password again`)
+              : t("অচেনা কোনো লগইন থাকলে চাপুন", "Press if there is a login you don't know")
+          }
+          danger
+          onClick={signOutOthers}
+        />
+      </div>
+      <p className="mt-2 px-1 text-[11px] text-slate-500">
+        {t(
+          "নতুন কোনো ফোনে লগইন হলে বাকি ফোনে নোটিফিকেশন আসে (যেগুলোতে রাতের রিমাইন্ডার চালু আছে), আর ঘণ্টির তালিকায় থাকে।",
+          "A login on a new phone sends a notification to the others (those with the nightly reminder on) and shows in the bell.",
+        )}
+      </p>
+    </section>
   );
 }
 
