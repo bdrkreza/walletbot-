@@ -1,6 +1,6 @@
 {
   "name": "walletbot",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "private": true,
   "engines": {
     "node": ">=22"
@@ -21,6 +21,8 @@
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "rxdb": "^17.7.2",
+    "rxjs": "^7.8.2",
     "web-push": "^3.6.7"
   },
   "devDependencies": {

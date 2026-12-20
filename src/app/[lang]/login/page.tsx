@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
@@ -15,6 +15,7 @@ import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/p
 import { haptic } from "@/lib/haptic";
 import type { Session } from "@supabase/supabase-js";
 import LoginWait from "./LoginWait";
+import { wipeLocalCopies } from "@/lib/local-db-wipe";
 
 /** The kinds of spending on their orbits round the wallet on the first screen: name, colour, and
  *  where on which orbit (degrees clockwise from the top, the orbit's radius). */
@@ -62,6 +63,10 @@ function LoginCard() {
   const router = useRouter();
   const t = useT();
   const lang = useLang();
+  // Whoever is here is signed out: no account's entries stay kept on this phone (lib/local-db).
+  useEffect(() => {
+    void wipeLocalCopies();
+  }, []);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(params.get("error") === "auth");
   const denied = params.get("error") === "denied" && !failed;

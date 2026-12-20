@@ -3,6 +3,7 @@ import { forgetPages } from "./offline-pages";
 import type { EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import type { TransferInput } from "@/app/[lang]/(app)/transfer-actions";
 import { createClient } from "@/lib/supabase/client";
+import { wipeLocalCopies } from "./local-db-wipe";
 
 /**
  * Entries made without a connection, kept in this browser until they can be sent. Each carries
@@ -124,6 +125,8 @@ export function forgetSessionUser() {
     // Nothing kept.
   }
   forgetPages();
+  // The entries kept on the phone go too (lib/local-db).
+  void wipeLocalCopies();
 }
 
 /** Keeps an entry to send later; `id` may be given so a send already tried keeps its id. */

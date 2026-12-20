@@ -75,6 +75,7 @@ import CategoryPicker from "@/components/CategoryPicker";
 import { haptic } from "@/lib/haptic";
 import { deleteEntries, moveEntries } from "./entry-actions";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
+import { useLocalEntries } from "@/lib/use-local-entries";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -132,7 +133,7 @@ export interface DuesSummary {
 }
 
 export default function HomeClient({
-  rows: savedRows,
+  rows: serverRows,
   transfers,
   totals,
   lows,
@@ -163,6 +164,8 @@ export default function HomeClient({
   month: string | null;
 }) {
   const { openEntry, copyEntry, editQueued, toast, confirm } = useAppUI();
+  // The month's entries from the copy kept on the phone when it is as new (lib/use-local-entries).
+  const savedRows = useLocalEntries(month ?? currentMonth(), serverRows);
   const t = useT();
   const lang = useLang();
   const actions = ACTIONS(t);
