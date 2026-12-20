@@ -16,10 +16,32 @@ import { wipeLocalCopies } from "./local-db-wipe";
  * wakes the service worker (Background Sync) and it sends them through /api/offline-sync. It notes
  * the ids it sent (SENT_KEY); the app takes those off its list when it next runs (absorbSent).
  */
-export type QueuedItem = { id: string; at: number; owner?: string } & (
-  | { kind: "entry"; input: EntryInput }
-  | { kind: "transfer"; input: TransferInput }
-);
+export type QueuedItem = {
+  id: string;
+  at: number;
+  owner?: string;
+  /**
+   * For a change to an entry already saved (an "entry" item with `input.id`, or a "delete"): when
+   * the entry had last changed as this phone saw it. The server makes the change only if it still
+   * has, so an older change arriving late never undoes a newer one made on another phone.
+   */
+  base?: string;
+} & ({ kind: "entry"; input: EntryInput } | { kind: "transfer"; input: TransferInput } | { kind: "delete"; input: DeleteInput });
+
+/** A saved entry to delete once back online, with what the waiting list shows of it. */
+export interface DeleteInput {
+  id: string;
+  kind: "expense" | "income";
+  amount: number;
+  category: string;
+  note: string;
+  date: string;
+  wallet: string;
+}
+
+/** The saved entry an item changes or deletes; null for a new entry or a transfer. */
+export const changedRow = (item: QueuedItem): string | null =>
+  item.kind === "delete" ? item.input.id : item.kind === "entry" && item.input.id ? item.input.id : null;
 
 const KEY = "walletbot:offline-queue";
 /** In IndexedDB (lib/idb-kv), read by public/sw.js: the copy of the list, and the ids it sent. */
@@ -137,6 +159,22 @@ export async function enqueue(item: Omit<QueuedItem, "id" | "at" | "owner"> & { 
 
 export function dequeue(id: string) {
   write(readQueue().filter((x) => x.id !== id));
+}
+
+/**
+ * Keeps a change to a saved entry (an edit, or a delete) to send once back online. One entry has
+ * at most one change waiting: a second replaces the first, keeping its place in line and the time
+ * the entry was first seen at (`base`), which is what the server still has.
+ */
+export async function keepChange(change: { kind: "entry"; input: EntryInput & { id: string } } | { kind: "delete"; input: DeleteInput }, base: string) {
+  const items = readQueue();
+  const earlier = items.find((x) => changedRow(x) === change.input.id);
+  if (earlier) {
+    write(items.map((x) => (x === earlier ? ({ ...x, ...change } as QueuedItem) : x)));
+    return;
+  }
+  const owner = (await sessionUserId()) ?? undefined;
+  write([...readQueue(), { ...change, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
 }
 
 /** What an item holds, without the bookkeeping kept for it. */

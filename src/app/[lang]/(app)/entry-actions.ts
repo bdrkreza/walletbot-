@@ -25,6 +25,11 @@ export interface ActionResult {
    * one refused for what it holds (a deleted category, say) is given back to be written again.
    */
   retry?: boolean;
+  /**
+   * A change made without a connection, refused because the entry was changed or deleted
+   * elsewhere after it (see EntryInput.base): the other change stands, and the message says so.
+   */
+  conflict?: boolean;
 }
 
 export interface EntryInput {
@@ -47,7 +52,16 @@ export interface EntryInput {
    * again (a retry after a lost answer, two tabs sending the offline queue) then saves it once.
    */
   clientId?: string;
+  /**
+   * For an edit sent later (made without a connection): when the entry had last changed as the
+   * phone saw it (`updated_at`). The edit is made only if it still has, so a change made since
+   * on another phone is never undone by an older one arriving after it.
+   */
+  base?: string;
 }
+
+/** A `base` time as sent by a phone, or null for anything else. */
+const baseTime = (v: unknown) => (typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : null);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const failed = (t: T): ActionResult => ({ ok: false, retry: true, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") });
@@ -146,9 +160,15 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
 
   if (input.id) {
     if (!UUID.test(input.id)) return { ok: false, message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
-    // RLS limits the update to the signed-in user's own rows.
-    const { error } = await writeTx(row, (v) => supabase.from("transactions").update(v).eq("id", input.id!));
+    const base = baseTime(input.base);
+    // RLS limits the update to the signed-in user's own rows. An edit made offline goes through
+    // only if the row is as the phone saw it.
+    const { data: changed, error } = await writeTx(row, (v) => {
+      const q = supabase.from("transactions").update(v).eq("id", input.id!);
+      return (base ? q.eq("updated_at", base) : q).select("id");
+    });
     if (error) return failed(t);
+    if (base && !changed?.length) return conflictWith(supabase, input.id, t);
     refreshAll();
     return { ok: true, message: t("লেনদেন আপডেট হয়েছে", "Transaction updated"), warning: await warn() };
   }
@@ -160,14 +180,44 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
   return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"), warning: await warn() };
 }
 
-export async function deleteTx(id: string): Promise<ActionResult> {
+/**
+ * Deletes an entry. `base`, for a delete made without a connection: when the entry had last
+ * changed as the phone saw it; it is deleted only if it still has (changed on another phone
+ * since, it stays, and the message says why). Already gone counts as done.
+ */
+export async function deleteTx(id: string, base?: string): Promise<ActionResult> {
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("এন্ট্রিটি পাওয়া যায়নি।", "Entry not found.") };
   const supabase = await createClient();
-  const { error } = await supabase.from("transactions").delete().eq("id", id);
-  if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  const seen = baseTime(base);
+  const q = supabase.from("transactions").delete().eq("id", id);
+  const { data, error } = await (seen ? q.eq("updated_at", seen) : q).select("id");
+  if (error) return { ok: false, retry: true, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  if (seen && !data?.length) {
+    const res = await conflictWith(supabase, id, t);
+    // Deleted elsewhere already: what was asked for is done.
+    if (!res.conflict) return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+    return res;
+  }
   refreshAll();
   return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+}
+
+/**
+ * Why a change made offline found the entry other than the phone saw it: changed since (a
+ * conflict: the newer change stands) or gone. A gone entry is reported as not a conflict for a
+ * delete to count as done; an edit of it is refused either way.
+ */
+async function conflictWith(supabase: Awaited<ReturnType<typeof createClient>>, id: string, t: T): Promise<ActionResult> {
+  const { data, error } = await supabase.from("transactions").select("id").eq("id", id).maybeSingle();
+  if (error) return failed(t);
+  return data
+    ? {
+        ok: false,
+        conflict: true,
+        message: t("এর মধ্যে অন্য কোথাও বদলানো হয়েছে, তাই এই বদল রাখা হয়নি", "It was changed elsewhere meanwhile, so this change was not kept"),
+      }
+    : { ok: false, message: t("এর মধ্যে অন্য কোথাও মুছে ফেলা হয়েছে", "It was deleted elsewhere meanwhile") };
 }
 
 /** The most entries one "select many" action takes: far more than a screen shows, and one statement still. */

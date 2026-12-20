@@ -15,6 +15,8 @@ import { bn, money, monthLabel, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { summarizeRows, type CatSummary } from "@/lib/dashboard-summary";
 import { useLocalRange } from "@/lib/use-local-entries";
+import { usePendingRows } from "@/components/use-pending-rows";
+import type { TxRow } from "@/lib/queries";
 import { summarizePeriod } from "./actions";
 
 export type { CatSummary };
@@ -38,6 +40,9 @@ export interface AnalyticsData {
 }
 
 type Kind = "expense" | "income";
+
+/** No rows, the same array every time. */
+const NONE: TxRow[] = [];
 
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -71,11 +76,19 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
   // The figures worked out again from the copy kept on the phone, when it is as new as the
   // server's (lib/use-local-entries): the range itself and the same number of days before it.
   const catalog = useCatalog();
+  const prevStart = addDays(data.start, -data.days);
   const cur = useLocalRange(data.start, addDays(data.end, 1), data);
-  const prev = useLocalRange(addDays(data.start, -data.days), data.start, data);
+  const prev = useLocalRange(prevStart, data.start, data);
+  // With what waits on this phone to be sent laid over (components/use-pending-rows); only on
+  // the phone's own copy, as the server's figures come already summed.
+  const curRows = usePendingRows(cur ?? NONE, data.start, addDays(data.end, 1)).rows;
+  const prevRows = usePendingRows(prev ?? NONE, prevStart, data.start).rows;
   const live = useMemo(
-    () => (cur && prev ? { expense: summarizeRows(cur, prev, "expense", catalog, lang), income: summarizeRows(cur, prev, "income", catalog, lang) } : data),
-    [cur, prev, catalog, lang, data],
+    () =>
+      cur && prev
+        ? { expense: summarizeRows(curRows, prevRows, "expense", catalog, lang), income: summarizeRows(curRows, prevRows, "income", catalog, lang) }
+        : data,
+    [cur, prev, curRows, prevRows, catalog, lang, data],
   );
   const cats = live[kind];
   const total = cats.reduce((s, c) => s + c.total, 0);

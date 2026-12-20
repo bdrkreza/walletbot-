@@ -1,0 +1,63 @@
+"use client";
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { catOf } from "@/lib/category-stats";
+import { changedRow, dequeue, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import { withPending } from "@/lib/pending-rows";
+import type { TxRow } from "@/lib/queries";
+import { useAppUI } from "./AppUI";
+import { useCatalog } from "./CatalogProvider";
+import { useT } from "./LangProvider";
+import { useDeleteEntry } from "./use-delete-entry";
+
+/**
+ * The entries from `from` to `to` (dates, `to` not included) with what waits on this phone to be
+ * sent laid over them (lib/pending-rows): added, changed, deleted. Every list of entries uses it,
+ * so a screen never counts differently from Home while something is waiting.
+ */
+export function usePendingRows(saved: TxRow[], from: string, to: string) {
+  const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
+  const catalog = useCatalog();
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    void sessionUserId().then(setMe);
+  }, []);
+  return useMemo(() => withPending(saved, queue, me, from, to, catalog.colorFor), [saved, queue, me, from, to, catalog]);
+}
+
+/**
+ * Edit and delete for a row of such a list: a row still waiting opens (or drops) what waits
+ * behind it, a saved one opens the entry sheet (or asks before deleting, lib: use-delete-entry).
+ */
+export function useRowActions(waiting: Map<string, { row: TxRow; item: QueuedItem }>) {
+  const { openEntry, editQueued, toast } = useAppUI();
+  const deleteEntry = useDeleteEntry();
+  const t = useT();
+  const edit = (row: TxRow) => {
+    const w = waiting.get(row.id);
+    if (w) return editQueued(w.item);
+    openEntry(row.kind, {
+      id: row.id,
+      kind: row.kind,
+      amount: row.amount,
+      category: catOf(row),
+      sub: row.sub,
+      wallet: row.wallet,
+      date: row.occurred_on,
+      note: row.note ?? "",
+      updated: row.updated_at,
+    });
+  };
+  const remove = (row: TxRow) => {
+    const w = waiting.get(row.id);
+    // A new entry not sent yet: taken off this phone, with a moment to take it back. A saved entry
+    // (changed offline or not) is deleted, offline too.
+    if (w && !changedRow(w.item)) {
+      dequeue(w.item.id);
+      toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(w.item) });
+      return;
+    }
+    deleteEntry(row);
+  };
+  return { edit, remove };
+}

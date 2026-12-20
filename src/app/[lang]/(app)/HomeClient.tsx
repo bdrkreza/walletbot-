@@ -62,7 +62,7 @@ import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { hideMoney, subscribeHideMoney } from "@/lib/hide-money";
 import { notifyOnce } from "@/lib/notify";
-import { dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import { dequeue, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
 import { matchesQuery } from "@/lib/tx-match";
 import type { Unusual } from "@/lib/unusual";
 import type { MonthSummary } from "@/lib/month-summary";
@@ -76,6 +76,7 @@ import { haptic } from "@/lib/haptic";
 import { deleteEntries, moveEntries } from "./entry-actions";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
 import { useLocalEntries } from "@/lib/use-local-entries";
+import { usePendingRows } from "@/components/use-pending-rows";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -246,39 +247,10 @@ export default function HomeClient({
   // Entries added without a connection, still waiting on this phone (lib/offline-queue): shown
   // and counted with the saved ones, marked as waiting. Once sent, the saved row has the same id,
   // so it is never shown twice. Transfers and dues aren't in this list, so they stay in the
-  // offline list only.
-  const allQueued = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => {
-    void sessionUserId().then(setMe);
-  }, []);
-  const waiting = useMemo(() => {
-    const viewed = month ?? currentMonth();
-    const saved = new Set(savedRows.map((r) => r.id));
-    const out = new Map<string, { row: TxRow; item: QueuedItem }>();
-    for (const item of ownItems(allQueued, me)) {
-      if (item.kind !== "entry" || saved.has(item.id)) continue;
-      const e = item.input;
-      if ((e.mode !== "expense" && e.mode !== "income") || e.id || !e.date.startsWith(viewed)) continue;
-      const name = e.category || "অন্যান্য";
-      out.set(item.id, {
-        item,
-        row: {
-          id: item.id,
-          kind: e.mode,
-          amount: e.amount,
-          note: e.note.trim() || null,
-          source: "text",
-          occurred_on: e.date,
-          wallet: walletMeta(e.wallet).id,
-          sub: e.sub ?? null,
-          category: { name, color: catalog.colorFor(name) },
-        },
-      });
-    }
-    return out;
-  }, [allQueued, me, month, savedRows, catalog]);
-  const rows = useMemo(() => (waiting.size ? [...savedRows, ...[...waiting.values()].map((w) => w.row)] : savedRows), [savedRows, waiting]);
+  // offline list only. A saved entry changed offline shows as changed (marked as waiting too), and
+  // one deleted offline is left out, until the change reaches the server.
+  const viewedRange = monthRange(month ?? currentMonth());
+  const { waiting, rows } = usePendingRows(savedRows, viewedRange[0], viewedRange[1]);
 
   function dropWaiting(item: QueuedItem) {
     dequeue(item.id);
@@ -383,7 +355,7 @@ export default function HomeClient({
   }
 
   const deleteEntry = useDeleteEntry();
-  const askDelete = (r: TxRow) => deleteEntry(r.id);
+  const askDelete = (r: TxRow) => deleteEntry(r);
 
   // Picking many entries at once, as Android's lists do: started from a row's menu, then a tap on
   // a row picks it or lets it go; the bar at the top says how many and what can be done with them.
@@ -925,9 +897,11 @@ export default function HomeClient({
                           wallet: r.wallet,
                           date: r.occurred_on,
                           note: r.note ?? "",
+                          updated: r.updated_at,
                         };
                         const edit = () => (queued ? editQueued(queued) : openEntry(r.kind, entry));
-                        const remove = () => (queued ? dropWaiting(queued) : askDelete(r));
+                        // A waiting change to a saved entry: deleting deletes the entry itself.
+                        const remove = () => (queued && !(queued.kind === "entry" && queued.input.id) ? dropWaiting(queued) : askDelete(r));
                         if (picked) {
                           const on = picked.has(r.id);
                           // A tap picks the row or lets it go; no swipe, no menu, until picking ends.

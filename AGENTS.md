@@ -125,7 +125,10 @@ Key `lib/` modules:
   kept page: at once; else once it has synced): `useLocalEntries(month, rows)` for a month,
   `useLocalRange(from, to, fromServer)` for any range (null while the server's should show; the
   dashboard works its figures out again with `summarizeRows`, `lib/dashboard-summary.ts`, the same
-  code the server uses). A new screen of entries uses these. It is a
+  code the server uses). Over that, `usePendingRows` (`components/use-pending-rows.ts`,
+  `lib/pending-rows.ts`) lays what waits offline to be sent: new entries, edits and deletes, so
+  every screen shows the phone's latest; `useRowActions` edits or deletes such a row the right way.
+  A new screen of entries uses these. It is a
   copy only: writes still go through the Server Actions, then `syncLocal` fetches rows changed
   since (`updated_at`, kept by a trigger) and rows deleted since (`deleted_rows`, written by a
   trigger, cleared after `TOMBSTONE_DAYS` by the cron). Raise `VERSION` when a collection's shape
@@ -263,7 +266,11 @@ migration has run, as `queries.ts` does for optional columns.
     `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
-- Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
+- Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). An edit or
+  delete of a saved entry made offline waits too (`keepChange`: one per entry, an "entry" item with
+  `input.id` or a "delete" item) with `base`, the entry's `updated_at` as the phone saw it; the server
+  makes it only if the row still has it (`saveEntry`/`deleteTx` with `base`), else answers `conflict`
+  and the change is dropped with a message. Rows carry `updated_at` (`TxRow`, `EditableTx.updated`) for this. The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes. `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.

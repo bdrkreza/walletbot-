@@ -3,7 +3,7 @@
 import { ArrowLeftRight, ArrowRight, CloudOff, Pencil, Trash2 } from "lucide-react";
 import { nameIn } from "@/lib/categories";
 import { bn, dayLabel, money, shortDate, todayDhaka } from "@/lib/format";
-import { dequeue, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
+import { changedRow, dequeue, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 import { useAppUI } from "./AppUI";
 import CatIcon from "./CatIcon";
@@ -30,7 +30,11 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
 
   function drop(item: QueuedItem) {
     dequeue(item.id);
-    toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
+    // Taking back a waiting change to a saved entry leaves the entry as it is on the server.
+    const message = changedRow(item)
+      ? t("বদলটি বাতিল হলো, হিসাব আগের মতোই থাকবে", "Change dropped; the entry stays as it was")
+      : t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted");
+    toast(message, { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
   }
 
   return (
@@ -67,6 +71,13 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
                 amountClass = "text-sky-600";
                 sign = "";
                 wallet = item.input.fee ? t(`চার্জ ${money(item.input.fee)}`, `Charge ${money(item.input.fee)}`) : t("ট্রান্সফার", "Transfer");
+              } else if (item.kind === "delete") {
+                const d = item.input;
+                icon = <CatIcon name={d.category} size="lg" />;
+                title = t(`মুছবে · ${nameIn(d.category, lang)}`, `To delete · ${nameIn(d.category, lang)}`);
+                amountClass = "text-slate-400 line-through";
+                sign = "";
+                wallet = walletLabel(walletMeta(d.wallet), lang);
               } else {
                 const e = item.input;
                 const due = e.mode === "due";
@@ -81,7 +92,9 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
                   ? e.direction === "borrowed"
                     ? t(`${e.person} — দেবো`, `${e.person} — I owe`)
                     : t(`${e.person} — পাবো`, `${e.person} — owes me`)
-                  : nameIn(e.category ?? "", lang);
+                  : e.id
+                    ? t(`বদল · ${nameIn(e.category ?? "", lang)}`, `Change · ${nameIn(e.category ?? "", lang)}`)
+                    : nameIn(e.category ?? "", lang);
                 amountClass = due ? "text-amber-600" : e.mode === "income" ? "text-emerald-600" : "text-rose-600";
                 sign = due ? "" : e.mode === "income" ? "+" : "−";
                 wallet = e.wallet ? walletLabel(walletMeta(e.wallet), lang) : t("ওয়ালেটে নয়", "No wallet");
@@ -102,7 +115,7 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
                       {when(item.input.date, lang)} · {wallet} · {t(`রাখা ${time}`, `kept ${time}`)}
                     </p>
                   </div>
-                  <button
+                  {item.kind !== "delete" && <button
                     type="button"
                     disabled={locked}
                     onClick={() => editQueued(item)}
@@ -110,12 +123,12 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-200/70 text-slate-700 hover:bg-slate-200 disabled:opacity-40"
                   >
                     <Pencil className="h-4 w-4" />
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     disabled={locked}
                     onClick={() => drop(item)}
-                    aria-label={t("মুছুন", "Delete")}
+                    aria-label={changedRow(item) ? t("বদলটি বাতিল করুন", "Drop this change") : t("মুছুন", "Delete")}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
                   >
                     <Trash2 className="h-4 w-4" />

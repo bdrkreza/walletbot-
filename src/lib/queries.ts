@@ -52,6 +52,11 @@ export interface TxRow {
   /** The type within the category (see lib/categories), when one was chosen. */
   sub: string | null;
   category: { name: string; color: string } | null;
+  /**
+   * When the row last changed on the server (kept by a trigger). A change made without a
+   * connection carries it, so it is made only if nobody changed the row meanwhile.
+   */
+  updated_at?: string;
 }
 
 const TX_COLS = "id, kind, amount, note, source, occurred_on, created_at, categories(name, color)";
@@ -65,7 +70,7 @@ export const missingColumn = (error: DbError, column: string) =>
 export const missingWallet = (error: DbError) => missingColumn(error, "wallet");
 
 /** Transaction columns added by later migrations; reads and writes work without them. */
-export const OPTIONAL_COLS = ["wallet", "subcategory"];
+export const OPTIONAL_COLS = ["wallet", "subcategory", "updated_at"];
 
 /** Runs a transaction select, dropping optional columns the database does not have yet. */
 async function selectTx<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
@@ -104,6 +109,7 @@ function toTx(r: any): TxRow {
     wallet: isWallet(r.wallet) ? r.wallet : "cash",
     sub: typeof r.subcategory === "string" ? r.subcategory : null,
     category: r.categories as { name: string; color: string } | null,
+    updated_at: typeof r.updated_at === "string" ? r.updated_at : undefined,
   };
 }
 

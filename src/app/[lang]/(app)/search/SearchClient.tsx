@@ -4,12 +4,10 @@ import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Downl
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useAppUI } from "@/components/AppUI";
 import FileLink from "@/components/FileLink";
 import RangeCalendar from "@/components/RangeCalendar";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useDeleteEntry } from "@/components/use-delete-entry";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -24,6 +22,7 @@ import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
 import { focusOnOpen } from "@/lib/focus";
 import { useLocalRange } from "@/lib/use-local-entries";
+import { usePendingRows, useRowActions } from "@/components/use-pending-rows";
 
 type Kind = TxFilters["kind"];
 
@@ -51,20 +50,10 @@ export default function SearchClient({
   const catalog = useCatalog();
   // The period's entries from the copy kept on the phone when it is as new (lib/use-local-entries).
   // Moves between wallets aren't kept on the phone: they still come from the server.
-  const rows = useLocalRange(from, addDays(to, 1), serverRows) ?? serverRows;
-  const { openEntry } = useAppUI();
-  const deleteEntry = useDeleteEntry();
-  const editTx = (row: TxRow) =>
-    openEntry(row.kind, {
-      id: row.id,
-      kind: row.kind,
-      amount: row.amount,
-      category: catOf(row),
-      sub: row.sub,
-      wallet: row.wallet,
-      date: row.occurred_on,
-      note: row.note ?? "",
-    });
+  const kept = useLocalRange(from, addDays(to, 1), serverRows) ?? serverRows;
+  // With what waits on this phone to be sent laid over (components/use-pending-rows).
+  const { rows, waiting } = usePendingRows(kept, from, addDays(to, 1));
+  const { edit: editTx, remove: removeTx } = useRowActions(waiting);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -326,7 +315,7 @@ export default function SearchClient({
                     {/* Tap or push right to edit; push left to delete (still asked first). */}
                     <SwipeRow
                       onEdit={() => editTx(it.row)}
-                      onDelete={() => deleteEntry(it.row.id)}
+                      onDelete={() => removeTx(it.row)}
                     >
                     <button
                       type="button"

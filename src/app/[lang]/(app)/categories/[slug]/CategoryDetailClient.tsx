@@ -8,14 +8,14 @@ import { IconByName } from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import CategoryForm from "@/components/CategoryForm";
 import SwipeRow from "@/components/SwipeRow";
-import { useDeleteEntry } from "@/components/use-delete-entry";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { catOf, change } from "@/lib/category-stats";
-import { bn, currentMonth, money, shortDate } from "@/lib/format";
+import { bn, currentMonth, money, monthRange, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { radioKeys } from "@/lib/radio-keys";
 import { useLocalEntries } from "@/lib/use-local-entries";
+import { usePendingRows, useRowActions } from "@/components/use-pending-rows";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 
 type View = "types" | "daily";
@@ -52,12 +52,14 @@ export default function CategoryDetailClient({
   days: number;
   today: number;
 }) {
-  const { openEntry, toast } = useAppUI();
-  const deleteEntry = useDeleteEntry();
+  const { toast } = useAppUI();
   // This category's entries in the month, from the copy kept on the phone when it is as new
   // (lib/use-local-entries; the server sends only this category's, the copy has the whole month).
-  const all = useLocalEntries(month ?? currentMonth(), serverRows);
+  const kept = useLocalEntries(month ?? currentMonth(), serverRows);
+  // With what waits on this phone to be sent laid over (components/use-pending-rows).
+  const { rows: all, waiting } = usePendingRows(kept, ...monthRange(month ?? currentMonth()));
   const rows = useMemo(() => all.filter((r) => r.kind === kind && catOf(r) === name), [all, kind, name]);
+  const rowActions = useRowActions(waiting);
   const catalog = useCatalog();
   const t = useT();
   const lang = useLang();
@@ -329,20 +331,10 @@ export default function CategoryDetailClient({
                 {d.rows.map((r) => {
                   const w = walletMeta(r.wallet);
                   const sub = catalog.subName(name, r.sub, lang);
-                  const edit = () =>
-                    openEntry(r.kind, {
-                      id: r.id,
-                      kind: r.kind,
-                      amount: r.amount,
-                      category: name,
-                      sub: r.sub,
-                      wallet: r.wallet,
-                      date: r.occurred_on,
-                      note: r.note ?? "",
-                    });
+                  const edit = () => rowActions.edit(r);
                   return (
                     // Tap or push right to edit; push left to delete (still asked first).
-                    <SwipeRow key={r.id} onEdit={edit} onDelete={() => deleteEntry(r.id)}>
+                    <SwipeRow key={r.id} onEdit={edit} onDelete={() => rowActions.remove(r)}>
                       <button type="button" onClick={edit} className="group flex w-full items-center gap-3 py-3 text-left">
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-slate-900">{r.note || label}</p>
