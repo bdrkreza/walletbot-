@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useT
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
+import { setKeptCopy } from "@/lib/page-copy";
 import { askForDailyWarm, pageSavedAt, warmPages } from "@/lib/offline-pages";
 import {
   absorbSent,
@@ -147,7 +148,10 @@ export default function OfflineSync() {
     const fromWorker = (e: MessageEvent) => {
       const type = e.data?.type;
       if (done) return;
-      if (type === "page-copy") setOnCopy(true);
+      if (type === "page-copy") {
+        setOnCopy(true);
+        setKeptCopy(true);
+      }
       else if (type === "page-copy-only") {
         // No connection after all: the offline bar says how old the copy is.
         done = true;
@@ -155,6 +159,7 @@ export default function OfflineSync() {
       } else if (type === "page-fresh") {
         done = true;
         setOnCopy(false);
+        setKeptCopy(false);
         startRefresh(() => router.refresh());
       }
     };

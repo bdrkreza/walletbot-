@@ -119,6 +119,14 @@ Key `lib/` modules:
   Background Sync when the app is closed, and notes the ids it sent for the app to take off. On an installed
   app it also asks for a daily Periodic Background Sync (`askForDailyWarm`, `lib/offline-pages.ts`)
   that keeps the main pages fresh offline.
+- `local-db.ts` (RxDB over IndexedDB, loaded on demand) + `use-local-entries.ts`: the account's
+  entries and categories kept on the phone. Home's month shows from that copy when it is as new as
+  the server's (opened offline or on the kept page: at once; else once it has synced). It is a
+  copy only: writes still go through the Server Actions, then `syncLocal` fetches rows changed
+  since (`updated_at`, kept by a trigger) and rows deleted since (`deleted_rows`, written by a
+  trigger, cleared after `TOMBSTONE_DAYS` by the cron). Raise `VERSION` when a collection's shape
+  changes: the old copy is dropped and fetched again. Logging out and the login page delete every
+  copy (`local-db-wipe.ts`); opening deletes other accounts' copies.
 - `devices.ts` + `components/DeviceCheck.tsx` + `device-actions.ts`: each browser keeps a random key
   (`walletbot:device`); on every app open it notes itself (`seenDevice`). A key the account had
   not seen, within `NEW_LOGIN_MS` of signing in (the JWT's `amr` time), while other phones were
@@ -180,6 +188,8 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
   (set amounts + `low_at`) and the `wallet_totals()` function.
 - `user_settings` (monthly budget, salary), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`), `installments`, `event_budgets`.
 - `transactions.receipt_path`: where the receipt's photo is in the private storage bucket `receipts` (`<user id>/<entry id>.jpg`; own folder only).
+- `deleted_rows` (notes of deleted `transactions` and `categories`, for the phone's copy; read only).
+  `transactions.updated_at` and `categories.updated_at` are kept by triggers, never set by the app.
 - `devices` (phones signed in: `device_key`, `label`, `session_id`, `last_seen_at`).
 - `chat_messages` (chat history and pending entry cards), `notifications` (bell), `push_subscriptions`
   (`claim_push_subscription()`; endpoints limited to known push hosts, `lib/push-hosts.ts`).
