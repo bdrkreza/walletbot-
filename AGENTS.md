@@ -98,7 +98,7 @@ src/
   components/                 shared client UI (see below)
   lib/                        domain logic and data access (see below)
 supabase/migrations/          timestamped SQL, applied with `npm run db:migrate`
-scripts/migrate.mjs           runs the Supabase CLI against SUPABASE_DB_URL
+scripts/migrate.mjs           applies new migrations to SUPABASE_DB_URL with `pg` (one transaction per file)
 scripts/make-icons.mjs        draws the app icons into public/icons
 public/sw.js                  service worker (hand-written, not generated)
 ```
