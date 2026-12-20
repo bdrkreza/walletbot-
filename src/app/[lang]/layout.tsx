@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Hind_Siliguri, Plus_Jakarta_Sans } from "next/font/google";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import AppSplash from "@/components/AppSplash";
 import { LangProvider } from "@/components/LangProvider";
 import KeyboardHints from "@/components/KeyboardHints";
@@ -69,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <KeyboardHints />
         <StatusBarColor />
         <LangProvider lang={lang}>{children}</LangProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
