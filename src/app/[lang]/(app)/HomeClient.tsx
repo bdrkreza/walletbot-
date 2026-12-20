@@ -14,7 +14,6 @@ import {
   CalendarRange,
   ChevronDown,
   ChevronRight,
-  CloudOff,
   Eye,
   EyeOff,
   FileText,
@@ -76,6 +75,7 @@ import { haptic } from "@/lib/haptic";
 import { deleteEntries, moveEntries } from "./entry-actions";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
 import { useLocalEntries } from "@/lib/use-local-entries";
+import WaitingBadge from "@/components/WaitingBadge";
 import { usePendingRows } from "@/components/use-pending-rows";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
@@ -927,12 +927,7 @@ export default function HomeClient({
                                   <span className="block truncate text-[13px] font-semibold text-slate-900">{title}</span>
                                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
                                     <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
-                                    {queued && (
-                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
-                                        <CloudOff className="h-3 w-3" aria-hidden="true" />
-                                        {t("অপেক্ষায়", "Waiting")}
-                                      </span>
-                                    )}
+                                    {queued && <WaitingBadge />}
                                     {r.note && sub && <span className="truncate">{sub}</span>}
                                   </span>
                                 </span>
@@ -951,12 +946,7 @@ export default function HomeClient({
                                 <p className="truncate text-[13px] font-semibold text-slate-900">{title}</p>
                                 <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
                                   <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
-                                  {queued && (
-                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
-                                      <CloudOff className="h-3 w-3" aria-hidden="true" />
-                                      {t("অপেক্ষায়", "Waiting")}
-                                    </span>
-                                  )}
+                                  {queued && <WaitingBadge />}
                                   {r.note && sub && <span className="truncate">{sub}</span>}
                                 </p>
                               </div>

@@ -15,6 +15,7 @@ import { bn, currentMonth, money, monthRange, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { radioKeys } from "@/lib/radio-keys";
 import { useLocalEntries } from "@/lib/use-local-entries";
+import WaitingBadge from "@/components/WaitingBadge";
 import { usePendingRows, useRowActions } from "@/components/use-pending-rows";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 
@@ -340,6 +341,7 @@ export default function CategoryDetailClient({
                           <p className="truncate text-sm font-semibold text-slate-900">{r.note || label}</p>
                           <span className="mt-0.5 flex items-center gap-1.5">
                             <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
+                            {waiting.has(r.id) && <WaitingBadge />}
                             {sub && <span className="truncate text-xs text-slate-500">{sub}</span>}
                           </span>
                         </div>

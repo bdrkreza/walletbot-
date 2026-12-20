@@ -22,6 +22,7 @@ import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
 import { focusOnOpen } from "@/lib/focus";
 import { useLocalRange } from "@/lib/use-local-entries";
+import WaitingBadge from "@/components/WaitingBadge";
 import { usePendingRows, useRowActions } from "@/components/use-pending-rows";
 
 type Kind = TxFilters["kind"];
@@ -327,8 +328,11 @@ export default function SearchClient({
                         <span className="block truncate text-[13px] font-semibold text-slate-900">
                           {it.row.note || catalog.subName(catOf(it.row), it.row.sub, lang) || nameIn(catOf(it.row), lang)}
                         </span>
-                        <span className="block truncate text-[11px] text-slate-500">
-                          {nameIn(catOf(it.row), lang)} · {walletLabel(walletMeta(it.row.wallet), lang)}
+                        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                          {waiting.has(it.row.id) && <WaitingBadge />}
+                          <span className="truncate">
+                            {nameIn(catOf(it.row), lang)} · {walletLabel(walletMeta(it.row.wallet), lang)}
+                          </span>
                         </span>
                       </span>
                       <span className={`font-num shrink-0 text-[13px] font-bold ${it.row.kind === "income" ? "text-emerald-600" : "text-rose-600"}`}>
