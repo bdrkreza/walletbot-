@@ -11,7 +11,8 @@ import { useLang, useT } from "@/components/LangProvider";
 import { bn as num } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import { parseAmountInput } from "@/lib/budget";
-import type { EntryType, ParsedEntry } from "@/lib/parse";
+import { ENTRY_TYPES, type EntryType } from "@/lib/entry-types";
+import type { ParsedEntry } from "@/lib/parse";
 import type { TxRow } from "@/lib/queries";
 import { useIsOffline } from "@/lib/use-offline";
 import { useSpeech } from "@/lib/useSpeech";
@@ -26,14 +27,17 @@ const TYPE_LABEL = (t: T): Record<EntryType, string> => ({
   income: t("আয়", "Income"),
   debt_lent: t("ধার দিয়েছি", "Lent"),
   debt_borrowed: t("ধার নিয়েছি", "Borrowed"),
+  debt_back: t("ফেরত পেলাম", "Got back"),
+  debt_repaid: t("শোধ করলাম", "Paid back"),
 });
-const ENTRY_TYPES: EntryType[] = ["expense", "income", "debt_lent", "debt_borrowed"];
 
-const isDebt = (t: EntryType) => t === "debt_lent" || t === "debt_borrowed";
+const isDebt = (t: EntryType) => t === "debt_lent" || t === "debt_borrowed" || t === "debt_back" || t === "debt_repaid";
+/** Money coming to the user: shown green. */
+const isIn = (t: EntryType) => t === "income" || t === "debt_lent" || t === "debt_back";
 const title = (e: ParsedEntry, t: T, lang: Lang) =>
   isDebt(e.type) ? e.person?.trim() || t("অজানা", "Unknown") : nameIn(e.category, lang);
 const colorOf = (e: ParsedEntry, catalog: Catalog) =>
-  isDebt(e.type) ? (e.type === "debt_lent" ? "#12805a" : "#c2432b") : catalog.colorFor(e.category);
+  isDebt(e.type) ? (isIn(e.type) ? "#12805a" : "#c2432b") : catalog.colorFor(e.category);
 
 type Phase = "idle" | "thinking" | "review" | "saving" | "done";
 
@@ -122,6 +126,13 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ entries, rawText: heard.text, source: heard.source, messageId: heard.messageId }),
       });
+      if (res.status === 422) {
+        // Turned away for what it holds (money paid back by someone with no open due): said as it is.
+        const why: { message?: string } = await res.json().catch(() => ({}));
+        setPhase("review");
+        setError(why.message || t("সেভ করা যায়নি।", "Couldn't save."));
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       const data: { saved: number; ids?: SavedIds; warnings?: string[] } = await res.json();
       if (data.warnings?.length) toast(`⚠ ${data.warnings.join(" · ")}`);
@@ -238,7 +249,7 @@ export default function VoiceClient({ dateLine, todayRows }: { dateLine: string;
                           {e.wallet ? ` · ${walletLabel(walletMeta(e.wallet), lang)}` : isDebt(e.type) ? ` · ${t("ওয়ালেটে নয়", "No wallet")}` : ""}
                         </p>
                       </div>
-                      <b className={`whitespace-nowrap text-[15px] ${e.type === "income" || e.type === "debt_lent" ? "text-[#12805A]" : "text-[#B42318]"}`}>
+                      <b className={`whitespace-nowrap text-[15px] ${isIn(e.type) ? "text-[#12805A]" : "text-[#B42318]"}`}>
                         {bnTaka(e.amount, lang)}
                       </b>
                       <button
@@ -373,7 +384,7 @@ function EntryEditor({
   function changeType(next: EntryType) {
     setType(next);
     if (isDebt(next)) setCategory("ধার");
-    else {
+    else if (next === "expense" || next === "income") {
       const list = catalog.names(next);
       if (!list.includes(category)) setCategory(list[0]);
     }

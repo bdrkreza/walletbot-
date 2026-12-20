@@ -65,7 +65,8 @@ Features (route → what it does):
   (`GROQ_API_KEY`, default `openai/gpt-oss-120b`), Gemini (`GEMINI_API_KEY`), Claude
   (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`, override with `ANTHROPIC_MODEL`). 9 s per provider.
   The chat's Groq call asks `reasoning_effort: "low"` (gpt-oss only): about a second sooner, as right
-  when tried. Each message sends some 3,000 tokens (the category list), and Groq's free plan allows
+  when tried; a message about a loan or a due (`DUE_WORDS`) asks "medium", since "low" read who owes
+  whom the wrong way round. Each message sends some 3,000 tokens (the category list), and Groq's free plan allows
   only a few a minute: past that the next provider answers, slower.
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
@@ -234,6 +235,10 @@ migration has run, as `queries.ts` does for optional columns.
    Validate every input on the server again; never trust the client's category, wallet or date.
 4. AI: client → `/api/parse` or `/api/receipt` → `guardAi` + allowlist → `parseEntries` → cards in
    the chat → the user confirms → `/api/entries` saves them all in one statement.
+   Money paid back (`debt_back`, `debt_repaid`, `lib/entry-types.ts`) makes no row: it settles the
+   person's open dues, oldest first, part of the last one if the money runs out (`lib/paybacks.ts`,
+   worked out before anything is saved; no such due, or more than is open, answers 422 with the
+   reason). The AI is sent the open dues (`openDuesText`) so it writes the name as they have it.
 
 ## Conventions (follow these)
 
