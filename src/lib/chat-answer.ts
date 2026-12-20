@@ -137,6 +137,17 @@ async function dues(supabase: SupabaseClient, q: ChatQuery, lang: Lang, t: T) {
   const lines: string[] = [];
   if (get.length) lines.push(`${t("পাবেন", "To get")} ${taka(sum(get), lang)}: ${people(get)}`);
   if (give.length) lines.push(`${t("দেবেন", "To pay")} ${taka(sum(give), lang)}: ${people(give)}`);
+  // One person, with dues both ways: where the two leave them (the dues screen can set them off).
+  if (q.person && get.length && give.length) {
+    const net = Math.round((sum(get) - sum(give)) * 100) / 100;
+    lines.push(
+      net === 0
+        ? t("সব মিলিয়ে: শোধবোধ", "In all: even")
+        : net > 0
+          ? t(`সব মিলিয়ে পাবেন ${taka(net, lang)}`, `In all they owe you ${taka(net, lang)}`)
+          : t(`সব মিলিয়ে দেবেন ${taka(-net, lang)}`, `In all you owe ${taka(-net, lang)}`),
+    );
+  }
   return lines.join("\n");
 }
 

@@ -7,9 +7,10 @@ import { budgetWarnings } from "@/lib/budget-alert";
 import { lowBalanceWarnings } from "@/lib/low-balance";
 import { actionLang, actionT } from "@/lib/i18n-action";
 import type { T } from "@/lib/i18n";
-import { missingColumn, writeTx } from "@/lib/queries";
+import { getOpenDebts, missingColumn, writeTx } from "@/lib/queries";
+import { planPaybacks } from "@/lib/paybacks";
 import { isWallet } from "@/lib/wallets";
-import { bn } from "@/lib/format";
+import { bn, money } from "@/lib/format";
 import { nameIn } from "@/lib/categories";
 import { conflictWith } from "@/lib/offline-conflict";
 
@@ -478,4 +479,49 @@ export async function deleteDebtById(id: string): Promise<ActionResult> {
   if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
   refreshAll();
   return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+}
+
+/**
+ * Someone owes me and I owe them too (200 to them, 100 to me): the two are set against each other,
+ * as people square up, without money changing hands. As much as the smaller side is settled on
+ * both sides, oldest first, part of the last one where it runs out (the rest stays open, as when a
+ * due is paid in part); no wallet moves. The person as the dues screen groups them: the same name,
+ * whatever its case or spacing.
+ */
+export async function offsetDues(person: string): Promise<ActionResult> {
+  const t = await actionT();
+  const plain = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const name = typeof person === "string" ? person.trim().slice(0, 60) : "";
+  if (!name) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  const supabase = await createClient();
+  let open;
+  try {
+    open = (await getOpenDebts(supabase)).filter((d) => plain(d.person) === plain(name)).map((d) => ({ ...d, person: name }));
+  } catch {
+    return failed(t);
+  }
+  const sum = (dir: "lent" | "borrowed") => open.filter((d) => d.direction === dir).reduce((s, d) => s + d.amount, 0);
+  const amount = Math.round(Math.min(sum("lent"), sum("borrowed")) * 100) / 100;
+  if (amount < 0.005) return { ok: false, message: t(`${name}-এর সাথে দুদিকে খোলা হিসাব নেই: কাটাকাটির কিছু নেই।`, `Nothing is open both ways with ${name}: nothing to set off.`) };
+
+  const side = (type: "debt_back" | "debt_repaid") => ({ type, amount, person: name, category: "ধার", note: "", date: "" });
+  const plan = planPaybacks(open, [side("debt_back"), side("debt_repaid")], t);
+  if ("error" in plan) return { ok: false, message: plan.error };
+  let failedSteps = 0;
+  for (const step of plan.steps) {
+    const res = await (step.whole ? setDebtSettled(step.id, true, null) : settleDebtPart(step.id, step.paid, null)).catch(() => null);
+    if (!res?.ok) failedSteps++;
+  }
+  refreshAll();
+  if (failedSteps) return { ok: false, message: t("কাটাকাটি পুরোটা হয়নি: হিসাবগুলো দেখে নিন।", "The set-off didn't go through in full: check the dues.") };
+  const left = Math.round((sum("lent") - sum("borrowed")) * 100) / 100;
+  return {
+    ok: true,
+    message:
+      left === 0
+        ? t(`${name}-এর সাথে ${money(amount)} কাটাকাটি হলো: শোধবোধ`, `Set off ${money(amount)} with ${name}: you're even`)
+        : left > 0
+          ? t(`${name}-এর সাথে ${money(amount)} কাটাকাটি হলো: এখন পাবেন ${money(left)}`, `Set off ${money(amount)} with ${name}: they now owe you ${money(left)}`)
+          : t(`${name}-এর সাথে ${money(amount)} কাটাকাটি হলো: এখন দেবেন ${money(-left)}`, `Set off ${money(amount)} with ${name}: you now owe ${money(-left)}`),
+  };
 }

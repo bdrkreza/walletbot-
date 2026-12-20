@@ -1,7 +1,7 @@
 "use client";
 
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
-import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Send, Split, Trash2, Users } from "lucide-react";
+import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Send, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -17,7 +17,7 @@ import type { T } from "@/lib/i18n";
 import { dueState, type DueState } from "@/lib/dues";
 import type { DebtRow } from "@/lib/queries";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
-import { deleteDebtById, setDebtSettled, settleDebtPart } from "../entry-actions";
+import { deleteDebtById, offsetDues, setDebtSettled, settleDebtPart } from "../entry-actions";
 import { parseAmountInput } from "@/lib/budget";
 import { safeAction } from "@/lib/safe-action";
 import EditDebtForm from "../entries/debt-edit/EditDebtForm";
@@ -101,6 +101,35 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
     const total = net === 0 ? t("সব মিলিয়ে: শোধবোধ", "In all: even") : net > 0 ? t(`সব মিলিয়ে আমি পাবো: ${money(net)}`, `In all you owe me: ${money(net)}`) : t(`সব মিলিয়ে আমি দেবো: ${money(-net)}`, `In all I owe you: ${money(-net)}`);
     return [t(`${name}, আমাদের হিসাব:`, `${name}, our account:`), ...open.map(line), total].join("\n");
   };
+
+  /** With someone who owes me and whom I owe too: where the two leave us. */
+  const netText = (lent: number, borrowed: number) => {
+    const net = Math.round((lent - borrowed) * 100) / 100;
+    return net === 0
+      ? t("সব মিলিয়ে: শোধবোধ", "In all: even")
+      : net > 0
+        ? t(`সব মিলিয়ে পাবেন ${money(net)}`, `In all they owe you ${money(net)}`)
+        : t(`সব মিলিয়ে দেবেন ${money(-net)}`, `In all you owe ${money(-net)}`);
+  };
+  /** Setting the two sides against each other (offsetDues), asked first: it settles dues on both. */
+  function askOffset(name: string, lent: number, borrowed: number) {
+    const both = Math.min(lent, borrowed);
+    confirm({
+      title: t("কাটাকাটি করবেন?", "Set these off?"),
+      message: t(
+        `${name} আপনাকে দেবে ${money(lent)}, আপনি দেবেন ${money(borrowed)}। দুদিক থেকে ${money(both)} মিটে যাবে, পুরনোগুলো আগে; কোনো ওয়ালেটে টাকা ঢুকবে বা বেরোবে না। ${netText(lent, borrowed)}।`,
+        `${name} owes you ${money(lent)} and you owe ${money(borrowed)}. ${money(both)} is settled on both sides, oldest first; no wallet moves. ${netText(lent, borrowed)}.`,
+      ),
+      confirmLabel: t("হ্যাঁ, কাটাকাটি করুন", "Yes, set off"),
+      onConfirm: async () => {
+        // It cuts dues on the server (a part settled, the rest a new due): only with a connection.
+        if (!navigator.onLine) return toast(t("কাটাকাটি করতে নেট লাগবে", "Setting off needs a connection"));
+        const res = await safeAction(() => offsetDues(name), t);
+        haptic(res.ok ? "success" : "error");
+        toast(res.message);
+      },
+    });
+  }
 
   const list = useMemo(() => debts.filter((d) => filter === "all" || d.direction === filter), [debts, filter]);
   /** One card a due, or one row a person with their dues under it. */
@@ -237,12 +266,12 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
       return byPerson
         .filter((g) => g[dir] > 0)
         .sort((a, b) => b[dir] - a[dir])
-        .map((g) => ({ key: g.key, name: g.name, amount: g[dir], dues: g.dues.filter((d) => d.direction === dir || g[other] === 0) }));
+        .map((g) => ({ key: g.key, name: g.name, amount: g[dir], lent: g.lent, borrowed: g.borrowed, dues: g.dues.filter((d) => d.direction === dir || g[other] === 0) }));
     };
     const total = (rows: { amount: number }[]) => rows.reduce((s, r) => s + r.amount, 0);
     const toGet = side("lent");
     const toPay = side("borrowed");
-    const done = byPerson.filter((g) => !g.lent && !g.borrowed).map((g) => ({ key: g.key, name: g.name, amount: 0, dues: g.dues }));
+    const done = byPerson.filter((g) => !g.lent && !g.borrowed).map((g) => ({ key: g.key, name: g.name, amount: 0, lent: 0, borrowed: 0, dues: g.dues }));
     return [
       { key: "lent", label: t("যাদের কাছে পাবো", "They owe me"), tone: "text-emerald-700", avatar: "bg-emerald-50 text-emerald-700", rows: toGet, total: total(toGet) },
       { key: "borrowed", label: t("যাদের দেবো", "I owe them"), tone: "text-rose-700", avatar: "bg-rose-50 text-rose-700", rows: toPay, total: total(toPay) },
@@ -577,9 +606,11 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-bold text-slate-900">{r.name}</span>
                             <span className="block truncate text-[11px] text-slate-500">
-                              {openCount
-                                ? t(`${bn(openCount, lang)}টি বাকি`, `${openCount} open`)
-                                : t(`${bn(r.dues.length, lang)}টি পরিশোধিত`, `${r.dues.length} settled`)}
+                              {r.lent > 0 && r.borrowed > 0
+                                ? netText(r.lent, r.borrowed)
+                                : openCount
+                                  ? t(`${bn(openCount, lang)}টি বাকি`, `${openCount} open`)
+                                  : t(`${bn(r.dues.length, lang)}টি পরিশোধিত`, `${r.dues.length} settled`)}
                             </span>
                           </span>
                           {r.amount > 0 && <span className={`font-num shrink-0 text-sm font-extrabold ${s.tone}`}>{money(r.amount)}</span>}
@@ -588,6 +619,19 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
                         {isOpen && (
                           <div className="border-t border-slate-100 bg-slate-50 py-1.5">
                             {dueSteps(r.dues)}
+                            {r.lent > 0 && r.borrowed > 0 && (
+                              <div className="px-3.5 pt-1">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => askOffset(r.name, r.lent, r.borrowed)}
+                                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-xs font-bold text-white disabled:opacity-60"
+                                >
+                                  <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {t(`কাটাকাটি করুন: ${money(Math.min(r.lent, r.borrowed))}`, `Set off ${money(Math.min(r.lent, r.borrowed))}`)}
+                                </button>
+                              </div>
+                            )}
                             {openCount > 0 && (
                               <div className="px-3.5 pb-1.5 pt-1">
                                 <button
