@@ -19,9 +19,10 @@ export default function ChatPage() {
 
 async function Chat() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Only the name is needed: read from the login itself (checked here), not fetched from the
+  // auth server before anything else could load.
+  const { data: auth } = await supabase.auth.getClaims();
+  const user = auth?.claims ?? null;
 
   // A history failure (e.g. table not created yet) shouldn't take the whole chat down.
   let history: HistoryMsg[] = [];

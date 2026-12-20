@@ -4,12 +4,16 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { currentMonth, isMonth, todayDhaka } from "@/lib/format";
 import { getTransactions } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import CalendarClient from "./CalendarClient";
+import CalendarClient, { CalendarRecall } from "./CalendarClient";
 
 export default function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="calendar" />}>
+      <Suspense fallback={
+          <CalendarRecall>
+            <PageSkeleton variant="calendar" />
+          </CalendarRecall>
+        }>
         <Calendar searchParams={searchParams} />
       </Suspense>
     </PageTransition>

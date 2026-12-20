@@ -15,9 +15,10 @@ export interface AutoAdded {
 /** Called once per visit from the app shell; adds this month's salary and repeating entries when due. */
 export async function applyAutoSalary(): Promise<AutoAdded> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Checked on the server itself (the login's signature), without asking the auth server: this
+  // runs on every app open, and that round trip was time the user waited for nothing.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims.sub ? { id: data.claims.sub } : null;
   if (!user) return { added: null, recurring: 0 };
 
   const [salary, recurring] = await Promise.all([

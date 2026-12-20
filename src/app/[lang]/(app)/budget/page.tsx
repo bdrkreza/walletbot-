@@ -6,14 +6,18 @@ import { getCatalog } from "@/lib/custom-categories";
 import { currentMonth, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
 import { getLang } from "@/lib/i18n-server";
 import { getBudgets, getSettings, getTransactions, type TxRow } from "@/lib/queries";
-import BudgetClient, { type BudgetRow } from "./BudgetClient";
+import BudgetClient, { BudgetRecall, type BudgetRow } from "./BudgetClient";
 
 type Params = Promise<{ m?: string }>;
 
 export default function BudgetPage({ searchParams }: { searchParams: Params }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="budget" />}>
+      <Suspense fallback={
+          <BudgetRecall>
+            <PageSkeleton variant="budget" />
+          </BudgetRecall>
+        }>
         <Budget searchParams={searchParams} />
       </Suspense>
     </PageTransition>

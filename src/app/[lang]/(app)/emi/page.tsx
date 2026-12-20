@@ -4,12 +4,16 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
 import { getInstallments } from "@/lib/installments";
 import { createClient } from "@/lib/supabase/server";
-import EmiClient from "./EmiClient";
+import EmiClient, { EmiRecall } from "./EmiClient";
 
 export default function EmiPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="emi" />}>
+      <Suspense fallback={
+          <EmiRecall>
+            <PageSkeleton variant="emi" />
+          </EmiRecall>
+        }>
         <Emi />
       </Suspense>
     </PageTransition>

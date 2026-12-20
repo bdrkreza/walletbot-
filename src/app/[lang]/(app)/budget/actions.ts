@@ -88,9 +88,9 @@ export async function saveSalary(amount: number | null, day: number): Promise<Sa
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // The login checked here (its signature), without a round trip to the auth server.
+  const { data: auth } = await supabase.auth.getClaims();
+  const user = auth?.claims.sub ? { id: auth.claims.sub } : null;
   if (!user) return { ok: false, message: t("আবার লগইন করুন।", "Please log in again.") };
   const settings = await getSettings(supabase);
   if (settings.missing) return { ok: false, message: NEED_SQL(t) };

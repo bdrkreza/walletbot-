@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -26,7 +27,7 @@ const yearHref = (y: number, thisYear: number) => (y === thisYear ? "/year" : `/
 const compact = (n: number) => (n >= 100_000 ? `৳${(n / 100_000).toFixed(1)}L` : n >= 1000 ? `৳${Math.round(n / 1000)}k` : `৳${Math.round(n)}`);
 
 /** The year in numbers: totals, month by month, and where the money went. */
-export default function YearClient({ year, thisYear, rows: serverRows }: { year: number; thisYear: number; rows: TxRow[] }) {
+function YearView({ year, thisYear, rows: serverRows }: { year: number; thisYear: number; rows: TxRow[] }) {
   // The year's entries, from the copy kept on the phone when it is as new (lib/use-local-entries).
   const kept = useLocalRange(`${year}-01-01`, `${year + 1}-01-01`, serverRows) ?? serverRows;
   // With what waits on this phone to be sent laid over (components/use-pending-rows).
@@ -256,4 +257,15 @@ export default function YearClient({ year, thisYear, rows: serverRows }: { year:
       </div>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function YearClient(props: import("react").ComponentProps<typeof YearView>) {
+  useRememberScreen("year", props);
+  return <YearView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function YearRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="year" fallback={children} view={(props: import("react").ComponentProps<typeof YearView>) => <YearView {...props} />} />;
 }

@@ -4,12 +4,16 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { getRecurring } from "@/lib/recurring";
 import { createClient } from "@/lib/supabase/server";
 import { todayDhaka } from "@/lib/format";
-import RecurringClient from "./RecurringClient";
+import RecurringClient, { RecurringRecall } from "./RecurringClient";
 
 export default function RecurringPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="recurring" />}>
+      <Suspense fallback={
+          <RecurringRecall>
+            <PageSkeleton variant="recurring" />
+          </RecurringRecall>
+        }>
         <RecurringList />
       </Suspense>
     </PageTransition>

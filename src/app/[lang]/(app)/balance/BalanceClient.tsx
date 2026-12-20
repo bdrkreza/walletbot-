@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, TrendingDown, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -27,7 +28,7 @@ function ticks(lo: number, hi: number) {
   return [start, start + step, start + 2 * step, ...(start + 2 * step < hi ? [start + 3 * step] : [])];
 }
 
-export default function BalanceClient({ days, points, tracked }: { days: number; points: { date: string; balance: number }[]; tracked: boolean }) {
+function BalanceView({ days, points, tracked }: { days: number; points: { date: string; balance: number }[]; tracked: boolean }) {
   const t = useT();
   const lang = useLang();
   const [hover, setHover] = useState<number | null>(null);
@@ -190,4 +191,15 @@ export default function BalanceClient({ days, points, tracked }: { days: number;
       </p>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function BalanceClient(props: import("react").ComponentProps<typeof BalanceView>) {
+  useRememberScreen("balance", props);
+  return <BalanceView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function BalanceRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="balance" fallback={children} view={(props: import("react").ComponentProps<typeof BalanceView>) => <BalanceView {...props} />} />;
 }

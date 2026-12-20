@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarClock, ChevronRight, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useState, useTransition } from "react";
@@ -29,7 +30,7 @@ function nextDate(r: Pick<Recurring, "day" | "lastMonth">, today: string) {
   return r.lastMonth !== month && today <= thisMonth ? thisMonth : salaryDate(shiftMonth(month, 1), r.day);
 }
 
-export default function RecurringClient({ items, missing, today }: { items: Recurring[]; missing: boolean; today: string }) {
+function RecurringView({ items, missing, today }: { items: Recurring[]; missing: boolean; today: string }) {
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
@@ -344,4 +345,15 @@ function RecurringSheet({
       </form>
     </Sheet>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function RecurringClient(props: import("react").ComponentProps<typeof RecurringView>) {
+  useRememberScreen("recurring", props);
+  return <RecurringView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function RecurringRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="recurring" fallback={children} view={(props: import("react").ComponentProps<typeof RecurringView>) => <RecurringView {...props} />} />;
 }

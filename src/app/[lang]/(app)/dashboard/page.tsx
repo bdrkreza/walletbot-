@@ -7,14 +7,18 @@ import { getLang } from "@/lib/i18n-server";
 import { getTransactionsBetween, type TxRow } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { summarizeRows } from "@/lib/dashboard-summary";
-import AnalyticsClient, { type AnalyticsData, type Preset } from "./AnalyticsClient";
+import AnalyticsClient, { AnalyticsRecall, type AnalyticsData, type Preset } from "./AnalyticsClient";
 
 type Params = Promise<{ m?: string; from?: string; to?: string }>;
 
 export default function DashboardPage({ searchParams }: { searchParams: Params }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="dashboard" />}>
+      <Suspense fallback={
+          <AnalyticsRecall>
+            <PageSkeleton variant="dashboard" />
+          </AnalyticsRecall>
+        }>
         <Dashboard searchParams={searchParams} />
       </Suspense>
     </PageTransition>

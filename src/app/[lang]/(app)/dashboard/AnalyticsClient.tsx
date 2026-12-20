@@ -1,5 +1,6 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { BarChart3, CalendarDays, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -62,7 +63,7 @@ function rangeLabel(start: string, end: string, today: string, lang: Lang) {
   return `${from} – ${shortDate(end, lang)}${year(end)}`;
 }
 
-export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
+function AnalyticsView({ data }: { data: AnalyticsData }) {
   const t = useT();
   const lang = useLang();
   const router = useRouter();
@@ -437,4 +438,15 @@ function AiSummary({ start, end }: { start: string; end: string }) {
       ) : null}
     </section>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function AnalyticsClient(props: import("react").ComponentProps<typeof AnalyticsView>) {
+  useRememberScreen("dashboard", props);
+  return <AnalyticsView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function AnalyticsRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="dashboard" fallback={children} view={(props: import("react").ComponentProps<typeof AnalyticsView>) => <AnalyticsView {...props} />} />;
 }

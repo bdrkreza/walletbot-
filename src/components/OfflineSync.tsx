@@ -25,7 +25,6 @@ import {
   unlive,
   type QueuedItem,
 } from "@/lib/offline-queue";
-import { createClient } from "@/lib/supabase/client";
 import { useIsOffline } from "@/lib/use-offline";
 import { useAppUI } from "./AppUI";
 import { AI_PATHS } from "./HeaderBar";
@@ -119,8 +118,18 @@ export default function OfflineSync() {
     void sessionUserId().then(setMe);
   }, [offline]);
   useEffect(() => {
-    const { data } = createClient().auth.onAuthStateChange(() => void sessionUserId().then(setMe));
-    return () => data.subscription.unsubscribe();
+    // The Supabase library loaded after the screen is up (it is the app's biggest piece).
+    let stop: (() => void) | undefined;
+    let live = true;
+    void import("@/lib/supabase/client").then(({ createClient }) => {
+      if (!live) return;
+      const { data } = createClient().auth.onAuthStateChange(() => void sessionUserId().then(setMe));
+      stop = () => data.subscription.unsubscribe();
+    });
+    return () => {
+      live = false;
+      stop?.();
+    };
   }, []);
 
   useEffect(() => {

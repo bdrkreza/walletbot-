@@ -280,6 +280,15 @@ migration has run, as `queries.ts` does for optional columns.
   becomes an ordinary waiting item (`unlive`). A screen visited in the last 3 minutes opens from
   the client cache (`staleTimes.dynamic`), and `PageSkeleton` fades in only after 450 ms
   (`.skeleton-late`). Background refreshes say nothing on screen.
+  The main screens remember what they last showed (`lib/remembered-screens.tsx`): each client
+  file's default export wraps its view with `useRememberScreen`, and exports a `…Recall` that the
+  page's `<Suspense fallback>` puts around its `PageSkeleton`, so the screen is drawn at once from
+  the kept props and the fresh ones replace them. Only a screen's plain view (no query) is kept,
+  per account, wiped on logout and on the login page. A new main screen does the same.
+- Speed rules: on the server, use `auth.getClaims()` (checked locally, the project signs with an
+  ES256 key) and not `auth.getUser()` (a round trip to the auth server) unless the full, fresh
+  user is needed (the account page). Code that runs on every screen loads the Supabase browser
+  library with `import()`, not at the top: it is the app's biggest piece.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). An edit or
   delete of a saved entry made offline waits too (`keepChange`: one per entry, an "entry" item with
   `input.id` or a "delete" item) with `base`, the entry's `updated_at` as the phone saw it; the server
