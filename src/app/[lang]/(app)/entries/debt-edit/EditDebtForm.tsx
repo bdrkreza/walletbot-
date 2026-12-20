@@ -47,6 +47,7 @@ export default function EditDebtForm({
   onDone,
   onCancel,
   onOffline,
+  keepAlways = false,
 }: {
   debt: DebtDefaults;
   onDone?: () => void;
@@ -56,6 +57,8 @@ export default function EditDebtForm({
    * (the form is done), false to send it to the server as usual.
    */
   onOffline?: (set: DebtSet) => boolean;
+  /** Kept through onOffline online too: a due made on this phone that the server doesn't have yet. */
+  keepAlways?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -67,7 +70,7 @@ export default function EditDebtForm({
   // Offline, the change is checked here as the server would, then kept (onOffline).
   function submit(form: FormData) {
     setOfflineError("");
-    if (!onOffline || navigator.onLine) return action(form);
+    if (!onOffline || (navigator.onLine && !keepAlways)) return action(form);
     const text = (key: string) => {
       const v = form.get(key);
       return typeof v === "string" ? v : "";

@@ -17,6 +17,8 @@ import type { WalletTotals } from "@/lib/queries";
 import { radioKeys } from "@/lib/radio-keys";
 import { WALLETS, walletLabel } from "@/lib/wallets";
 import { runOrKeep } from "@/lib/offline-run";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyWorth } from "@/lib/waiting-apply";
 
 export interface Asset {
   id: string;
@@ -248,10 +250,15 @@ function AssetSheet({ asset, onClose, onSaved }: { asset: Asset | null; onClose:
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function WorthClient(props: import("react").ComponentProps<typeof WorthView>) {
   useRememberScreen("worth", props);
-  return <WorthView {...props} />;
+  return <WorthShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function WorthRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="worth" fallback={children} view={(props: import("react").ComponentProps<typeof WorthView>) => <WorthView {...props} />} />;
+  return <Recall screen="worth" fallback={children} view={(props: import("react").ComponentProps<typeof WorthView>) => <WorthShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function WorthShown(props: import("react").ComponentProps<typeof WorthView>) {
+  return <WorthView {...useWaitingItems(props, applyWorth)} />;
 }

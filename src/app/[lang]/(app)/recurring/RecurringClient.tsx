@@ -20,6 +20,8 @@ import { salaryDate } from "@/lib/salary";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyRecurring } from "@/lib/waiting-apply";
 
 const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
 
@@ -351,10 +353,15 @@ function RecurringSheet({
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function RecurringClient(props: import("react").ComponentProps<typeof RecurringView>) {
   useRememberScreen("recurring", props);
-  return <RecurringView {...props} />;
+  return <RecurringShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function RecurringRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="recurring" fallback={children} view={(props: import("react").ComponentProps<typeof RecurringView>) => <RecurringView {...props} />} />;
+  return <Recall screen="recurring" fallback={children} view={(props: import("react").ComponentProps<typeof RecurringView>) => <RecurringShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function RecurringShown(props: import("react").ComponentProps<typeof RecurringView>) {
+  return <RecurringView {...useWaitingItems(props, applyRecurring)} />;
 }

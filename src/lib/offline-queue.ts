@@ -241,7 +241,7 @@ export function unlive() {
  * a later one is laid over it (settled, then its amount changed: both), a delete replaces it, and
  * it keeps its place in line and `base`, the time the due was first seen at.
  */
-export async function keepDebtChange(change: DebtChange, base: string) {
+export async function keepDebtChange(change: DebtChange, base: string, live = false) {
   const items = readQueue();
   const earlier = items.find((x): x is QueuedItem & { kind: "debt" } => x.kind === "debt" && x.input.id === change.id);
   if (earlier) {
@@ -250,7 +250,7 @@ export async function keepDebtChange(change: DebtChange, base: string) {
     return;
   }
   const owner = (await sessionUserId()) ?? undefined;
-  write([...items, { kind: "debt", input: change, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
+  write([...items, { kind: "debt", input: change, id: crypto.randomUUID(), at: Date.now(), owner, base, ...(live ? { live } : {}) } as QueuedItem]);
 }
 
 /** Keeps the delete of a saved transfer to send once back online (once per transfer). */

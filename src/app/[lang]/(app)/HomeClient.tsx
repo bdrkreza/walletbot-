@@ -62,7 +62,7 @@ import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { hideMoney, subscribeHideMoney } from "@/lib/hide-money";
 import { notifyOnce } from "@/lib/notify";
-import { dequeue, keepTransferDelete, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
+import { dequeue, keepTransferDelete, readQueue, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
 import { matchesQuery } from "@/lib/tx-match";
 import type { Unusual } from "@/lib/unusual";
 import type { MonthSummary } from "@/lib/month-summary";
@@ -78,6 +78,8 @@ import { useScrollShrink } from "@/lib/use-scroll-shrink";
 import { useLocalEntries } from "@/lib/use-local-entries";
 import WaitingBadge from "@/components/WaitingBadge";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyHome } from "@/lib/waiting-apply";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -351,6 +353,13 @@ function HomeView({
         : t("আপনি কি নিশ্চিতভাবে এটি মুছতে চান?", "Are you sure you want to delete this?"),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
       onConfirm: async () => {
+        // One still waiting to be sent: taken off this phone, with a moment to take it back.
+        const waiting = readQueue().find((q) => q.kind === "transfer" && q.id === x.id);
+        if (waiting) {
+          dequeue(waiting.id);
+          haptic("delete");
+          return toast(t("ট্রান্সফার মুছে ফেলা হয়েছে", "Transfer deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(waiting) });
+        }
         // Without a connection: kept, and deleted once back online if nobody changed it meanwhile.
         if (!navigator.onLine && x.updated_at) {
           void keepTransferDelete({ id: x.id, from: x.from, to: x.to, amount: x.amount, fee: x.fee, date: x.occurred_on }, x.updated_at);
@@ -1168,10 +1177,15 @@ function SpentTile({ label, value, href }: { label: string; value: string; href:
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function HomeClient(props: import("react").ComponentProps<typeof HomeView>) {
   useRememberScreen("home", props);
-  return <HomeView {...props} />;
+  return <HomeShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function HomeRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="home" fallback={children} view={(props: import("react").ComponentProps<typeof HomeView>) => <HomeView {...props} />} />;
+  return <Recall screen="home" fallback={children} view={(props: import("react").ComponentProps<typeof HomeView>) => <HomeShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function HomeShown(props: import("react").ComponentProps<typeof HomeView>) {
+  return <HomeView {...useWaitingItems(props, applyHome)} />;
 }

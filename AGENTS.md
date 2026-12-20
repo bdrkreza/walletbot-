@@ -64,6 +64,9 @@ Features (route → what it does):
 - LLMs via `lib/parse.ts`, tried in order, first configured one that answers wins: Groq
   (`GROQ_API_KEY`, default `openai/gpt-oss-120b`), Gemini (`GEMINI_API_KEY`), Claude
   (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`, override with `ANTHROPIC_MODEL`). 9 s per provider.
+  The chat's Groq call asks `reasoning_effort: "low"` (gpt-oss only): about a second sooner, as right
+  when tried. Each message sends some 3,000 tokens (the category list), and Groq's free plan allows
+  only a few a minute: past that the next provider answers, slower.
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
 - Speed on real phones: Vercel Speed Insights (`components/Vitals.tsx`, in `[lang]/layout.tsx`; the URL is sent
@@ -276,8 +279,11 @@ migration has run, as `queries.ts` does for optional columns.
     the keyboard. Only fields that need autofill (login's email and password) name their own.
 - **The app never looks like it is loading.** A new or changed expense/income, a deleted
   entry, a new due, a new transfer and every `runOrKeep` change go through the offline queue even
-  online, as `live` items: the sheet closes at once, entries show on the list at once
-  (`usePendingRows`; the rest once saved, `OfflineSync` then refreshes the screen), and `OfflineSync` saves it a moment later without a
+  online, as `live` items: the sheet closes at once and the change is on the screen at once
+  (entries: `usePendingRows`; the rest: `useWaitingItems(props, applyX)`, `components/use-waiting-items.ts`,
+  with one `apply…` per screen in `lib/waiting-apply.ts`, laid so a change already in the server's
+  figures adds nothing twice; what was just sent stays laid over until the fresh figures come,
+  `lib/sent-items.ts`; a screen with a new kind of waiting change adds it there), and `OfflineSync` saves it a moment later without a
   bar or a "waiting" mark (`WaitingBadge` hides live items while online); what can't be sent
   becomes an ordinary waiting item (`unlive`). A screen visited in the last 3 minutes opens from
   the client cache (`staleTimes.dynamic`), and `PageSkeleton` fades in only after 450 ms
@@ -303,7 +309,8 @@ migration has run, as `queries.ts` does for optional columns.
   and the change is dropped with a message. Rows carry `updated_at` (`TxRow`, `EditableTx.updated`) for this. Dues and
   transfers work the same way: a due's settle, reopen, edit or delete made offline is one waiting
   "debt" item per due (`keepDebtChange`, sent with `changeDebt`; paying part of a due needs a
-  connection), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
+  connection; a due made on the phone and not saved yet is deleted off the phone, and changed with
+  base `"fresh"`, online too, waiting behind it), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
   with `base`). `useWaitingDebts` and `useWaitingTransfers` lay them over the server's rows. The other screens'
   changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets)
   go through `runOrKeep` (`lib/offline-run.ts`): always an "action" item with the action's name

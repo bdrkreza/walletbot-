@@ -17,6 +17,8 @@ import type { T } from "@/lib/i18n";
 import type { SaveBudgetResult } from "./actions";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
+import { useWaitingItems } from "@/components/use-waiting-items";
+import { applyBudget } from "@/lib/waiting-apply";
 
 export interface BudgetRow {
   name: string;
@@ -925,10 +927,15 @@ function EditSheet({
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function BudgetClient(props: import("react").ComponentProps<typeof BudgetView>) {
   useRememberScreen("budget", props);
-  return <BudgetView {...props} />;
+  return <BudgetShown {...props} />;
 }
 
 /** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
 export function BudgetRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="budget" fallback={children} view={(props: import("react").ComponentProps<typeof BudgetView>) => <BudgetView {...props} />} />;
+  return <Recall screen="budget" fallback={children} view={(props: import("react").ComponentProps<typeof BudgetView>) => <BudgetShown {...props} />} />;
+}
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function BudgetShown(props: import("react").ComponentProps<typeof BudgetView>) {
+  return <BudgetView {...useWaitingItems(props, applyBudget)} />;
 }

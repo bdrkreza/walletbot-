@@ -30,6 +30,7 @@ import { useAppUI } from "./AppUI";
 import { AI_PATHS } from "./HeaderBar";
 import { useLang, useT } from "./LangProvider";
 import OfflineQueueSheet from "./OfflineQueueSheet";
+import { noteSent } from "@/lib/sent-items";
 
 /** Sends at most one tab's worth at a time: other tabs leave it to the one sending, and the
  * service worker (public/sw.js, same name) waits for it. */
@@ -247,6 +248,8 @@ export default function OfflineSync() {
                         : await saveTransfer({ ...item.input, clientId: item.id });
             if (res.ok) {
               dequeue(item.id);
+              // Stays on the screen until its fresh figures are in (lib/sent-items).
+              if (item.kind === "action" || item.kind === "transfer" || (item.kind === "entry" && item.input.mode === "due")) noteSent(item);
               if (item.live) {
                 liveSent++;
                 if (item.kind !== "entry" || item.input.mode === "due") liveUnshown = true;

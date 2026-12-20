@@ -1,7 +1,7 @@
 import { haptic } from "./haptic";
 import type { T } from "./i18n";
 import { CREATES, type OFFLINE_ACTIONS, type OfflineActionName } from "./offline-actions";
-import { enqueue, readQueue, type ActionCall } from "./offline-queue";
+import { enqueue } from "./offline-queue";
 import { safeAction } from "./safe-action";
 
 type Result = { ok: boolean; message: string; retry?: boolean; conflict?: boolean };
@@ -36,10 +36,6 @@ export async function runOrKeep<N extends OfflineActionName>(
   };
 }
 
-/** The changes of that name still waiting for one thing (its id first among what they were given). */
-export function waitingCalls(name: OfflineActionName, id: string): ActionCall[] {
-  return readQueue().flatMap((x) => (x.kind === "action" && x.input.name === name && x.input.args[0] === id ? [x.input] : []));
-}
 
 /**
  * For a change that can't wait (categories, splitting a bill: what they make is used at once):

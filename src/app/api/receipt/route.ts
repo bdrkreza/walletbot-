@@ -17,10 +17,11 @@ const MAX_BASE64 = 4_000_000;
 /** A photo of a receipt, bill or payment screenshot, turned into entries to confirm, like /api/parse. */
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  // Checked on this server (the project signs with an ES256 key): no trip to the auth server.
+  const { data: auth } = await supabase.auth.getClaims();
+  const claims = auth?.claims;
+  if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const user = { email: typeof claims.email === "string" ? claims.email : null };
 
   const body = await request.json().catch(() => null);
   const image = typeof body?.image === "string" ? body.image : "";
