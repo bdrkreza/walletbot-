@@ -3,14 +3,17 @@
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarHeart, Hash, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
-import type { EventBudget } from "@/lib/events";
+import { byCategory, eventRows, type EventBudget } from "@/lib/events";
+import type { TxRow } from "@/lib/queries";
+import { useLocalRange } from "@/lib/use-local-entries";
+import { usePendingRows } from "@/components/use-pending-rows";
 import { bn, money, shortDate } from "@/lib/format";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
@@ -30,7 +33,36 @@ const addDays = (date: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-function EventsView({ events, missing, today }: { events: EventView[]; missing: boolean; today: string }) {
+const NO_ROWS: TxRow[] = [];
+
+/**
+ * What each occasion has spent, worked out on the phone from its copy of the entries
+ * (lib/use-local-entries) with those waiting to be sent laid over them, so an entry made just now
+ * counts at once; the server's figures until the copy is ready.
+ */
+function useSpentNow(events: EventView[], today: string): EventView[] {
+  const from = events.reduce((m, e) => (e.startOn < m ? e.startOn : m), events[0]?.startOn ?? today);
+  const last = events.reduce((m, e) => (e.endOn > m ? e.endOn : m), events[0]?.endOn ?? today);
+  const to = nextDay(last);
+  const local = useLocalRange(from, to, events);
+  const { rows } = usePendingRows(local ?? NO_ROWS, from, to);
+  return useMemo(() => {
+    if (!local) return events;
+    return events.map((e) => {
+      const mine = eventRows(e, rows);
+      return { ...e, spent: mine.reduce((s, r) => s + r.amount, 0), count: mine.length, cats: byCategory(mine).slice(0, 4) };
+    });
+  }, [events, local, rows]);
+}
+
+const nextDay = (date: string) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
+function EventsView({ events: given, missing, today }: { events: EventView[]; missing: boolean; today: string }) {
+  const events = useSpentNow(given, today);
   const t = useT();
   const lang = useLang();
   const { toast, confirm } = useAppUI();

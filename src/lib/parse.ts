@@ -273,6 +273,10 @@ async function viaGroq(key: string, text: string, ctx: Ctx): Promise<ParseResult
         type: "json_schema",
         json_schema: { name: "walletbot_entries", strict: true, schema: SCHEMA },
       },
+      // Turning a message into entries needs little thought: at "low" the answer comes about a
+      // second sooner (a quarter of the thinking), and was as right as at the default when tried
+      // on everyday messages. Only the gpt-oss models take it.
+      ...(GROQ_MODEL.includes("gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
     },
   );
   const content = data?.choices?.[0]?.message?.content;

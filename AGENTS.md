@@ -64,6 +64,9 @@ Features (route → what it does):
 - LLMs via `lib/parse.ts`, tried in order, first configured one that answers wins: Groq
   (`GROQ_API_KEY`, default `openai/gpt-oss-120b`), Gemini (`GEMINI_API_KEY`), Claude
   (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`, override with `ANTHROPIC_MODEL`). 9 s per provider.
+  The chat's Groq call asks `reasoning_effort: "low"` (gpt-oss only): about a second sooner, as right
+  when tried. Each message sends some 3,000 tokens (the category list), and Groq's free plan allows
+  only a few a minute: past that the next provider answers, slower.
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
 - Speed on real phones: Vercel Speed Insights (`components/Vitals.tsx`, in `[lang]/layout.tsx`; the URL is sent
@@ -306,7 +309,8 @@ migration has run, as `queries.ts` does for optional columns.
   and the change is dropped with a message. Rows carry `updated_at` (`TxRow`, `EditableTx.updated`) for this. Dues and
   transfers work the same way: a due's settle, reopen, edit or delete made offline is one waiting
   "debt" item per due (`keepDebtChange`, sent with `changeDebt`; paying part of a due needs a
-  connection), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
+  connection; a due made on the phone and not saved yet is deleted off the phone, and changed with
+  base `"fresh"`, online too, waiting behind it), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
   with `base`). `useWaitingDebts` and `useWaitingTransfers` lay them over the server's rows. The other screens'
   changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets)
   go through `runOrKeep` (`lib/offline-run.ts`): always an "action" item with the action's name

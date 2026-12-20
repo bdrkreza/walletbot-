@@ -24,7 +24,7 @@ import EditDebtForm from "../entries/debt-edit/EditDebtForm";
 import WaitingBadge from "@/components/WaitingBadge";
 import { useWaitingDebts } from "@/components/use-pending-rows";
 import { haptic } from "@/lib/haptic";
-import { keepDebtChange } from "@/lib/offline-queue";
+import { dequeue, keepDebtChange, readQueue, restoreQueued } from "@/lib/offline-queue";
 import type { DebtSet } from "../entry-actions";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyDues } from "@/lib/waiting-apply";
@@ -51,13 +51,26 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
    * without the time it last changed (before that migration ran): then it goes to the server.
    */
   const keptOffline = (d: Debt, set: DebtSet | null, said: string) => {
-    if (navigator.onLine || !d.updated_at) return false;
-    void keepDebtChange({ id: d.id, set, person: d.person, amount: d.amount, direction: d.direction }, d.updated_at);
+    // A due made on this phone that the server doesn't have yet (still waiting, or a moment from
+    // saved): deleted, it is simply taken off the phone; changed, the change waits behind it in the
+    // same list (so it is made once the due is saved), online too.
+    const made = waitingNew(d);
+    if (made && !set) {
+      dequeue(made.id);
+      haptic("delete");
+      toast(t("হিসাব মুছে ফেলা হয়েছে", "Deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(made) });
+      return true;
+    }
+    if (!made && (navigator.onLine || !d.updated_at)) return false;
+    const online = navigator.onLine;
+    void keepDebtChange({ id: d.id, set, person: d.person, amount: d.amount, direction: d.direction }, made ? "fresh" : d.updated_at!, !!made && online);
     haptic(set ? "success" : "delete");
-    toast(said);
+    toast(made && online ? (set?.settled ? t("পরিশোধ হয়েছে", "Settled") : t("হিসাব আপডেট হয়েছে", "Due updated")) : said);
     return true;
   };
   const [filter, setFilter] = useState<Filter>("all");
+  /** The new due waiting on this phone to be saved, behind this row; null for one the server has. */
+  const waitingNew = (d: Debt) => readQueue().find((x) => x.kind === "entry" && x.id === d.id && x.input.mode === "due") ?? null;
   const [busy, start] = useTransition();
   /** The due being settled, while its wallet is chosen. */
   const [settling, setSettling] = useState<Debt | null>(null);
@@ -131,6 +144,7 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
     const part = settled && paid !== null && Math.round(paid * 100) < Math.round(d.amount * 100);
     // Cutting a due in two makes a new one on the server: only with a connection.
     if (part && !navigator.onLine) return toast(t("আংশিক পরিশোধ করতে নেট লাগবে", "Paying part of a due needs a connection"));
+    if (part && waitingNew(d)) return toast(t("হিসাবটা সেভ হচ্ছে, এক মুহূর্ত পরে আবার চেষ্টা করুন", "This due is still saving: try again in a moment"));
     if (keptOffline(d, settled ? { settled: true, settled_wallet: wallet } : { settled: false }, settled ? t("নেট এলে পরিশোধ হবে", "Settles when you're back online") : t("নেট এলে আবার চালু হবে", "Reopens when you're back online"))) {
       setSettling(null);
       return;
@@ -648,6 +662,7 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
               wallet: editing.wallet ?? "",
             }}
             onCancel={() => setEditingId(null)}
+            keepAlways={!!waitingNew(editing)}
             onOffline={(set) => {
               if (!keptOffline(editing, set, t("নেট এলে সেভ হবে", "Saves when you're back online"))) return false;
               setEditingId(null);

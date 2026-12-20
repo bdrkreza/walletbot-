@@ -19,12 +19,13 @@ function todayInDhaka() {
 
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
+  // Checked on this server (the project signs with an ES256 key): no trip to the auth server.
+  const { data: auth } = await supabase.auth.getClaims();
+  const claims = auth?.claims;
+  if (!claims?.sub) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  const user = { email: typeof claims.email === "string" ? claims.email : null };
 
   const body = await request.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text.trim() : "";
@@ -34,6 +35,11 @@ export async function POST(request: Request) {
 
   const source: "text" | "voice" = body?.source === "voice" ? "voice" : "text";
 
+  // The last few turns (read before this message is saved, so the AI sees what came before it),
+  // the categories and the language: read while the check below runs, not after it.
+  const context = Promise.all([recentChat(supabase), getCatalog(), actionLang()]);
+  context.catch(() => {});
+
   // Each call costs money with the AI provider: only allowed accounts, and only so many an hour.
   const guard = await guardAi(supabase, user, "parse");
   if (guard === "denied") return NextResponse.json({ error: "forbidden" }, { status: 403 });
@@ -41,9 +47,7 @@ export async function POST(request: Request) {
   if (guard === "failed") return NextResponse.json({ error: "unavailable" }, { status: 503 });
 
   try {
-    // The last few turns, read before this message is saved, so the AI sees what came before it.
-    const recent = await recentChat(supabase);
-    const [catalog, lang] = await Promise.all([getCatalog(), actionLang()]);
+    const [recent, catalog, lang] = await context;
     const result = await parseEntries(text, todayInDhaka(), catalog, lang, recent.text);
 
     // A question about their own money ("আজ কত খরচ হলো?"): answered from their records, not by the AI.

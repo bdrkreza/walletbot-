@@ -407,11 +407,16 @@ export interface DebtSet {
  */
 export async function changeDebt(id: string, set: DebtSet | null, base: string): Promise<ActionResult> {
   const t = await actionT();
-  const seen = baseTime(base);
-  if (!UUID.test(id) || !seen) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  // "fresh": a due made on this phone, changed before it was first saved (it waits ahead of this
+  // change in the same list, so it is saved first). Nobody else could have seen it meanwhile: there
+  // is no time to check.
+  const fresh = base === "fresh";
+  const seen = fresh ? null : baseTime(base);
+  if (!UUID.test(id) || (!seen && !fresh)) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  const asSeen = <Q extends { eq: (column: string, value: string) => Q }>(q: Q) => (seen ? q.eq("updated_at", seen) : q);
   const supabase = await createClient();
   if (!set) {
-    const { data, error } = await supabase.from("debts").delete().eq("id", id).eq("updated_at", seen).select("id");
+    const { data, error } = await asSeen(supabase.from("debts").delete().eq("id", id)).select("id");
     if (error) return { ok: false, retry: true, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
     if (!data?.length) {
       const res = await conflictWith(supabase, id, t, "debts");
@@ -458,7 +463,7 @@ export async function changeDebt(id: string, set: DebtSet | null, base: string):
   }
   if (!Object.keys(values).length) return { ok: true, message: t("হিসাব আপডেট হয়েছে", "Due updated") };
 
-  const { data, error } = await supabase.from("debts").update(values).eq("id", id).eq("updated_at", seen).select("id");
+  const { data, error } = await asSeen(supabase.from("debts").update(values).eq("id", id)).select("id");
   if (error) return failed(t);
   if (!data?.length) return conflictWith(supabase, id, t, "debts");
   refreshAll();
