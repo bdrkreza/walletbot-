@@ -66,6 +66,8 @@ Features (route → what it does):
   (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`, override with `ANTHROPIC_MODEL`). 9 s per provider.
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
+- Speed on real phones: Vercel Speed Insights (`components/Vitals.tsx`, in `[lang]/layout.tsx`; the URL is sent
+  without its query, so search words stay on the phone; `public/sw.js` ignores its `/_vercel/` reports).
 - Hosted on Vercel (`vercel.json`: region `syd1`, cron `/api/cron/reminder` at 16:00 UTC = 22:00 Dhaka).
 - No test suite. Check work with `npm run lint` and `npm run build` (type-checks too).
 
