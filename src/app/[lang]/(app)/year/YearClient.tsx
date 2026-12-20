@@ -11,6 +11,7 @@ import { bn, money, monthLabel, shortMonth } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { usePeriodSwipe } from "@/lib/use-period-swipe";
 import { useLocalRange } from "@/lib/use-local-entries";
+import { usePendingRows } from "@/components/use-pending-rows";
 
 const W = 340;
 const H = 170;
@@ -27,7 +28,9 @@ const compact = (n: number) => (n >= 100_000 ? `৳${(n / 100_000).toFixed(1)}L`
 /** The year in numbers: totals, month by month, and where the money went. */
 export default function YearClient({ year, thisYear, rows: serverRows }: { year: number; thisYear: number; rows: TxRow[] }) {
   // The year's entries, from the copy kept on the phone when it is as new (lib/use-local-entries).
-  const rows = useLocalRange(`${year}-01-01`, `${year + 1}-01-01`, serverRows) ?? serverRows;
+  const kept = useLocalRange(`${year}-01-01`, `${year + 1}-01-01`, serverRows) ?? serverRows;
+  // With what waits on this phone to be sent laid over (components/use-pending-rows).
+  const { rows } = usePendingRows(kept, `${year}-01-01`, `${year + 1}-01-01`);
   const t = useT();
   const lang = useLang();
   const [hover, setHover] = useState<number | null>(null);

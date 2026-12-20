@@ -8,10 +8,11 @@ import CatIcon from "@/components/CatIcon";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
 import { catOf } from "@/lib/category-stats";
-import { bn, currentMonth, dayLabel, money, monthLabel, shiftMonth } from "@/lib/format";
+import { bn, currentMonth, dayLabel, money, monthLabel, monthRange, shiftMonth } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { usePeriodSwipe } from "@/lib/use-period-swipe";
 import { useLocalEntries } from "@/lib/use-local-entries";
+import { usePendingRows } from "@/components/use-pending-rows";
 
 /** Bangladesh's week starts on Saturday. */
 const WEEK_BN = ["শনি", "রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র"];
@@ -27,7 +28,9 @@ function monthHref(month: string) {
 
 export default function CalendarClient({ month, rows: serverRows, today }: { month: string; rows: TxRow[]; today: string }) {
   // The month's spending, from the copy kept on the phone when it is as new (lib/use-local-entries).
-  const all = useLocalEntries(month, serverRows);
+  const kept = useLocalEntries(month, serverRows);
+  // With what waits on this phone to be sent laid over (components/use-pending-rows).
+  const { rows: all } = usePendingRows(kept, ...monthRange(month));
   const rows = useMemo(() => all.filter((r) => r.kind === "expense"), [all]);
   const t = useT();
   const lang = useLang();

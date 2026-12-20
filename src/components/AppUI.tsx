@@ -12,7 +12,7 @@ import { parseAmountInput } from "@/lib/budget";
 import { usualCharge } from "@/lib/charges";
 import { bn, dayLabel, isDate, money, todayDhaka } from "@/lib/format";
 import { isWallet, WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
-import { dequeue, enqueue, restoreQueued, updateQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
+import { dequeue, enqueue, keepChange, restoreQueued, updateQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import CategoryPicker from "./CategoryPicker";
 import ContactButton from "./ContactButton";
@@ -34,6 +34,8 @@ export interface EditableTx {
   wallet: WalletId;
   date: string;
   note: string;
+  /** When it last changed on the server: lets an edit or delete wait for a connection. */
+  updated?: string;
 }
 
 interface Confirm {
@@ -89,8 +91,9 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
     () => ({
       openEntry: (mode = "expense", tx) => setSheet({ mode: tx ? tx.kind : mode, tx, key: Date.now() }),
       copyEntry: (from) => setSheet({ mode: from.kind, from, key: Date.now() }),
+      // A waiting delete has nothing to edit: it is taken back from the waiting list instead.
       editQueued: (queued) =>
-        setSheet({ mode: queued.kind === "transfer" ? "transfer" : queued.input.mode, queued, key: Date.now() }),
+        queued.kind !== "delete" && setSheet({ mode: queued.kind === "transfer" ? "transfer" : queued.input.mode, queued, key: Date.now() }),
       toast,
       confirm: setAsk,
     }),
@@ -288,6 +291,18 @@ function EntrySheet({
   function dropQueued() {
     if (!queued) return;
     const item = queued;
+    // A waiting edit of a saved entry: deleting it means deleting the entry, once back online.
+    if (item.kind === "entry" && item.input.id && item.base && (item.input.mode === "expense" || item.input.mode === "income")) {
+      const e = item.input;
+      void keepChange(
+        { kind: "delete", input: { id: e.id!, kind: e.mode as "expense" | "income", amount: e.amount, category: e.category ?? "", note: e.note, date: e.date, wallet: e.wallet ?? "cash" } },
+        item.base,
+      );
+      haptic("delete");
+      onClose();
+      toast(t("মোছা রাখা হলো, নেট এলে মুছে যাবে", "Delete kept; it happens when you're back online"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
+      return;
+    }
     dequeue(item.id);
     onClose();
     toast(t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
@@ -299,16 +314,28 @@ function EntrySheet({
    */
   function deleteSaved() {
     if (!tx) return;
+    const old = tx;
+    // Without a connection: kept, and deleted once back online, unless changed elsewhere since.
+    const keepDelete = () => {
+      void keepChange(
+        { kind: "delete", input: { id: old.id, kind: old.kind, amount: old.amount, category: old.category, note: old.note, date: old.date, wallet: old.wallet } },
+        old.updated!,
+      );
+      haptic("delete");
+      onClose();
+      toast(t("মোছা রাখা হলো, নেট এলে মুছে যাবে", "Delete kept; it happens when you're back online"));
+    };
     if (offline) {
+      if (old.updated) return keepDelete();
       setError(t("মুছতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Deleting needs a connection. Please try again when you're back online."));
       return;
     }
-    const old = tx;
     start(async () => {
       let res;
       try {
         res = await deleteTx(old.id);
       } catch {
+        if (old.updated) return keepDelete();
         setError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
         return;
       }
@@ -405,8 +432,16 @@ function EntrySheet({
       dueOn,
     };
     if (queued) return keepEdited({ kind: "entry", input });
-    // An edit is never kept to send later: sent after a newer edit, it would undo that one.
+    // An edit kept to send later carries when the entry last changed as this phone saw it: sent
+    // after a newer edit made elsewhere, it is refused rather than undoing that one.
+    const keepEdit = () => {
+      void keepChange({ kind: "entry", input: { ...input, id: tx!.id } }, tx!.updated!);
+      haptic("success");
+      onClose();
+      toast(t("বদল রাখা হলো, নেট এলে সেভ হবে", "Change kept; it saves when you're back online"));
+    };
     if (offline && tx) {
+      if (tx.updated && (mode === "expense" || mode === "income")) return keepEdit();
       setError(t("এডিট করতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Editing needs a connection. Please try again when you're back online."));
       return;
     }
@@ -417,8 +452,10 @@ function EntrySheet({
       try {
         res = await saveEntry({ ...input, clientId });
       } catch {
-        // No answer: a new entry waits offline (same id, so it saves once); an edit can't wait.
+        // No answer: a new entry waits offline (same id, so it saves once); so does an edit, with
+        // the time it was seen at.
         if (clientId) return keepOffline({ kind: "entry", input, id: clientId });
+        if (tx?.updated && (mode === "expense" || mode === "income")) return keepEdit();
         setError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
         return;
       }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
+import { deleteTx, saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer, type TransferInput } from "@/app/[lang]/(app)/transfer-actions";
 import { bn } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
@@ -41,14 +41,21 @@ export async function POST(request: Request) {
   let stopped: "retry" | null = null;
   for (const raw of items) {
     if (!raw || typeof raw !== "object") continue;
-    const item = raw as { id?: unknown; owner?: unknown; kind?: unknown; input?: unknown };
+    const item = raw as { id?: unknown; owner?: unknown; kind?: unknown; input?: unknown; base?: unknown };
+    // A change to a saved entry carries when the phone last saw it: made only if nobody changed it since.
+    const base = typeof item.base === "string" ? item.base : undefined;
     // Another account's entries (an earlier sign-in on this phone) are never saved here.
     if (typeof item.id !== "string" || item.owner !== user.id || !item.input || typeof item.input !== "object") continue;
     let res;
     try {
       if (item.kind === "entry") {
-        // Always a new entry: an edit is never kept offline, and must not arrive as one.
-        res = await saveEntry({ ...(item.input as EntryInput), id: undefined, clientId: item.id });
+        const input = item.input as EntryInput;
+        // An edit only with the time the phone saw the entry at; anything else is a new entry.
+        res = await saveEntry(input.id && base ? { ...input, clientId: item.id, base } : { ...input, id: undefined, clientId: item.id });
+      } else if (item.kind === "delete") {
+        const id = (item.input as { id?: unknown }).id;
+        if (typeof id !== "string" || !base) continue;
+        res = await deleteTx(id, base);
       } else if (item.kind === "transfer") {
         res = await saveTransfer({ ...(item.input as TransferInput), clientId: item.id });
       } else {

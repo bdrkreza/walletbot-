@@ -3,7 +3,7 @@
 import { ChevronRight, CloudOff, RefreshCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
+import { deleteTx, saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
 import { setKeptCopy } from "@/lib/page-copy";
@@ -11,6 +11,7 @@ import { askForDailyWarm, pageSavedAt, warmPages } from "@/lib/offline-pages";
 import {
   absorbSent,
   askForSync,
+  changedRow,
   copyForWorker,
   dequeue,
   ownItems,
@@ -43,9 +44,11 @@ async function oneTabAtATime(run: () => Promise<void>) {
 
 /** "৳ 500 · খাবার", so a refused entry can be recognised and written again. */
 const describe = (item: QueuedItem) =>
-  item.kind === "entry"
-    ? [money(item.input.amount), item.input.category || item.input.person, item.input.note].filter(Boolean).join(" · ")
-    : `${money(item.input.amount)} · ${item.input.from} → ${item.input.to}`;
+  item.kind === "transfer"
+    ? `${money(item.input.amount)} · ${item.input.from} → ${item.input.to}`
+    : item.kind === "delete"
+      ? [money(item.input.amount), item.input.category, item.input.note].filter(Boolean).join(" · ")
+      : [money(item.input.amount), item.input.category || item.input.person, item.input.note].filter(Boolean).join(" · ");
 
 /**
  * The offline bar, and the sender for entries saved without a connection: once the app is back
@@ -186,6 +189,8 @@ export default function OfflineSync() {
       let sent = 0;
       let waiting = false;
       const refused: string[] = [];
+      // Changes to saved entries that found them changed or deleted elsewhere meanwhile.
+      const overtaken: string[] = [];
       await oneTabAtATime(async () => {
         // The service worker may have sent some meanwhile: those are off the list, and saved.
         sent += await absorbSent();
@@ -196,10 +201,14 @@ export default function OfflineSync() {
           if (!item) continue;
           try {
             // The item's id becomes the row's id, so a second send of it saves nothing new.
+            // A change to a saved entry carries when the phone last saw it (`base`), so it is made
+            // only if nobody changed the entry since.
             const res =
               item.kind === "entry"
-                ? await saveEntry({ ...item.input, clientId: item.id })
-                : await saveTransfer({ ...item.input, clientId: item.id });
+                ? await saveEntry({ ...item.input, clientId: item.id, base: item.base })
+                : item.kind === "delete"
+                  ? await deleteTx(item.input.id, item.base)
+                  : await saveTransfer({ ...item.input, clientId: item.id });
             if (res.ok) {
               dequeue(item.id);
               sent++;
@@ -211,7 +220,8 @@ export default function OfflineSync() {
               // Refused for what it holds (say, its category was deleted since): it can never go
               // through as it is, so say exactly which one, for it to be written again.
               dequeue(item.id);
-              refused.push(`${describe(item)}: ${res.message}`);
+              if (changedRow(item)) overtaken.push(`${describe(item)}: ${res.message}`);
+              else refused.push(`${describe(item)}: ${res.message}`);
             }
           } catch {
             // No answer (still no connection, or the server failed): kept, to try again.
@@ -229,6 +239,10 @@ export default function OfflineSync() {
         // The kept pages don't have these yet.
         warmPages({ core: true });
         toast(t(`অফলাইনের ${bn(sent)}টি হিসাব সেভ হয়েছে`, `${sent} offline ${sent === 1 ? "entry" : "entries"} saved`));
+        router.refresh();
+      }
+      if (overtaken.length) {
+        toast(t(`এই বদল রাখা হয়নি: ${overtaken.join("; ")}`, `This change was not kept: ${overtaken.join("; ")}`));
         router.refresh();
       }
       if (refused.length) {

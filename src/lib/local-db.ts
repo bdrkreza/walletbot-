@@ -259,6 +259,7 @@ export function watchEntries(db: LocalDb, from: string, to: string, onRows: (row
           wallet: isWallet(d.wallet) ? d.wallet : "cash",
           sub: d.sub ?? null,
           category: cat ? { name: cat.name, color: cat.color } : null,
+          updated_at: d.updated_at,
         };
       }),
     );

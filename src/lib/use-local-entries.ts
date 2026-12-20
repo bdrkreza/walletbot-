@@ -16,8 +16,8 @@ import type { TxRow } from "./queries";
  *   moment), then the copy, which looks the same, so nothing jumps.
  * - After a save or delete, the server sends new figures (`fromServer` changes): those show at
  *   once, and the copy takes over again once it has fetched the same change.
- * - Coming back to the app fetches what changed meanwhile (on another phone, say), and the screen
- *   follows the copy.
+ * - Coming back to the app fetches what changed meanwhile (on another phone, say), and so does a
+ *   change made elsewhere while the app is open (lib/live-changes): the screen follows the copy.
  * Anything that fails (no IndexedDB, RxDB not loading, the sync failing) leaves the server's.
  * `fromServer` is what the page got from the server (rows, or figures worked out from them): only
  * whether it changed matters, so pass the prop itself, not something rebuilt on every render.
@@ -32,6 +32,7 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
 
   useEffect(() => {
     let stop: (() => void) | undefined;
+    let stopLive: (() => void) | undefined;
     let live = true;
     void (async () => {
       try {
@@ -43,6 +44,17 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
         const synced = await hasSynced(db);
         local.current = { sync: () => syncLocal(db), synced };
         stop = watchEntries(db, from, to, (rows) => live && setLocalRows(rows));
+        // Changed elsewhere while open: fetched, and then the copy is newer than the server's
+        // figures, so it shows.
+        const { onLiveChange } = await import("./live-changes");
+        if (!live) return;
+        stopLive = onLiveChange(user, () => {
+          void syncLocal(db).then((ok) => {
+            if (!ok || !live) return;
+            local.current!.synced = true;
+            setUseLocal(true);
+          });
+        });
         if (synced && (!navigator.onLine || isKeptCopy())) setUseLocal(true);
         if (await syncLocal(db)) {
           if (!live) return;
@@ -56,6 +68,7 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
     return () => {
       live = false;
       stop?.();
+      stopLive?.();
     };
   }, [from, to]);
 

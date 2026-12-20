@@ -4,12 +4,10 @@ import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Downl
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useAppUI } from "@/components/AppUI";
 import FileLink from "@/components/FileLink";
 import RangeCalendar from "@/components/RangeCalendar";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useDeleteEntry } from "@/components/use-delete-entry";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -23,6 +21,9 @@ import { tagQuery, tagTotals } from "@/lib/tags";
 import { filtersFrom, filterTransfers, filterTx, type TxFilters } from "@/lib/tx-match";
 import { WALLETS, walletLabel, walletMeta } from "@/lib/wallets";
 import { focusOnOpen } from "@/lib/focus";
+import { useLocalRange } from "@/lib/use-local-entries";
+import WaitingBadge from "@/components/WaitingBadge";
+import { usePendingRows, useRowActions } from "@/components/use-pending-rows";
 
 type Kind = TxFilters["kind"];
 
@@ -33,7 +34,7 @@ const addDays = (date: string, n: number) => {
 };
 
 export default function SearchClient({
-  rows,
+  rows: serverRows,
   transfers,
   from,
   to,
@@ -48,19 +49,12 @@ export default function SearchClient({
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
-  const { openEntry } = useAppUI();
-  const deleteEntry = useDeleteEntry();
-  const editTx = (row: TxRow) =>
-    openEntry(row.kind, {
-      id: row.id,
-      kind: row.kind,
-      amount: row.amount,
-      category: catOf(row),
-      sub: row.sub,
-      wallet: row.wallet,
-      date: row.occurred_on,
-      note: row.note ?? "",
-    });
+  // The period's entries from the copy kept on the phone when it is as new (lib/use-local-entries).
+  // Moves between wallets aren't kept on the phone: they still come from the server.
+  const kept = useLocalRange(from, addDays(to, 1), serverRows) ?? serverRows;
+  // With what waits on this phone to be sent laid over (components/use-pending-rows).
+  const { rows, waiting } = usePendingRows(kept, from, addDays(to, 1));
+  const { edit: editTx, remove: removeTx } = useRowActions(waiting);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -322,7 +316,7 @@ export default function SearchClient({
                     {/* Tap or push right to edit; push left to delete (still asked first). */}
                     <SwipeRow
                       onEdit={() => editTx(it.row)}
-                      onDelete={() => deleteEntry(it.row.id)}
+                      onDelete={() => removeTx(it.row)}
                     >
                     <button
                       type="button"
@@ -334,8 +328,11 @@ export default function SearchClient({
                         <span className="block truncate text-[13px] font-semibold text-slate-900">
                           {it.row.note || catalog.subName(catOf(it.row), it.row.sub, lang) || nameIn(catOf(it.row), lang)}
                         </span>
-                        <span className="block truncate text-[11px] text-slate-500">
-                          {nameIn(catOf(it.row), lang)} · {walletLabel(walletMeta(it.row.wallet), lang)}
+                        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                          {waiting.has(it.row.id) && <WaitingBadge />}
+                          <span className="truncate">
+                            {nameIn(catOf(it.row), lang)} · {walletLabel(walletMeta(it.row.wallet), lang)}
+                          </span>
                         </span>
                       </span>
                       <span className={`font-num shrink-0 text-[13px] font-bold ${it.row.kind === "income" ? "text-emerald-600" : "text-rose-600"}`}>

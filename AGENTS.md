@@ -120,15 +120,20 @@ Key `lib/` modules:
   app it also asks for a daily Periodic Background Sync (`askForDailyWarm`, `lib/offline-pages.ts`)
   that keeps the main pages fresh offline.
 - `local-db.ts` (RxDB over IndexedDB, loaded on demand) + `use-local-entries.ts`: the account's
-  entries and categories kept on the phone. Home, the calendar, the year, a category's page and
-  the dashboard show from that copy when it is as new as the server's (opened offline or on the
+  entries and categories kept on the phone. Home, the calendar, the year, a category's page,
+  the dashboard and search show from that copy when it is as new as the server's (opened offline or on the
   kept page: at once; else once it has synced): `useLocalEntries(month, rows)` for a month,
   `useLocalRange(from, to, fromServer)` for any range (null while the server's should show; the
   dashboard works its figures out again with `summarizeRows`, `lib/dashboard-summary.ts`, the same
-  code the server uses). A new screen of entries uses these. It is a
+  code the server uses). Over that, `usePendingRows` (`components/use-pending-rows.ts`,
+  `lib/pending-rows.ts`) lays what waits offline to be sent: new entries, edits and deletes, so
+  every screen shows the phone's latest; `useRowActions` edits or deletes such a row the right way.
+  A new screen of entries uses these. It is a
   copy only: writes still go through the Server Actions, then `syncLocal` fetches rows changed
   since (`updated_at`, kept by a trigger) and rows deleted since (`deleted_rows`, written by a
-  trigger, cleared after `TOMBSTONE_DAYS` by the cron). Raise `VERSION` when a collection's shape
+  trigger, cleared after `TOMBSTONE_DAYS` by the cron). While the app is open, a change made elsewhere
+  is heard through Supabase Realtime (`live-changes.ts`, one channel for the app: `transactions`,
+  `categories`, `deleted_rows` in the `supabase_realtime` publication) and fetched at once. Raise `VERSION` when a collection's shape
   changes: the old copy is dropped and fetched again. Logging out and the login page delete every
   copy (`local-db-wipe.ts`); opening deletes other accounts' copies.
 - `devices.ts` + `components/DeviceCheck.tsx` + `device-actions.ts`: each browser keeps a random key
@@ -263,7 +268,11 @@ migration has run, as `queries.ts` does for optional columns.
     `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
-- Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). The service
+- Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). An edit or
+  delete of a saved entry made offline waits too (`keepChange`: one per entry, an "entry" item with
+  `input.id` or a "delete" item) with `base`, the entry's `updated_at` as the phone saw it; the server
+  makes it only if the row still has it (`saveEntry`/`deleteTx` with `base`), else answers `conflict`
+  and the change is dropped with a message. Rows carry `updated_at` (`TxRow`, `EditableTx.updated`) for this. The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes. `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.
