@@ -87,6 +87,7 @@ src/
       push/                   save or remove this phone's push subscription
       cron/reminder/          nightly push (nothing written today; repeating expenses due tomorrow; the month's summary on its last night); needs CRON_SECRET, uses the service role
       version/                deployed build, for the update notice
+      warm/                   the main screens' figures, handed over once after login (WarmScreens)
       offline-sync/           entries saved offline, sent by the service worker (Background Sync)
     auth/                     callback (OAuth), confirm (email links), signout
     [lang]/                   every page, built once per language (bn, en)
@@ -273,9 +274,10 @@ migration has run, as `queries.ts` does for optional columns.
     `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
-- **The app never looks like it is loading.** A new or changed expense/income, and a deleted
-  entry, go through the offline queue even online, as `live` items: the sheet closes and the list
-  shows the change at once (`usePendingRows`), and `OfflineSync` saves it a moment later without a
+- **The app never looks like it is loading.** A new or changed expense/income, a deleted
+  entry, a new due, a new transfer and every `runOrKeep` change go through the offline queue even
+  online, as `live` items: the sheet closes at once, entries show on the list at once
+  (`usePendingRows`; the rest once saved, `OfflineSync` then refreshes the screen), and `OfflineSync` saves it a moment later without a
   bar or a "waiting" mark (`WaitingBadge` hides live items while online); what can't be sent
   becomes an ordinary waiting item (`unlive`). A screen visited in the last 3 minutes opens from
   the client cache (`staleTimes.dynamic`), and `PageSkeleton` fades in only after 450 ms
@@ -285,6 +287,11 @@ migration has run, as `queries.ts` does for optional columns.
   page's `<Suspense fallback>` puts around its `PageSkeleton`, so the screen is drawn at once from
   the kept props and the fresh ones replace them. Only a screen's plain view (no query) is kept,
   per account, wiped on logout and on the login page. A new main screen does the same.
+  So the first visit after login doesn't load either, `components/WarmScreens.tsx` asks
+  `/api/warm` once per visit, when idle, for the screens not kept yet, and keeps them
+  (`rememberHanded`). Each page's figures are worked out in `app/[lang]/(app)/screen-data.ts`
+  (`duesData`, `budgetData`, ...), used by the page and by that route alike: a new main screen
+  puts its loader there and in `WARM_SCREENS`, and its name in `WarmScreens`' list.
 - Speed rules: on the server, use `auth.getClaims()` (checked locally, the project signs with an
   ES256 key) and not `auth.getUser()` (a round trip to the auth server) unless the full, fresh
   user is needed (the account page). Code that runs on every screen loads the Supabase browser
@@ -299,8 +306,8 @@ migration has run, as `queries.ts` does for optional columns.
   connection), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
   with `base`). `useWaitingDebts` and `useWaitingTransfers` lay them over the server's rows. The other screens'
   changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets)
-  go through `runOrKeep` (`lib/offline-run.ts`): offline, an "action" item with the action's name
-  and arguments, made later through the list in `lib/offline-actions.ts` (a new action that may
+  go through `runOrKeep` (`lib/offline-run.ts`): always an "action" item with the action's name
+  and arguments (live while online, answered at once with `done`), made through the list in `lib/offline-actions.ts` (a new action that may
   wait goes there; a create takes `clientId` and saves it with `rowId`/`sentBefore`,
   `lib/client-id.ts`; an increment takes what the phone saw). Categories and split bills use
   `onlineOnly`: they say plainly that they need a connection. The service

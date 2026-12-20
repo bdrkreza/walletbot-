@@ -1,5 +1,7 @@
 "use client";
 
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { useParams } from "next/navigation";
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Pencil, Receipt, Target } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -31,7 +33,7 @@ function shade(color: string, i: number) {
   return `color-mix(in oklab, ${color}, #fff ${white}%)`;
 }
 
-export default function CategoryDetailClient({
+function CategoryDetailView({
   name,
   kind,
   month,
@@ -382,4 +384,17 @@ function Stat({ label, value }: { label: string; value: string }) {
       <p className="font-num truncate text-[15px] font-extrabold text-slate-900">{value}</p>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function CategoryDetailClient(props: import("react").ComponentProps<typeof CategoryDetailView>) {
+  const { slug } = useParams<{ slug: string }>();
+  useRememberScreen(`category:${slug}`, props);
+  return <CategoryDetailView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function CategoryDetailRecall({ children }: { children: import("react").ReactNode }) {
+  const { slug } = useParams<{ slug: string }>();
+  return <Recall screen={`category:${slug}`} fallback={children} view={(props: import("react").ComponentProps<typeof CategoryDetailView>) => <CategoryDetailView {...props} />} />;
 }

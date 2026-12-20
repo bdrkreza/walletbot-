@@ -11,12 +11,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { userContact, userName } from "@/lib/user";
 import type { DeviceInfo } from "@/lib/devices";
-import AccountClient, { type RecoveryInfo } from "./AccountClient";
+import AccountClient, { AccountRecall, type RecoveryInfo } from "./AccountClient";
 
 export default function AccountPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="account" />}>
+      <Suspense fallback={
+          <AccountRecall>
+            <PageSkeleton variant="account" />
+          </AccountRecall>
+        }>
         <Account />
       </Suspense>
     </PageTransition>

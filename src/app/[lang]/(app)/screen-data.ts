@@ -1,0 +1,331 @@
+import { getCatalog } from "@/lib/custom-categories";
+import { byCategory, eventRows, getEventBudgets } from "@/lib/events";
+import { currentMonth, isDate, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
+import type { Lang } from "@/lib/i18n";
+import { getInstallments } from "@/lib/installments";
+import {
+  getBudgets,
+  getDebtMovesBetween,
+  getOpenDebts,
+  getSettings,
+  getSettledDebts,
+  getTransactions,
+  getTransactionsBetween,
+  getTransfersBetween,
+  getWalletTotals,
+  missingTable,
+  type TxRow,
+} from "@/lib/queries";
+import { getRecurring } from "@/lib/recurring";
+import { summarizeRows } from "@/lib/dashboard-summary";
+import type { createClient } from "@/lib/supabase/server";
+import { upcoming } from "@/lib/upcoming";
+import type { WalletId } from "@/lib/wallets";
+import type AnalyticsClient from "./dashboard/AnalyticsClient";
+import type { Preset } from "./dashboard/AnalyticsClient";
+import type BalanceClient from "./balance/BalanceClient";
+import type BillsView from "./bills/BillsView";
+import type BudgetClient from "./budget/BudgetClient";
+import type { BudgetRow } from "./budget/BudgetClient";
+import type CalendarClient from "./calendar/CalendarClient";
+import type CategoriesClient from "./categories/CategoriesClient";
+import type { Usage } from "./categories/DeleteDialog";
+import type DuesClient from "./dues/DuesClient";
+import type EmiClient from "./emi/EmiClient";
+import type EventsClient from "./events/EventsClient";
+import type { EventView } from "./events/EventsClient";
+import type GoalsClient from "./goals/GoalsClient";
+import type { Goal } from "./goals/GoalsClient";
+import type RecurringClient from "./recurring/RecurringClient";
+import type WorthClient from "./worth/WorthClient";
+import type { Asset } from "./worth/WorthClient";
+import type YearClient from "./year/YearClient";
+
+/**
+ * What each main screen is drawn from, worked out on the server: used by the screen's page, and by
+ * warmScreens (warm-actions.ts), which hands the same to the phone after login, for the screens
+ * it hasn't kept yet, so even the first visit to one opens at once. Each takes the address's
+ * choices (a month, a range); left out, the screen's plain view.
+ * Called after createClient(), so the clock is read at request time.
+ */
+type Db = Awaited<ReturnType<typeof createClient>>;
+type Props<C> = C extends (props: infer P) => unknown ? P : never;
+
+const addDays = (date: string, n: number) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
+
+const lastDayOf = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+
+/** How many settled dues come at first, and with "show older" (`?old=1`). */
+const RECENT_DUES = 20;
+const OLDER_DUES = 500;
+
+export async function duesData(supabase: Db, older = false): Promise<Props<typeof DuesClient>> {
+  const [open, settled] = await Promise.all([getOpenDebts(supabase), getSettledDebts(supabase, older ? OLDER_DUES : RECENT_DUES)]);
+  return {
+    today: todayDhaka(),
+    moreSettled: !older && settled.length >= RECENT_DUES,
+    debts: [...open.map((d) => ({ ...d, settled: false })), ...settled.map((d) => ({ ...d, settled: true }))],
+  };
+}
+
+export const BALANCE_RANGES = [30, 90, 365] as const;
+
+export async function balanceData(supabase: Db, d?: string): Promise<Props<typeof BalanceClient>> {
+  const days = BALANCE_RANGES.find((r) => String(r) === d) ?? 30;
+  const today = todayDhaka();
+  const from = addDays(today, -(days - 1));
+
+  const { totals } = await getWalletTotals(supabase);
+  const tracked = Object.keys(totals) as WalletId[];
+  if (tracked.length === 0) return { days, points: [], tracked: false };
+
+  const [rows, moves, dues] = await Promise.all([
+    getTransactionsBetween(supabase, addDays(from, 1), addDays(today, 1)),
+    getTransfersBetween(supabase, addDays(from, 1), addDays(today, 1)),
+    getDebtMovesBetween(supabase, addDays(from, 1), addDays(today, 1)),
+  ]);
+  const isTracked = (w: WalletId) => tracked.includes(w);
+  const net = new Map<string, number>();
+  const add = (date: string, n: number) => net.set(date, (net.get(date) ?? 0) + n);
+  for (const r of rows) if (isTracked(r.wallet)) add(r.occurred_on, r.kind === "income" ? r.amount : -r.amount);
+  for (const x of moves) {
+    if (isTracked(x.to)) add(x.occurred_on, x.amount);
+    if (isTracked(x.from)) add(x.occurred_on, -x.amount);
+  }
+  for (const m of dues) if (isTracked(m.wallet)) add(m.date, m.amount);
+
+  let balance = tracked.reduce((a, w) => a + (totals[w] ?? 0), 0);
+  const points: { date: string; balance: number }[] = [];
+  for (let date = today; date >= from; date = addDays(date, -1)) {
+    points.push({ date, balance: Math.round(balance) });
+    balance -= net.get(date) ?? 0;
+  }
+  return { days, points: points.reverse(), tracked: true };
+}
+
+function spentByCategory(rows: TxRow[]) {
+  const spent = new Map<string, number>();
+  for (const r of rows) {
+    if (r.kind !== "expense") continue;
+    const name = r.category?.name ?? "অন্যান্য";
+    spent.set(name, (spent.get(name) ?? 0) + r.amount);
+  }
+  return spent;
+}
+
+export async function budgetData(supabase: Db, lang: Lang, m?: string): Promise<Props<typeof BudgetClient>> {
+  const month = isMonth(m) ? m : currentMonth();
+  const [budgets, rows, lastRows, settings, catalog] = await Promise.all([
+    getBudgets(supabase),
+    getTransactions(supabase, month),
+    getTransactions(supabase, shiftMonth(month, -1)),
+    getSettings(supabase),
+    getCatalog(),
+  ]);
+
+  const spent = spentByCategory(rows);
+  const lastSpent = spentByCategory(lastRows);
+
+  const data: BudgetRow[] = catalog.names("expense").map((name) => ({
+    name,
+    color: catalog.colorFor(name),
+    budget: budgets[name] ?? null,
+    spent: spent.get(name) ?? 0,
+    lastMonth: lastSpent.get(name) ?? 0,
+  }));
+
+  // Days left in the month, today included; none for another month.
+  const [y, mo, d] = todayDhaka().split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const daysLeft = month === currentMonth() ? daysInMonth - d + 1 : 0;
+
+  const sum = (list: Map<string, number>) => [...list.values()].reduce((a, b) => a + b, 0);
+
+  return {
+    rows: data,
+    monthLabel: monthLabel(month, lang),
+    daysLeft,
+    monthlyBudget: settings.monthlyBudget,
+    totalSpent: sum(spent),
+    lastTotalSpent: sum(lastSpent),
+    salary: { amount: settings.salaryAmount, day: settings.salaryDay },
+    settingsMissing: settings.missing,
+  };
+}
+
+export async function calendarData(supabase: Db, m?: string): Promise<Props<typeof CalendarClient>> {
+  const month = isMonth(m) ? m : currentMonth();
+  const rows = (await getTransactions(supabase, month)).filter((r) => r.kind === "expense");
+  return { month, rows, today: todayDhaka() };
+}
+
+export async function yearData(supabase: Db, y?: string): Promise<Props<typeof YearClient>> {
+  const thisYear = Number(todayDhaka().slice(0, 4));
+  const year = /^\d{4}$/.test(y ?? "") && Number(y) >= 2000 && Number(y) <= thisYear ? Number(y) : thisYear;
+  const rows = await getTransactionsBetween(supabase, `${year}-01-01`, `${year + 1}-01-01`);
+  return { year, thisYear, rows };
+}
+
+/** Longest range the dashboard will load, in days. */
+const MAX_DAYS = 400;
+
+export async function dashboardData(
+  supabase: Db,
+  lang: Lang,
+  { m, from, to }: { m?: string; from?: string; to?: string } = {},
+): Promise<Props<typeof AnalyticsClient>> {
+  const today = todayDhaka();
+  const now = currentMonth();
+
+  // The range shown, both ends included: a chosen from–to, else a month (this one up to today).
+  let start: string;
+  let end: string;
+  if (isDate(from) && isDate(to)) {
+    [start, end] = from <= to ? [from, to] : [to, from];
+    if (daysBetween(start, end) > MAX_DAYS) start = addDays(end, -(MAX_DAYS - 1));
+  } else {
+    const month = isMonth(m) ? m : now;
+    start = `${month}-01`;
+    end = month === now ? today : lastDayOf(month);
+  }
+  const days = daysBetween(start, end);
+  // Compared with the same number of days just before.
+  const prevEnd = addDays(start, -1);
+  const prevStart = addDays(prevEnd, -(days - 1));
+
+  const [rows, prevRows, catalog] = await Promise.all([
+    getTransactionsBetween(supabase, start, addDays(end, 1)),
+    getTransactionsBetween(supabase, prevStart, start),
+    getCatalog(),
+  ]);
+
+  const summarize = (kind: TxRow["kind"]) => summarizeRows(rows, prevRows, kind, catalog, lang);
+
+  const lastMonth = shiftMonth(now, -1);
+  const presets: Preset[] = [
+    { id: "today", href: `/dashboard?from=${today}&to=${today}`, start: today, end: today },
+    { id: "week", href: `/dashboard?from=${addDays(today, -6)}&to=${today}`, start: addDays(today, -6), end: today },
+    { id: "month", href: "/dashboard", start: `${now}-01`, end: today },
+    { id: "last", href: `/dashboard?m=${lastMonth}`, start: `${lastMonth}-01`, end: lastDayOf(lastMonth) },
+  ];
+
+  return {
+    data: { start, end, days, today, presets, expense: summarize("expense"), income: summarize("income") },
+  };
+}
+
+export async function goalsData(supabase: Db): Promise<Props<typeof GoalsClient>> {
+  const { data, error } = await supabase.from("goals").select("id, name, target, saved, deadline, color").order("created_at");
+  if (error && !missingTable(error)) throw new Error(error.message);
+  const goals: Goal[] = (data ?? []).map((g) => ({
+    id: g.id as string,
+    name: g.name as string,
+    target: Number(g.target),
+    saved: Number(g.saved),
+    deadline: (g.deadline as string | null) ?? null,
+    color: g.color as string,
+  }));
+  return { goals, missing: !!error, today: todayDhaka() };
+}
+
+export async function emiData(supabase: Db): Promise<Props<typeof EmiClient>> {
+  const { items, missing } = await getInstallments(supabase);
+  return { items, missing, today: todayDhaka() };
+}
+
+export async function recurringData(supabase: Db): Promise<Props<typeof RecurringClient>> {
+  const { items, missing } = await getRecurring(supabase);
+  return { items, missing, today: todayDhaka() };
+}
+
+export async function eventsData(supabase: Db): Promise<Props<typeof EventsClient>> {
+  const today = todayDhaka();
+  const { items, missing } = await getEventBudgets(supabase);
+
+  // One read covering every event's days.
+  let rows: Awaited<ReturnType<typeof getTransactionsBetween>> = [];
+  if (items.length) {
+    const from = items.reduce((m, e) => (e.startOn < m ? e.startOn : m), items[0].startOn);
+    const to = items.reduce((m, e) => (e.endOn > m ? e.endOn : m), items[0].endOn);
+    rows = await getTransactionsBetween(supabase, from, addDays(to, 1));
+  }
+  const events: EventView[] = items.map((e) => {
+    const mine = eventRows(e, rows);
+    return { ...e, spent: mine.reduce((s, r) => s + r.amount, 0), count: mine.length, cats: byCategory(mine).slice(0, 4) };
+  });
+  return { events, missing, today };
+}
+
+export async function worthData(supabase: Db): Promise<Props<typeof WorthClient>> {
+  const [assets, wallets, debts] = await Promise.all([
+    supabase.from("assets").select("id, name, kind, amount").order("created_at"),
+    getWalletTotals(supabase),
+    getOpenDebts(supabase),
+  ]);
+  if (assets.error && !missingTable(assets.error)) throw new Error(assets.error.message);
+  const list: Asset[] = (assets.data ?? []).map((a) => ({
+    id: a.id as string,
+    name: a.name as string,
+    kind: a.kind as Asset["kind"],
+    amount: Number(a.amount),
+  }));
+  let toReceive = 0;
+  let toPay = 0;
+  for (const d of debts) {
+    if (d.direction === "lent") toReceive += d.amount;
+    else toPay += d.amount;
+  }
+  return { assets: list, missing: !!assets.error, wallets: wallets.totals, toReceive, toPay };
+}
+
+export async function billsData(supabase: Db, lang: Lang): Promise<Props<typeof BillsView>> {
+  const [recurring, installments, debts] = await Promise.all([getRecurring(supabase), getInstallments(supabase), getOpenDebts(supabase)]);
+  const today = todayDhaka();
+  return { items: upcoming({ recurring: recurring.items, installments: installments.items, debts }, today), today, lang };
+}
+
+export async function categoriesData(supabase: Db): Promise<Props<typeof CategoriesClient>> {
+  const [catalog, budgets] = await Promise.all([getCatalog(), getBudgets(supabase)]);
+  const ids = catalog.custom.map((c) => c.id);
+
+  // How many transactions each of the user's categories holds, so deleting one says what moves.
+  const usage: Record<string, Usage> = {};
+  if (ids.length) {
+    const { data } = await supabase.from("transactions").select("category_id, amount").in("category_id", ids);
+    for (const r of data ?? []) {
+      const u = (usage[r.category_id as string] ??= { count: 0, total: 0 });
+      u.count += 1;
+      u.total += Number(r.amount);
+    }
+  }
+  return { usage, budgets };
+}
+
+/** Every screen warmScreens can hand over, by the name it is remembered under. */
+export const WARM_SCREENS = {
+  dues: (db: Db) => duesData(db),
+  balance: (db: Db) => balanceData(db),
+  budget: (db: Db, lang: Lang) => budgetData(db, lang),
+  calendar: (db: Db) => calendarData(db),
+  year: (db: Db) => yearData(db),
+  dashboard: (db: Db, lang: Lang) => dashboardData(db, lang),
+  goals: (db: Db) => goalsData(db),
+  emi: (db: Db) => emiData(db),
+  recurring: (db: Db) => recurringData(db),
+  events: (db: Db) => eventsData(db),
+  worth: (db: Db) => worthData(db),
+  bills: (db: Db, lang: Lang) => billsData(db, lang),
+  categories: (db: Db) => categoriesData(db),
+} satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
+
+export type WarmScreen = keyof typeof WARM_SCREENS;

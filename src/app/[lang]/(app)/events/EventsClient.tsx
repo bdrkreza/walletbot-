@@ -39,7 +39,7 @@ function EventsView({ events, missing, today }: { events: EventView[]; missing: 
       title: t("বাজেট মুছবেন?", "Delete this budget?"),
       message: t(`"${e.name}" মুছে যাবে। খরচের হিসাব থেকে কিছু মুছবে না।`, `"${e.name}" will be deleted. No entries are deleted.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await runOrKeep("deleteEvent", [e.id], t, { label: t(`মুছবে · ${e.name}`, `To delete · ${e.name}`) })).message),
+      onConfirm: async () => toast((await runOrKeep("deleteEvent", [e.id], t, { done: t("মুছে ফেলা হয়েছে", "Deleted"), label: t(`মুছবে · ${e.name}`, `To delete · ${e.name}`) })).message),
     });
   }
 

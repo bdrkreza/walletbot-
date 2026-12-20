@@ -52,10 +52,26 @@ function recall(screen: string): unknown {
   }
 }
 
+/**
+ * The screens handed over after login (components/WarmScreens): kept as if they had been shown,
+ * those not kept yet only, and only for the account this phone is signed in to.
+ */
+export function rememberHanded(owner: string, screens: Record<string, unknown>) {
+  if (owner !== account()) return;
+  for (const [screen, props] of Object.entries(screens)) if (!recall(screen)) remember(screen, props);
+}
+
+/** Of these screens, the ones this phone hasn't kept. */
+export function notKept(screens: readonly string[]): string[] {
+  return screens.filter((s) => !recall(s));
+}
+
 /** On logout and on the login page: nothing of the account's screens stays on the phone. */
 export function forgetScreens() {
   memory.clear();
   try {
+    // So the next login is handed them again (components/WarmScreens).
+    sessionStorage.removeItem("walletbot:warmed");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith(PREFIX)) localStorage.removeItem(key);

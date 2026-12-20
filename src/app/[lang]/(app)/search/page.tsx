@@ -3,7 +3,7 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { isDate, monthRange, todayDhaka } from "@/lib/format";
 import { getTransactionsBetween, getTransfersBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import SearchClient from "./SearchClient";
+import SearchClient, { SearchRecall } from "./SearchClient";
 
 type Params = Promise<Record<string, string | undefined>>;
 
@@ -18,7 +18,11 @@ const addDays = (date: string, n: number) => {
 
 export default function SearchPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={<PageSkeleton variant="search" />}>
+    <Suspense fallback={
+          <SearchRecall>
+            <PageSkeleton variant="search" />
+          </SearchRecall>
+        }>
       <Search searchParams={searchParams} />
     </Suspense>
   );

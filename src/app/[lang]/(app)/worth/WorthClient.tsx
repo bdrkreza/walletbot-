@@ -66,7 +66,7 @@ function WorthView({
       title: t("সম্পদটি মুছবেন?", "Delete this asset?"),
       message: t(`"${a.name}" তালিকা থেকে মুছে যাবে।`, `"${a.name}" will be taken off the list.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await runOrKeep("deleteAsset", [a.id], t, { label: t(`মুছবে · ${a.name}`, `To delete · ${a.name}`) })).message),
+      onConfirm: async () => toast((await runOrKeep("deleteAsset", [a.id], t, { done: t("মুছে ফেলা হয়েছে", "Deleted"), label: t(`মুছবে · ${a.name}`, `To delete · ${a.name}`) })).message),
     });
   }
 
