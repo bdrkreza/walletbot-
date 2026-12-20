@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -56,6 +56,9 @@ export const monthEvent = (month: string, expense: number): NoticeEvent => ({ ke
 
 /** Repeating expenses that fall due on `date` (tomorrow, when made by /api/cron/reminder). */
 export const billEvent = (date: string, first: string, count: number, total: number): NoticeEvent => ({ key: `bill:${date}`, kind: "bill", data: { date, first, count, total } });
+
+/** A login on a phone or browser the account had not been used on (`device` is its row's id). */
+export const loginEvent = (device: string, label: string): NoticeEvent => ({ key: `login:${device}`, kind: "login", data: { label } });
 
 /** The nightly "nothing written down today" reminder (made by /api/cron/reminder). */
 export const reminderEvent = (date: string): NoticeEvent => ({ key: `reminder:${date}`, kind: "reminder", data: { date } });
@@ -137,6 +140,13 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         body: t(`এ মাসে খরচ ${taka(num(d.expense), lang)}`, `Spent ${taka(num(d.expense), lang)} in the month`),
         href: `/dashboard?m=${str(d.month)}`,
         tone: "emerald",
+      };
+    case "login":
+      return {
+        title: t("নতুন ফোনে লগইন হয়েছে", "Signed in on a new phone"),
+        body: t(`${str(d.label)} · আপনি না হলে এখানে চেপে বাকি সব ফোন থেকে বের করে দিন`, `${str(d.label)} · Not you? Tap here to sign out everywhere else`),
+        href: "/account#devices",
+        tone: "rose",
       };
     default:
       return {

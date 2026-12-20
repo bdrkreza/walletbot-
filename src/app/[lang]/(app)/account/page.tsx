@@ -10,6 +10,7 @@ import { getSettings } from "@/lib/queries";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { userContact, userName } from "@/lib/user";
+import type { DeviceInfo } from "@/lib/devices";
 import AccountClient, { type RecoveryInfo } from "./AccountClient";
 
 export default function AccountPage() {
@@ -29,7 +30,16 @@ async function Account() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const settings = await getSettings(supabase).catch(() => null);
+  const [settings, devices] = await Promise.all([
+    getSettings(supabase).catch(() => null),
+    // The phones signed in to this account; empty before the migration has run.
+    supabase
+      .from("devices")
+      .select("id, device_key, label, last_seen_at")
+      .order("last_seen_at", { ascending: false })
+      .limit(20)
+      .then(({ data }): DeviceInfo[] => (data ?? []).map((d) => ({ id: d.id, key: d.device_key, label: d.label, seen: d.last_seen_at }))),
+  ]);
 
   const phone = phoneFromEmail(user?.email ?? "");
   // A phone account's recovery email and any code waiting to be entered; null for other accounts
@@ -50,6 +60,7 @@ async function Account() {
   return (
     <AccountClient
       recovery={recovery}
+      devices={devices}
       name={userName(user)}
       contact={userContact(user)}
       method={
