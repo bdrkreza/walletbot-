@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineOnly } from "@/lib/offline-run";
 import { ArrowRight, Check, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -47,7 +48,7 @@ export default function CategorySheet({
   function hide() {
     setError("");
     startTransition(async () => {
-      const res = await setCategoryHidden(name, true);
+      const res = await onlineOnly(t, () => setCategoryHidden(name, true));
       if (!res.ok) {
         setError(res.message);
         return;
@@ -198,7 +199,7 @@ function TypeList({ name }: { name: string }) {
   function run(work: () => Promise<{ ok: true; message: string; category?: Parameters<typeof addToCatalog>[0] } | { ok: false; message: string }>, done: () => void) {
     setError("");
     startSaving(async () => {
-      const res = await work();
+      const res = await onlineOnly(t, work);
       if (!res.ok) {
         setError(res.message);
         return;

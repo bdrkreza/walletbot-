@@ -61,7 +61,7 @@ import type { T } from "@/lib/i18n";
 import { lowWallets, type TransferRow, type TxRow, type WalletTotals } from "@/lib/queries";
 import { hideMoney, subscribeHideMoney } from "@/lib/hide-money";
 import { notifyOnce } from "@/lib/notify";
-import { dequeue, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
+import { dequeue, keepTransferDelete, restoreQueued, type QueuedItem } from "@/lib/offline-queue";
 import { matchesQuery } from "@/lib/tx-match";
 import type { Unusual } from "@/lib/unusual";
 import type { MonthSummary } from "@/lib/month-summary";
@@ -76,7 +76,7 @@ import { deleteEntries, moveEntries } from "./entry-actions";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
 import { useLocalEntries } from "@/lib/use-local-entries";
 import WaitingBadge from "@/components/WaitingBadge";
-import { usePendingRows } from "@/components/use-pending-rows";
+import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -135,7 +135,7 @@ export interface DuesSummary {
 
 export default function HomeClient({
   rows: serverRows,
-  transfers,
+  transfers: savedTransfers,
   totals,
   lows,
   dues,
@@ -251,6 +251,8 @@ export default function HomeClient({
   // one deleted offline is left out, until the change reaches the server.
   const viewedRange = monthRange(month ?? currentMonth());
   const { waiting, rows } = usePendingRows(savedRows, viewedRange[0], viewedRange[1]);
+  // Without the transfers whose delete waits offline.
+  const transfers = useWaitingTransfers(savedTransfers);
 
   function dropWaiting(item: QueuedItem) {
     dequeue(item.id);
@@ -348,6 +350,12 @@ export default function HomeClient({
         : t("আপনি কি নিশ্চিতভাবে এটি মুছতে চান?", "Are you sure you want to delete this?"),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
       onConfirm: async () => {
+        // Without a connection: kept, and deleted once back online if nobody changed it meanwhile.
+        if (!navigator.onLine && x.updated_at) {
+          void keepTransferDelete({ id: x.id, from: x.from, to: x.to, amount: x.amount, fee: x.fee, date: x.occurred_on }, x.updated_at);
+          haptic("delete");
+          return toast(t("নেট এলে মুছে যাবে", "Deleted when you're back online"));
+        }
         const res = await deleteTransfer(x.id);
         toast(res.message);
       },

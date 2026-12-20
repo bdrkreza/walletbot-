@@ -14,9 +14,8 @@ import { nameIn } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { isFinished, nextDue, remaining, type Installment } from "@/lib/installments";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
-import { deleteInstallment, payInstallment, saveInstallment } from "./actions";
+import { runOrKeep, waitingCalls } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { safeAction } from "@/lib/safe-action";
 
 export default function EmiClient({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
   const t = useT();
@@ -35,7 +34,7 @@ export default function EmiClient({ items, missing, today }: { items: Installmen
       title: t("কিস্তি মুছবেন?", "Delete this installment?"),
       message: t(`"${x.name}" এর হিসাব মুছে যাবে। আগে দেওয়া কিস্তিগুলো খরচে থেকে যাবে।`, `"${x.name}" will be deleted. Installments already paid stay as expenses.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await deleteInstallment(x.id)).message),
+      onConfirm: async () => toast((await runOrKeep("deleteInstallment", [x.id], t, { label: t(`মুছবে · ${x.name}`, `To delete · ${x.name}`) })).message),
     });
   }
 
@@ -220,21 +219,11 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
     const paid = Number(parseAmountInput(paidCount) ?? 0);
     setError("");
     start(async () => {
-      const res = await safeAction(
-        () =>
-          saveInstallment({
-            id: item?.id,
-            name,
-            monthly: monthlyValue,
-            months: monthsValue,
-            paidCount: paid,
-            startMonth,
-            day,
-            category: validCategory,
-            sub,
-            wallet,
-          }),
+      const res = await runOrKeep(
+        "saveInstallment",
+        [{ id: item?.id, name, monthly: monthlyValue, months: monthsValue, paidCount: paid, startMonth, day, category: validCategory, sub, wallet }],
         t,
+        { label: item ? t(`কিস্তি বদল · ${name}`, `Installment change · ${name}`) : t(`নতুন কিস্তি · ${name}`, `New installment · ${name}`), amount: monthlyValue },
       );
       if (res.ok) onSaved(res.message);
       else setError(res.message);
@@ -358,7 +347,14 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
           const value = parseAmountInput(amount);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
           start(async () => {
-            const res = await safeAction(() => payInstallment(item.id, value, date), t);
+            // Offline: kept with how many are paid as this phone sees it (with those already
+            // waiting), so it is paid once, and only as that one.
+            const seen = item.paidCount + waitingCalls("payInstallment", item.id).length;
+            const res = await runOrKeep("payInstallment", [item.id, value, date], t, {
+              label: t(`কিস্তি ${bn(seen + 1)}/${bn(item.months)} · ${item.name}`, `Installment ${seen + 1}/${item.months} · ${item.name}`),
+              amount: value,
+              offlineArgs: [item.id, value, date, seen],
+            });
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

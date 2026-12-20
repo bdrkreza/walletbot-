@@ -5,6 +5,7 @@ import AppUIProvider from "@/components/AppUI";
 import AutoSalary from "@/components/AutoSalary";
 import BottomNav from "@/components/BottomNav";
 import DeviceCheck from "@/components/DeviceCheck";
+import LiveRefresh from "@/components/LiveRefresh";
 import { CatalogProvider } from "@/components/CatalogProvider";
 import { getCustomCategories } from "@/lib/custom-categories";
 import { HeaderFallback } from "@/components/HeaderBar";
@@ -47,6 +48,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </Suspense>
             <AutoSalary />
             <DeviceCheck />
+            <LiveRefresh />
             <InstallPrompt />
             <AppLock />
           </AppUIProvider>

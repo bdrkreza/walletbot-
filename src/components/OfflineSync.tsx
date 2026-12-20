@@ -3,8 +3,9 @@
 import { ChevronRight, CloudOff, RefreshCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { deleteTx, saveEntry } from "@/app/[lang]/(app)/entry-actions";
-import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
+import { changeDebt, deleteTx, saveEntry } from "@/app/[lang]/(app)/entry-actions";
+import { offlineAction } from "@/lib/offline-actions";
+import { deleteTransfer, saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
 import { setKeptCopy } from "@/lib/page-copy";
 import { askForDailyWarm, pageSavedAt, warmPages } from "@/lib/offline-pages";
@@ -19,6 +20,7 @@ import {
   serverQueue,
   sessionUserId,
   subscribeQueue,
+  type ActionCall,
   type QueuedItem,
 } from "@/lib/offline-queue";
 import { createClient } from "@/lib/supabase/client";
@@ -44,11 +46,22 @@ async function oneTabAtATime(run: () => Promise<void>) {
 
 /** "৳ 500 · খাবার", so a refused entry can be recognised and written again. */
 const describe = (item: QueuedItem) =>
-  item.kind === "transfer"
+  item.kind === "action"
+    ? [item.input.label, item.input.amount !== undefined ? money(item.input.amount) : ""].filter(Boolean).join(" · ")
+    : item.kind === "transfer" || item.kind === "untransfer"
     ? `${money(item.input.amount)} · ${item.input.from} → ${item.input.to}`
-    : item.kind === "delete"
-      ? [money(item.input.amount), item.input.category, item.input.note].filter(Boolean).join(" · ")
-      : [money(item.input.amount), item.input.category || item.input.person, item.input.note].filter(Boolean).join(" · ");
+    : item.kind === "debt"
+      ? `${money(item.input.amount)} · ${item.input.person}`
+      : item.kind === "delete"
+        ? [money(item.input.amount), item.input.category, item.input.note].filter(Boolean).join(" · ")
+        : [money(item.input.amount), item.input.category || item.input.person, item.input.note].filter(Boolean).join(" · ");
+
+/** Makes a change kept from another screen (lib/offline-actions); one no longer known is dropped. */
+async function sendAction(call: ActionCall): Promise<{ ok: boolean; message: string; retry?: boolean }> {
+  const run = offlineAction(call.name);
+  if (!run) return { ok: false, message: call.label };
+  return run(...call.args);
+}
 
 /**
  * The offline bar, and the sender for entries saved without a connection: once the app is back
@@ -208,7 +221,13 @@ export default function OfflineSync() {
                 ? await saveEntry({ ...item.input, clientId: item.id, base: item.base })
                 : item.kind === "delete"
                   ? await deleteTx(item.input.id, item.base)
-                  : await saveTransfer({ ...item.input, clientId: item.id });
+                  : item.kind === "debt"
+                    ? await changeDebt(item.input.id, item.input.set, item.base ?? "")
+                    : item.kind === "untransfer"
+                      ? await deleteTransfer(item.input.id, item.base)
+                      : item.kind === "action"
+                        ? await sendAction(item.input)
+                        : await saveTransfer({ ...item.input, clientId: item.id });
             if (res.ok) {
               dequeue(item.id);
               sent++;
@@ -220,7 +239,7 @@ export default function OfflineSync() {
               // Refused for what it holds (say, its category was deleted since): it can never go
               // through as it is, so say exactly which one, for it to be written again.
               dequeue(item.id);
-              if (changedRow(item)) overtaken.push(`${describe(item)}: ${res.message}`);
+              if (changedRow(item) || item.kind === "debt" || item.kind === "untransfer" || item.kind === "action") overtaken.push(`${describe(item)}: ${res.message}`);
               else refused.push(`${describe(item)}: ${res.message}`);
             }
           } catch {

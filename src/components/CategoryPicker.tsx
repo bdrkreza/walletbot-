@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineOnly } from "@/lib/offline-run";
 import { ArrowRight, Check, Pencil, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState, useTransition, type ReactNode } from "react";
@@ -175,7 +176,7 @@ export default function CategoryPicker({
   function makeNow() {
     setError("");
     startTransition(async () => {
-      const res = await createCategory({ name: wanted, kind, ...look, subs: [] });
+      const res = await onlineOnly(t, () => createCategory({ name: wanted, kind, ...look, subs: [] }));
       if (!res.ok) {
         setError(res.message);
         return;
@@ -450,7 +451,7 @@ function TypeChips({
     }
     setError("");
     startSaving(async () => {
-      const res = await addType(def.name, newName);
+      const res = await onlineOnly(t, () => addType(def.name, newName));
       if (!res.ok) {
         setError(res.message);
         return;
@@ -470,7 +471,7 @@ function TypeChips({
     }
     setError("");
     startSaving(async () => {
-      const res = await renameType(def.name, id, renameText);
+      const res = await onlineOnly(t, () => renameType(def.name, id, renameText));
       if (!res.ok) {
         setError(res.message);
         return;
@@ -483,7 +484,7 @@ function TypeChips({
   function remove(id: string) {
     setError("");
     startSaving(async () => {
-      const res = await deleteType(def.name, id);
+      const res = await onlineOnly(t, () => deleteType(def.name, id));
       if (!res.ok) {
         setError(res.message);
         return;

@@ -1,6 +1,6 @@
 import { idbSet, idbUpdate } from "./idb-kv";
 import { forgetPages } from "./offline-pages";
-import type { EntryInput } from "@/app/[lang]/(app)/entry-actions";
+import type { DebtSet, EntryInput } from "@/app/[lang]/(app)/entry-actions";
 import type { TransferInput } from "@/app/[lang]/(app)/transfer-actions";
 import { createClient } from "@/lib/supabase/client";
 import { wipeLocalCopies } from "./local-db-wipe";
@@ -26,7 +26,50 @@ export type QueuedItem = {
    * has, so an older change arriving late never undoes a newer one made on another phone.
    */
   base?: string;
-} & ({ kind: "entry"; input: EntryInput } | { kind: "transfer"; input: TransferInput } | { kind: "delete"; input: DeleteInput });
+} & (
+  | { kind: "entry"; input: EntryInput }
+  | { kind: "transfer"; input: TransferInput }
+  | { kind: "delete"; input: DeleteInput }
+  | { kind: "debt"; input: DebtChange }
+  | { kind: "untransfer"; input: TransferDelete }
+  | { kind: "action"; input: ActionCall }
+);
+
+/**
+ * A change on another screen (lib/offline-actions): the action's name and what it was given, and
+ * what the waiting list shows of it (`label`, and `amount` when there is one).
+ */
+export interface ActionCall {
+  name: string;
+  args: unknown[];
+  label: string;
+  amount?: number;
+}
+
+/** What the entry sheet can open again to change: a new entry or a transfer waiting, or an edit. */
+export type EditableQueued = Extract<QueuedItem, { kind: "entry" | "transfer" }>;
+
+/**
+ * A change to a saved due made offline: `set` (settled, reopened, edited) or null to delete it,
+ * with what the waiting list shows of the due.
+ */
+export interface DebtChange {
+  id: string;
+  set: DebtSet | null;
+  person: string;
+  amount: number;
+  direction: "lent" | "borrowed";
+}
+
+/** A saved transfer to delete once back online, with what the waiting list shows of it. */
+export interface TransferDelete {
+  id: string;
+  from: string;
+  to: string;
+  amount: number;
+  fee: number;
+  date: string;
+}
 
 /** A saved entry to delete once back online, with what the waiting list shows of it. */
 export interface DeleteInput {
@@ -175,6 +218,31 @@ export async function keepChange(change: { kind: "entry"; input: EntryInput & { 
   }
   const owner = (await sessionUserId()) ?? undefined;
   write([...readQueue(), { ...change, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
+}
+
+/**
+ * Keeps a change to a saved due to send once back online. One due has at most one change waiting:
+ * a later one is laid over it (settled, then its amount changed: both), a delete replaces it, and
+ * it keeps its place in line and `base`, the time the due was first seen at.
+ */
+export async function keepDebtChange(change: DebtChange, base: string) {
+  const items = readQueue();
+  const earlier = items.find((x): x is QueuedItem & { kind: "debt" } => x.kind === "debt" && x.input.id === change.id);
+  if (earlier) {
+    const set = change.set && earlier.input.set ? { ...earlier.input.set, ...change.set } : change.set;
+    write(items.map((x) => (x === earlier ? ({ ...x, input: { ...change, set } } as QueuedItem) : x)));
+    return;
+  }
+  const owner = (await sessionUserId()) ?? undefined;
+  write([...items, { kind: "debt", input: change, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
+}
+
+/** Keeps the delete of a saved transfer to send once back online (once per transfer). */
+export async function keepTransferDelete(input: TransferDelete, base: string) {
+  const items = readQueue();
+  if (items.some((x) => x.kind === "untransfer" && x.input.id === input.id)) return;
+  const owner = (await sessionUserId()) ?? undefined;
+  write([...items, { kind: "untransfer", input, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
 }
 
 /** What an item holds, without the bookkeeping kept for it. */

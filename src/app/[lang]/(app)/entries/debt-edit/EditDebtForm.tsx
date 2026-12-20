@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
 import ContactButton from "@/components/ContactButton";
 import { useLang, useT } from "@/components/LangProvider";
-import { shortDate } from "@/lib/format";
+import { parseAmountInput } from "@/lib/budget";
+import { isDate, shortDate } from "@/lib/format";
+import type { DebtSet } from "../../entry-actions";
 import type { Lang } from "@/lib/i18n";
 import { radioKeys } from "@/lib/radio-keys";
 import { WALLETS, walletLabel } from "@/lib/wallets";
@@ -40,10 +42,57 @@ const boxInput = "w-full min-w-0 bg-transparent font-semibold outline-none";
  * the dues (`onDone` given) it stays where it is: the sheet closes and the list under it is fresh,
  * so the place in the list is not lost. There its two buttons stay at the bottom of the sheet.
  */
-export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDefaults; onDone?: () => void; onCancel?: () => void }) {
+export default function EditDebtForm({
+  debt,
+  onDone,
+  onCancel,
+  onOffline,
+}: {
+  debt: DebtDefaults;
+  onDone?: () => void;
+  onCancel?: () => void;
+  /**
+   * Without a connection: given the change, keeps it to make once back online; true when kept
+   * (the form is done), false to send it to the server as usual.
+   */
+  onOffline?: (set: DebtSet) => boolean;
+}) {
   const t = useT();
   const lang = useLang();
   const [state, action, pending] = useActionState(updateDebt, initial);
+  /** What is wrong with the form, found on the phone (offline: the server can't say). */
+  const [offlineError, setOfflineError] = useState("");
+  const message = offlineError || state.message;
+
+  // Offline, the change is checked here as the server would, then kept (onOffline).
+  function submit(form: FormData) {
+    setOfflineError("");
+    if (!onOffline || navigator.onLine) return action(form);
+    const text = (key: string) => {
+      const v = form.get(key);
+      return typeof v === "string" ? v : "";
+    };
+    const person = text("person").trim().slice(0, 60);
+    const amount = parseAmountInput(text("amount"));
+    const date = text("date");
+    const dueOn = text("dueOn");
+    if (!person) return setOfflineError(t("কার সাথে ধার, নামটি লিখুন।", "Enter the person's name."));
+    if (amount === null || Number.isNaN(amount) || amount < 0.005 || amount >= 1e9) {
+      return setOfflineError(t("টাকার অঙ্কটি ঠিক নয়। শুধু সংখ্যা লিখুন।", "Enter a valid amount, numbers only."));
+    }
+    if (!isDate(date)) return setOfflineError(t("তারিখটি ঠিক নয়।", "Enter a valid date."));
+    if (dueOn && !isDate(dueOn)) return setOfflineError(t("ফেরতের তারিখটি ঠিক নয়।", "Enter a valid pay-back date."));
+    const set: DebtSet = {
+      direction,
+      person,
+      amount,
+      note: text("note").trim().slice(0, 100),
+      occurred_on: date,
+      due_on: dueOn || null,
+      wallet: wallet || null,
+    };
+    if (!onOffline(set)) action(form);
+  }
   const [direction, setDirection] = useState(debt.direction);
   const [wallet, setWallet] = useState(debt.wallet);
   const [date, setDate] = useState(debt.date);
@@ -57,7 +106,7 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
   }, [state]);
 
   return (
-    <form autoComplete="off" action={action} className={inSheet ? "flex flex-col gap-2.5 px-5 pt-4" : "flex flex-col gap-2.5"}>
+    <form autoComplete="off" action={submit} className={inSheet ? "flex flex-col gap-2.5 px-5 pt-4" : "flex flex-col gap-2.5"}>
       <input type="hidden" name="id" value={debt.id} />
       <input type="hidden" name="direction" value={direction} />
       <input type="hidden" name="wallet" value={wallet} />
@@ -196,9 +245,9 @@ export default function EditDebtForm({ debt, onDone, onCancel }: { debt: DebtDef
         ))}
       </div>
 
-      {state.message && (
+      {message && (
         <p role="alert" className="text-sm font-semibold text-[#c2432b]">
-          {state.message}
+          {message}
         </p>
       )}
 

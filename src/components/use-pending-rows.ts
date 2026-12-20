@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { catOf } from "@/lib/category-stats";
-import { changedRow, dequeue, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import { changedRow, dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type DebtChange, type QueuedItem } from "@/lib/offline-queue";
 import { withPending } from "@/lib/pending-rows";
-import type { TxRow } from "@/lib/queries";
+import type { DebtRow, TxRow } from "@/lib/queries";
+import { isWallet } from "@/lib/wallets";
+import type { DebtSet } from "@/app/[lang]/(app)/entry-actions";
 import { useAppUI } from "./AppUI";
 import { useCatalog } from "./CatalogProvider";
 import { useT } from "./LangProvider";
@@ -60,4 +62,59 @@ export function useRowActions(waiting: Map<string, { row: TxRow; item: QueuedIte
     deleteEntry(row);
   };
   return { edit, remove };
+}
+
+/**
+ * Dues with the changes waiting on this phone to be sent laid over them (lib/offline-queue):
+ * settled, reopened or edited as the change says, deleted ones left out. `waiting` holds the ids
+ * of those changed, to mark them.
+ */
+export function useWaitingDebts<D extends DebtRow & { settled: boolean }>(saved: D[]): { debts: D[]; waiting: Set<string> } {
+  const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    void sessionUserId().then(setMe);
+  }, []);
+  return useMemo(() => {
+    const changes = new Map<string, DebtChange>();
+    for (const x of ownItems(queue, me)) if (x.kind === "debt") changes.set(x.input.id, x.input);
+    if (!changes.size) return { debts: saved, waiting: new Set<string>() };
+    const debts: D[] = [];
+    for (const d of saved) {
+      const c = changes.get(d.id);
+      if (!c) debts.push(d);
+      else if (c.set) debts.push(withSet(d, c.set));
+    }
+    return { debts, waiting: new Set(changes.keys()) };
+  }, [saved, queue, me]);
+}
+
+/** A due as a waiting change makes it. */
+function withSet<D extends DebtRow & { settled: boolean }>(d: D, set: DebtSet): D {
+  const out = { ...d };
+  if (set.direction) out.direction = set.direction;
+  if (set.person !== undefined) out.person = set.person;
+  if (set.amount !== undefined) out.amount = set.amount;
+  if (set.note !== undefined) out.note = set.note;
+  if (set.occurred_on !== undefined) out.occurred_on = set.occurred_on;
+  if (set.due_on !== undefined) out.due_on = set.due_on;
+  if (set.wallet !== undefined) out.wallet = isWallet(set.wallet) ? set.wallet : null;
+  if (set.settled !== undefined) {
+    out.settled = set.settled;
+    out.settled_wallet = set.settled && isWallet(set.settled_wallet) ? set.settled_wallet : null;
+  }
+  return out;
+}
+
+/** Transfers without those whose delete waits on this phone to be sent (lib/offline-queue). */
+export function useWaitingTransfers<X extends { id: string }>(saved: X[]): X[] {
+  const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    void sessionUserId().then(setMe);
+  }, []);
+  return useMemo(() => {
+    const gone = new Set(ownItems(queue, me).flatMap((x) => (x.kind === "untransfer" ? [x.input.id] : [])));
+    return gone.size ? saved.filter((x) => !gone.has(x.id)) : saved;
+  }, [saved, queue, me]);
 }

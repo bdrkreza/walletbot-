@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { setWalletBalances, type WalletBalanceInput } from "@/app/[lang]/(app)/wallet-actions";
+import type { WalletBalanceInput } from "@/app/[lang]/(app)/wallet-actions";
+import { runOrKeep } from "@/lib/offline-run";
 import { parseAmountInput } from "@/lib/budget";
 import type { WalletTotals } from "@/lib/queries";
 import { WALLETS, walletLabel } from "@/lib/wallets";
@@ -9,7 +10,6 @@ import { useAppUI } from "./AppUI";
 import { useLang, useT } from "./LangProvider";
 import { Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
-import { safeAction } from "@/lib/safe-action";
 
 const field =
   "font-num w-24 rounded-lg bg-slate-50 px-2.5 py-1.5 text-right text-sm font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";
@@ -50,7 +50,7 @@ export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: 
       input.push({ wallet: w.id, amount, low, changed: values[w.id].trim() !== shown(totals[w.id]) });
     }
     start(async () => {
-      const res = await safeAction(() => setWalletBalances(input), t);
+      const res = await runOrKeep("setWalletBalances", [input], t, { label: t("ওয়ালেটের ব্যালেন্স", "Wallet balances") });
       if (!res.ok) return setError(res.message);
       onClose();
       toast(res.message);

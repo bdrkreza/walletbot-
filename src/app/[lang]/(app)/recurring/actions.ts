@@ -7,6 +7,7 @@ import { actionT } from "@/lib/i18n-action";
 import { missingTable } from "@/lib/queries";
 import { addRecurringIfDue } from "@/lib/recurring";
 import { resumeFrom, salaryDate } from "@/lib/salary";
+import { rowId, sentBefore } from "@/lib/client-id";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
@@ -23,6 +24,8 @@ export interface RecurringInput {
   day: number;
   /** When the day has already passed this month, add this month's entry now too. */
   addNow: boolean;
+  /** For a new one kept offline: its id, made on the phone (lib/client-id). */
+  clientId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,8 +63,8 @@ export async function saveRecurring(input: RecurringInput): Promise<ActionResult
 
   const { error } = input.id
     ? await supabase.from("recurring").update(row).eq("id", input.id)
-    : await supabase.from("recurring").insert({ ...row, last_month: passed && !input.addNow ? month : null });
-  if (error) {
+    : await supabase.from("recurring").insert({ ...row, ...rowId(input.clientId), last_month: passed && !input.addNow ? month : null });
+  if (error && !sentBefore(error, input.clientId)) {
     if (missingTable(error)) {
       return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };
     }

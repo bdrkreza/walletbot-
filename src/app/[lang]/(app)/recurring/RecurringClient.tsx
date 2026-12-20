@@ -17,9 +17,8 @@ import { bn, money, shiftMonth, shortDate } from "@/lib/format";
 import type { Recurring } from "@/lib/recurring";
 import { salaryDate } from "@/lib/salary";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
-import { deleteRecurring, saveRecurring, setRecurringActive } from "./actions";
+import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { safeAction } from "@/lib/safe-action";
 
 const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
 
@@ -45,7 +44,8 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
       title: t("মুছে ফেলবেন?", "Delete this?"),
       message: t("আর নিজে থেকে যোগ হবে না। আগে যোগ হওয়া হিসাবগুলো থাকবে।", "It won't be added any more. Entries already added stay."),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await deleteRecurring(r.id)).message),
+      onConfirm: async () =>
+        toast((await runOrKeep("deleteRecurring", [r.id], t, { label: t(`মুছবে · ${r.note || nameIn(r.category, lang)}`, `To delete · ${r.note || nameIn(r.category, lang)}`), amount: r.amount })).message),
     });
   }
 
@@ -111,7 +111,18 @@ export default function RecurringClient({ items, missing, today }: { items: Recu
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => start(async () => toast((await safeAction(() => setRecurringActive(r.id, !r.active), t)).message))}
+                      onClick={() =>
+                        start(async () =>
+                          toast(
+                            (
+                              await runOrKeep("setRecurringActive", [r.id, !r.active], t, {
+                                label: r.active ? t(`বন্ধ · ${title}`, `Pause · ${title}`) : t(`চালু · ${title}`, `Turn on · ${title}`),
+                                amount: r.amount,
+                              })
+                            ).message,
+                          ),
+                        )
+                      }
                       className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400 hover:text-amber-600"
                     >
                       {r.active ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
@@ -206,7 +217,10 @@ function RecurringSheet({
     if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
     setError("");
     start(async () => {
-      const res = await safeAction(() => saveRecurring({ id: item?.id, kind, amount: value, category: validCategory, sub, wallet, note, day, addNow: !item && passed && addNow }), t);
+      const res = await runOrKeep("saveRecurring", [{ id: item?.id, kind, amount: value, category: validCategory, sub, wallet, note, day, addNow: !item && passed && addNow }], t, {
+        label: item ? t(`নিয়মিত হিসাব বদল · ${note || nameIn(validCategory, lang)}`, `Repeating change · ${note || nameIn(validCategory, lang)}`) : t(`নতুন নিয়মিত হিসাব · ${note || nameIn(validCategory, lang)}`, `New repeating · ${note || nameIn(validCategory, lang)}`),
+        amount: value,
+      });
       if (res.ok) onSaved(res.message);
       else setError(res.message);
     });
