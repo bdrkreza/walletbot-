@@ -131,7 +131,9 @@ Key `lib/` modules:
   A new screen of entries uses these. It is a
   copy only: writes still go through the Server Actions, then `syncLocal` fetches rows changed
   since (`updated_at`, kept by a trigger) and rows deleted since (`deleted_rows`, written by a
-  trigger, cleared after `TOMBSTONE_DAYS` by the cron). Raise `VERSION` when a collection's shape
+  trigger, cleared after `TOMBSTONE_DAYS` by the cron). While the app is open, a change made elsewhere
+  is heard through Supabase Realtime (`live-changes.ts`, one channel for the app: `transactions`,
+  `categories`, `deleted_rows` in the `supabase_realtime` publication) and fetched at once. Raise `VERSION` when a collection's shape
   changes: the old copy is dropped and fetched again. Logging out and the login page delete every
   copy (`local-db-wipe.ts`); opening deletes other accounts' copies.
 - `devices.ts` + `components/DeviceCheck.tsx` + `device-actions.ts`: each browser keeps a random key
