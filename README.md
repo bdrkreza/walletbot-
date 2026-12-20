@@ -28,10 +28,10 @@ Environment variables:
 
 Schema changes live in `supabase/migrations/`, one timestamped SQL file per change. To apply new ones:
 
-1. Once: `npm i -D supabase`, and add `SUPABASE_DB_URL` to `.env.local`
-   (Supabase Dashboard > Connect > Session pooler > URI, with your database password).
-2. `npm run db:migrate` applies the files the database has not seen yet
-   (`npm run db:migrate -- --dry` only lists them; add `-- --yes` to skip the CLI's confirmation prompt).
+1. Once: add `SUPABASE_DB_URL` to `.env.local`
+   (Supabase Dashboard > Connect > Transaction pooler > URI, with your database password).
+2. `npm run db:migrate` applies the files the database has not seen yet, each in a transaction of its own
+   (`npm run db:migrate -- --dry` only lists them; add `-- --yes` to skip the question).
 
 A database first set up by hand in the SQL Editor (from the old `schema.sql` and `chat_history.sql`)
 needs `npm run db:baseline` once before the first `db:migrate`, so those two are not run again.
