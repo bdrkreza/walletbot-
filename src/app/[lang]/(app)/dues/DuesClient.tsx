@@ -9,7 +9,7 @@ import { Modal, Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
 import WalletIcon from "@/components/WalletIcon";
 import { useLang, useT } from "@/components/LangProvider";
-import { bn, money, shortDate } from "@/lib/format";
+import { bn, money, shortDate, taka } from "@/lib/format";
 import { radioKeys } from "@/lib/radio-keys";
 import { shareText } from "@/lib/share";
 import { useBackClose } from "@/lib/use-back-close";
@@ -93,13 +93,66 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
       `${d.person}, ${shortDate(d.occurred_on, "bn")} তারিখের ${d.note ? `"${d.note}" বাবদ ` : ""}${money(d.amount)} এখনো বাকি আছে।${d.due_on ? ` ফেরতের তারিখ ${shortDate(d.due_on, "bn")}।` : ""} সময় করে দিয়ে দিলে ভালো হয়। ধন্যবাদ।`,
       `Hi ${d.person}, a reminder that ${money(d.amount)}${d.note ? ` for "${d.note}"` : ""} from ${shortDate(d.occurred_on, "en")} is still due.${d.due_on ? ` It was to come back by ${shortDate(d.due_on, "en")}.` : ""} Thank you.`,
     );
-  /** Everything still open with one person, a line each, and what it comes to. */
+  /**
+   * One person's account as a note to send them: what each of us is to get, a line a due with its
+   * day and what it was for, each side's total, one taken from the other, where that leaves us,
+   * and what was settled lately and when (part payments and set-offs too), so it reads at a glance.
+   * Written from the user's side ("আমি পাবো") to the person ("আপনি পাবেন").
+   */
   const statementText = (name: string, dues: Debt[]) => {
-    const open = dues.filter((d) => !d.settled);
-    const line = (d: Debt) => `• ${shortDate(d.occurred_on, lang)}${d.note ? ` · ${d.note}` : ""}: ${money(d.amount)} (${d.direction === "lent" ? t("আমি পাবো", "you owe me") : t("আমি দেবো", "I owe you")})`;
-    const net = sum(open.filter((d) => d.direction === "lent")) - sum(open.filter((d) => d.direction === "borrowed"));
-    const total = net === 0 ? t("সব মিলিয়ে: শোধবোধ", "In all: even") : net > 0 ? t(`সব মিলিয়ে আমি পাবো: ${money(net)}`, `In all you owe me: ${money(net)}`) : t(`সব মিলিয়ে আমি দেবো: ${money(-net)}`, `In all I owe you: ${money(-net)}`);
-    return [t(`${name}, আমাদের হিসাব:`, `${name}, our account:`), ...open.map(line), total].join("\n");
+    const amt = (n: number) => taka(Math.round(n * 100) / 100, lang);
+    const year = (date: string) => bn(Number(date.slice(0, 4)), lang).replace(/[,،]/g, "");
+    const open = dues.filter((d) => !d.settled).sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
+    const mine = open.filter((d) => d.direction === "lent");
+    const theirs = open.filter((d) => d.direction === "borrowed");
+    const line = (d: Debt) => `• ${shortDate(d.occurred_on, lang)}${d.note ? ` · ${d.note}` : ""} — ${amt(d.amount)}`;
+    const part = (title: string, list: Debt[]) =>
+      list.length ? [title, ...list.map(line), t(`মোট: ${amt(sum(list))}`, `Total: ${amt(sum(list))}`), ""] : [];
+    const get = sum(mine);
+    const give = sum(theirs);
+    const net = Math.round((get - give) * 100) / 100;
+    const out: string[] = [
+      t(`${name}, আমাদের হিসাব`, `${name}, our account`),
+      t(`(${shortDate(today, lang)} ${year(today)} পর্যন্ত)`, `(as of ${shortDate(today, lang)} ${year(today)})`),
+      "",
+      ...part(t("📥 আমি পাবো", "📥 You owe me"), mine),
+      ...part(t("📤 আপনি পাবেন", "📤 I owe you"), theirs),
+    ];
+    if (mine.length && theirs.length) {
+      const [big, small] = get >= give ? [get, give] : [give, get];
+      out.push(`🧮 ${amt(big)} − ${amt(small)} = ${amt(big - small)}`);
+    }
+    if (open.length) {
+      out.push(
+        net === 0
+          ? t("👉 সব মিলিয়ে: শোধবোধ", "👉 In all: we're even")
+          : net > 0
+            ? t(`👉 সব মিলিয়ে আমি পাবো ${amt(net)}`, `👉 In all you owe me ${amt(net)}`)
+            : t(`👉 সব মিলিয়ে আমি দেবো ${amt(-net)}`, `👉 In all I owe you ${amt(-net)}`),
+      );
+    } else {
+      out.push(t("👉 খোলা কোনো হিসাব নেই: শোধবোধ", "👉 Nothing is open: we're even"));
+    }
+    // What was settled lately, newest first: the day it was, the due it was, and how.
+    const settled = dues
+      .filter((d) => d.settled)
+      .sort((a, b) => (b.settled_on ?? b.occurred_on).localeCompare(a.settled_on ?? a.occurred_on))
+      .slice(0, 8);
+    if (settled.length) {
+      // A piece of a due paid back in parts: others of this person's dues share its part_of.
+      const piece = (d: Debt) => !!d.part_of && dues.filter((x) => x.part_of === d.part_of).length > 1;
+      out.push(
+        "",
+        t("✅ যা মিটেছে", "✅ Settled"),
+        ...settled.map((d) => {
+          const when = d.settled_on ? `${shortDate(d.settled_on, lang)}: ` : "";
+          const what = `${shortDate(d.occurred_on, lang)}${d.note ? ` · ${d.note}` : ""}`;
+          const how = d.direction === "lent" ? t("ফেরত পেয়েছি", "you paid me back") : t("শোধ করেছি", "I paid you back");
+          return `• ${when}${amt(d.amount)} ${how}${piece(d) ? t(" (আংশিক)", " (in part)") : ""} — ${what}`;
+        }),
+      );
+    }
+    return out.join("\n");
   };
 
   /** With someone who owes me and whom I owe too: where the two leave us. */
@@ -636,7 +689,7 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
                               <div className="px-3.5 pb-1.5 pt-1">
                                 <button
                                   type="button"
-                                  onClick={() => send(statementText(r.name, r.dues))}
+                                  onClick={() => send(statementText(r.name, debts.filter((d) => d.person.trim().replace(/\s+/g, " ").toLowerCase() === r.key)))}
                                   className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-xs font-bold text-slate-700 ring-1 ring-slate-200"
                                 >
                                   <Send className="h-3.5 w-3.5" aria-hidden="true" />

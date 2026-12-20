@@ -40,7 +40,7 @@ Features (route → what it does):
 | `/dashboard`, `/calendar`, `/year` | Analytics, a calendar of spending, the year at a glance |
 | `/budget`, `/events` | Monthly and category budgets; budgets for occasions (Eid, a wedding, a trip) |
 | `/balance` | Wallets (cash, bKash, Nagad, bank), transfers between them, low-balance alerts |
-| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both, with where the two leave them, and "কাটাকাটি" sets the two sides off against each other without a wallet moving, `offsetDues`; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); a due pressed and held, or its three dots in the list, opens a sheet with its details, one main button and edit and delete (`DueSheet`); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`); money still to come can be asked for with a ready message, and a person's open dues sent to them as one account (`shareText`); the two totals at the top filter the list; older settled dues come with `?old=1` |
+| `/dues` | Money lent and borrowed (ধার), pay-back dates, settling into a wallet; as a list, or by person in two parts, who owes me and whom I owe, each with its total (someone with both is in both, with where the two leave them, and "কাটাকাটি" sets the two sides off against each other without a wallet moving, `offsetDues`; split bills' shares included; a person's dues open under them as a line of steps, open ones first, with edit and delete behind each step's three dots); a due pressed and held, or its three dots in the list, opens a sheet with its details, one main button and edit and delete (`DueSheet`); part of a due can be settled, the rest staying open as a due of its own (`settleDebtPart`); money still to come can be asked for with a ready message, and a person's account sent to them as a note (`statementText`, `shareText`: each side's dues with day and what for, totals, one taken from the other, where that leaves them, and what was settled lately and when); the two totals at the top filter the list; older settled dues come with `?old=1` |
 | `/emi` | Installments (কিস্তি) |
 | `/split` | Split a bill: your share as an expense, the others' shares as dues |
 | `/bills` | What is coming in the next 30 days in one list: repeating expenses, installments and dues with a pay-back date, late ones first, with what to keep ready (`lib/upcoming.ts`; read-only, rows open the screen they belong to) |
@@ -324,7 +324,9 @@ migration has run, as `queries.ts` does for optional columns.
   `lib/client-id.ts`; an increment takes what the phone saw). Categories and split bills use
   `onlineOnly`: they say plainly that they need a connection. The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
-  names (`STATIC`, `PAGES`) when a file keeps its name but changes. `public/sw.js` opens the same
+  names (`STATIC`, `PAGES`) when a file keeps its name but changes. A page is kept only once its
+  scripts and styles are (`keepPage`): each deploy names them anew, and a kept page without its
+  styles keeps Android's splash up until they come over the network. `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.
 - Security: RLS on every table; the service role only in server code after an explicit check;
   AI endpoints check the allowlist and `guardAi`; length limits on text columns; CSV export

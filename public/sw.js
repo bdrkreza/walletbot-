@@ -222,17 +222,37 @@ function stamped(body, res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
-/** The scripts, styles and fonts a kept page needs, so it also works (not only shows) offline. */
+/**
+ * The scripts, styles and fonts a kept page needs, so it also works (not only shows) offline, and
+ * opens at once: a page whose styles aren't on the phone isn't drawn until they come over the
+ * network, and Android's splash stays up all that while. True when every one is kept.
+ */
 async function keepAssets(html) {
   const found = new Set(html.match(/\/_next\/static\/[A-Za-z0-9_\-.~/]+?\.(?:js|css|woff2)/g) || []);
   const cache = await caches.open(STATIC);
   for (const path of found) {
     if (await cache.match(path)) continue;
     try {
-      await cacheFirst(new Request(path));
+      const res = await cacheFirst(new Request(path));
+      if (!res.ok) return false;
     } catch {
-      return; // The connection went: the next warm finishes it.
+      return false; // The connection went: the next warm finishes it.
     }
+  }
+  return true;
+}
+
+/**
+ * Keeps a page that just came, once its files are kept too: each deploy names its files anew, so a
+ * page kept without them would open on the splash until they come. Until then (or if they can't be
+ * had) the page kept before stays, whose files are here.
+ */
+async function keepPage(key, res) {
+  try {
+    const html = await res.text();
+    if (await keepAssets(html)) await (await caches.open(PAGES)).put(key, stamped(html, res));
+  } catch {
+    // Not kept this time: the one kept before stays.
   }
 }
 
@@ -268,8 +288,9 @@ async function keepPages(paths) {
     }
     if (!res.ok || res.redirected || !(res.headers.get("content-type") || "").includes("text/html")) continue;
     const html = await res.text();
+    // Its files first (keepPage): a page is never kept without them.
+    if (!(await keepAssets(html))) return false;
     await cache.put(self.location.origin + path, stamped(html, res));
-    await keepAssets(html);
   }
   return true;
 }
@@ -381,9 +402,10 @@ async function networkFirst(req, event) {
     if (final.pathname === "/login") {
       // Signed out: forget every page kept for this account, and keep the login page itself.
       await forget();
-      if (res.ok && !final.search) await (await caches.open(PAGES)).put(url.origin + "/login", stamped(res.clone().body, res));
+      if (res.ok && !final.search) event.waitUntil(keepPage(url.origin + "/login", res.clone()));
     } else if (res.ok && !res.redirected && !url.search) {
-      await (await caches.open(PAGES)).put(key, stamped(res.clone().body, res));
+      // Kept behind the page's answer, never holding it up: its files have to come first.
+      event.waitUntil(keepPage(key, res.clone()));
     }
     return res;
   })();
@@ -393,6 +415,8 @@ async function networkFirst(req, event) {
   if (!url.search && (url.pathname === "/login") === out) {
     const kept = await cache.match(key);
     if (kept) {
+      // A page kept before its files were kept with it (keepPage): any missing come now, behind it.
+      event.waitUntil(kept.clone().text().then(keepAssets).catch(() => {}));
       const id = event.resultingClientId;
       if (url.pathname !== "/login") staleClients.set(id, false);
       event.waitUntil(

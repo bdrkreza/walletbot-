@@ -126,6 +126,8 @@ export interface DebtRow {
   wallet: WalletId | null;
   /** Once settled: the wallet the money came back into or was paid from. */
   settled_wallet: WalletId | null;
+  /** Once settled: the day it was (Dhaka time), when known. */
+  settled_on?: string | null;
   /** Shared by the pieces of a due paid back in parts: the id of the due they were cut from. */
   part_of: string | null;
   /** When it last changed, as the server has it: a change made offline is sent with it (lib/offline-queue). */
@@ -135,7 +137,7 @@ export interface DebtRow {
 const DEBT_COLS = "id, person, direction, amount, note, occurred_on";
 /** Debt columns added by later migrations; reads work without them. */
 // "settled_wallet" before "wallet": an error naming the first also contains the second.
-const DEBT_OPTIONAL = ["due_on", "settled_wallet", "wallet", "part_of", "updated_at"];
+const DEBT_OPTIONAL = ["settled_at", "due_on", "settled_wallet", "wallet", "part_of", "updated_at"];
 
 /** Runs a debts select with the later columns, dropping any whose migration has not run yet. */
 async function selectDebts<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
@@ -160,6 +162,7 @@ const toDebt = (d: any): DebtRow => ({
   wallet: isWallet(d.wallet) ? d.wallet : null,
   settled_wallet: isWallet(d.settled_wallet) ? d.settled_wallet : null,
   part_of: typeof d.part_of === "string" ? d.part_of : null,
+  ...(typeof d.settled_at === "string" ? { settled_on: dhakaDay(d.settled_at) } : {}),
   ...(typeof d.updated_at === "string" ? { updated_at: d.updated_at } : {}),
 });
 
