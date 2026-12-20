@@ -213,10 +213,12 @@ const TYPE_LABEL = (t: T): Record<ParsedEntry["type"], string> => ({
   income: t("আয়", "Income"),
   debt_lent: t("ধার দিয়েছি", "Lent"),
   debt_borrowed: t("ধার নিয়েছি", "Borrowed"),
+  debt_back: t("ফেরত পেলাম", "Got back"),
+  debt_repaid: t("শোধ করলাম", "Paid back"),
 });
 
 const isDebt = (e: ParsedEntry) =>
-  e.type === "debt_lent" || e.type === "debt_borrowed";
+  e.type === "debt_lent" || e.type === "debt_borrowed" || e.type === "debt_back" || e.type === "debt_repaid";
 
 /** Words that come before the name people actually go by ("Md rezaul karim" → "Rezaul"). */
 const NAME_PREFIXES = new Set([
@@ -550,6 +552,15 @@ export default function ChatClient({
           messageId: m.dbId,
         }),
       });
+      if (res.status === 422) {
+        // Turned away for what it holds (money paid back by someone with no open due): the card
+        // waits as it was, and the reason is said, to fix the card or the name.
+        const why: { message?: string } = await res.json().catch(() => ({}));
+        haptic("error");
+        patch(m.id, { status: "pending" });
+        setMsgs((all) => [...all, { id: id(), kind: "bot", text: why.message || t("এই কার্ডটি সেভ করা গেল না।", "This card couldn't be saved."), at: Date.now() }]);
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       haptic("success");
       patch(m.id, { status: "saved" });
@@ -887,7 +898,8 @@ export default function ChatClient({
                         {m.entries.map((e, i) => {
                           const debt = isDebt(e);
                           const plus =
-                            e.type === "income" || e.type === "debt_lent";
+                            e.type === "income" || e.type === "debt_lent" || e.type === "debt_back";
+                          const payback = e.type === "debt_back" || e.type === "debt_repaid";
                           return (
                             <li key={i} className="flex items-center gap-3">
                               {debt ? (
@@ -900,12 +912,12 @@ export default function ChatClient({
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-[13px] font-bold text-foreground">
                                   {debt
-                                    ? `${e.person || t("অজানা", "Unknown")} — ${e.type === "debt_lent" ? t("পাবো", "To get") : t("দেবো", "To pay")}`
+                                    ? `${e.person || t("অজানা", "Unknown")} — ${payback ? TYPE_LABEL(t)[e.type] : e.type === "debt_lent" ? t("পাবো", "To get") : t("দেবো", "To pay")}`
                                     : e.note || nameIn(e.category, lang)}
                                 </p>
                                 <p className="truncate text-[11px] text-muted">
                                   {debt
-                                    ? `${t("বাকি/পাওনা তালিকায়", "Goes to the dues list")} · ${e.wallet ? walletLabel(walletMeta(e.wallet), lang) : t("ওয়ালেটে নয়", "No wallet")}`
+                                    ? `${payback ? t("খোলা হিসাব মিটবে", "Settles the open due") : t("বাকি/পাওনা তালিকায়", "Goes to the dues list")} · ${e.wallet ? walletLabel(walletMeta(e.wallet), lang) : t("ওয়ালেটে নয়", "No wallet")}`
                                     : `${catalog.categoryLabel(e.category, e.subcategory, lang)} · ${walletLabel(walletMeta(e.wallet), lang)} · ${TYPE_LABEL(t)[e.type]}`}
                                 </p>
                               </div>

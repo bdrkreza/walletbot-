@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
 import { answerQuery } from "@/lib/chat-answer";
-import { recentChat } from "@/lib/chat-context";
+import { openDuesText, recentChat } from "@/lib/chat-context";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
 import { tFor } from "@/lib/i18n";
@@ -36,8 +36,8 @@ export async function POST(request: Request) {
   const source: "text" | "voice" = body?.source === "voice" ? "voice" : "text";
 
   // The last few turns (read before this message is saved, so the AI sees what came before it),
-  // the categories and the language: read while the check below runs, not after it.
-  const context = Promise.all([recentChat(supabase), getCatalog(), actionLang()]);
+  // the categories, the language and the open dues: read while the check below runs, not after it.
+  const context = Promise.all([recentChat(supabase), getCatalog(), actionLang(), openDuesText(supabase)]);
   context.catch(() => {});
 
   // Each call costs money with the AI provider: only allowed accounts, and only so many an hour.
@@ -47,8 +47,8 @@ export async function POST(request: Request) {
   if (guard === "failed") return NextResponse.json({ error: "unavailable" }, { status: 503 });
 
   try {
-    const [recent, catalog, lang] = await context;
-    const result = await parseEntries(text, todayInDhaka(), catalog, lang, recent.text);
+    const [recent, catalog, lang, dues] = await context;
+    const result = await parseEntries(text, todayInDhaka(), catalog, lang, recent.text, dues);
 
     // A question about their own money ("আজ কত খরচ হলো?"): answered from their records, not by the AI.
     if (result.entries.length === 0 && result.query) {

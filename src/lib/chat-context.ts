@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ParsedEntry } from "./parse";
+import { getOpenDebts } from "./queries";
 
 /**
  * The AI chat's short memory: the last few turns, so "৫০০" can answer "কত টাকা?" and
@@ -58,4 +59,33 @@ export async function recentChat(supabase: SupabaseClient): Promise<ChatContext>
     return `entries card (${state}):\n${cardLines(entries)}`;
   });
   return { text: lines.join("\n"), pendingId };
+}
+
+/** At most this many people's dues go to the AI: the message names one, the list just spells it. */
+const DUE_PEOPLE = 30;
+
+/**
+ * The open dues, a line a person and way, for the AI ("সালমান: owes the user 500 taka"): so money
+ * paid back ("সালমান ৫০০ ফেরত দিল") settles the due that is there, with the name as it is written in
+ * it. "" when there are none, or they can't be read (the chat works without them). Never throws.
+ */
+export async function openDuesText(supabase: SupabaseClient): Promise<string> {
+  try {
+    const open = await getOpenDebts(supabase);
+    const sums = new Map<string, number>();
+    for (const d of open) {
+      const key = `${d.person}\u0000${d.direction}`;
+      sums.set(key, (sums.get(key) ?? 0) + d.amount);
+    }
+    return [...sums]
+      .slice(0, DUE_PEOPLE)
+      .map(([key, amount]) => {
+        const [person, direction] = key.split("\u0000");
+        const sum = Math.round(amount * 100) / 100;
+        return `${cut(person)}: ${direction === "lent" ? `owes the user ${sum} taka` : `the user owes ${sum} taka`}`;
+      })
+      .join("\n");
+  } catch {
+    return "";
+  }
 }

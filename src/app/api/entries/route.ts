@@ -4,20 +4,22 @@ import { budgetWarnings } from "@/lib/budget-alert";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
 import { lowBalanceWarnings } from "@/lib/low-balance";
+import { ENTRY_TYPES } from "@/lib/entry-types";
 import type { ParsedEntry } from "@/lib/parse";
+import { planPaybacks } from "@/lib/paybacks";
+import { tFor } from "@/lib/i18n";
+import { setDebtSettled, settleDebtPart } from "@/app/[lang]/(app)/entry-actions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_CATEGORIES } from "@/lib/categories";
 import { isDate } from "@/lib/format";
-import { missingColumn, OPTIONAL_COLS } from "@/lib/queries";
+import { getOpenDebts, missingColumn, OPTIONAL_COLS } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const TYPES = ["expense", "income", "debt_lent", "debt_borrowed"];
-
 function valid(e: ParsedEntry) {
   return (
-    TYPES.includes(e.type) &&
+    ENTRY_TYPES.includes(e.type) &&
     typeof e.amount === "number" &&
     e.amount >= 0.005 &&
     e.amount < 1e9 &&
@@ -42,10 +44,9 @@ async function insertAll(supabase: SupabaseClient, table: "transactions" | "debt
 
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
+  // Checked on this server (the project signs with an ES256 key): no trip to the auth server.
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims?.sub) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -82,6 +83,28 @@ export async function POST(request: Request) {
     await unclaim();
     return NextResponse.json({ error: "save_failed" }, { status: 500 });
   };
+
+  const lang = await actionLang();
+  const t = tFor(lang);
+
+  // Money paid back settles dues that are there: which ones, worked out before anything is saved,
+  // so a card naming nobody with an open due (or more than is open) says so and saves nothing.
+  const paybacks = entries.filter((e) => e.type === "debt_back" || e.type === "debt_repaid");
+  let steps: Exclude<ReturnType<typeof planPaybacks>, { error: string }>["steps"] = [];
+  if (paybacks.length) {
+    let open;
+    try {
+      open = await getOpenDebts(supabase);
+    } catch {
+      return fail();
+    }
+    const plan = planPaybacks(open, paybacks, t);
+    if ("error" in plan) {
+      await unclaim();
+      return NextResponse.json({ error: "payback", message: plan.error }, { status: 422 });
+    }
+    steps = plan.steps;
+  }
 
   const catalog = await getCatalog();
   // Only the app's categories of the right kind: anything else falls back to "অন্যান্য" (or
@@ -148,20 +171,30 @@ export async function POST(request: Request) {
     saved.transactions = data.map((r) => r.id as string);
   }
 
+  // Then the dues money came back on (or was paid back on), as the dues screen settles them.
+  let unsettled = 0;
+  for (const step of steps) {
+    const res = await (step.whole ? setDebtSettled(step.id, true, step.wallet) : settleDebtPart(step.id, step.paid, step.wallet)).catch(() => null);
+    if (!res?.ok) unsettled++;
+  }
+
   const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: categoryOf(e), date: e.date }));
-  const lang = await actionLang();
   // Wallets money left: expenses (cash when none was said) and loans given from a wallet.
   const spentFrom = [
     ...new Set([
       ...entries.filter((e) => e.type === "expense").map((e) => (isWallet(e.wallet) ? e.wallet : "cash")),
-      ...entries.filter((e) => e.type === "debt_lent" && isWallet(e.wallet)).map((e) => e.wallet as string),
+      ...entries.filter((e) => (e.type === "debt_lent" || e.type === "debt_repaid") && isWallet(e.wallet)).map((e) => e.wallet as string),
     ]),
   ];
   const [budget, low] = await Promise.all([
     expenses.length ? budgetWarnings(supabase, expenses, lang).catch(() => []) : [],
     lowBalanceWarnings(supabase, spentFrom, lang).catch(() => []),
   ]);
-  const warnings = [...budget, ...low];
+  const warnings = [
+    ...budget,
+    ...low,
+    ...(unsettled ? [t("কিছু ধার মেটানো যায়নি: ধারের পাতায় দেখে নিন।", "Some dues couldn't be settled: check them on the dues screen.")] : []),
+  ];
 
   return NextResponse.json({ saved: entries.length, ids: saved, warnings });
 }
