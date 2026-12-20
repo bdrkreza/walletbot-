@@ -13,7 +13,8 @@ import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
 import { bn, money, taka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
-import { saveBudget, saveMonthlyBudget, saveSalary, type SaveBudgetResult } from "./actions";
+import type { SaveBudgetResult } from "./actions";
+import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
 
 export interface BudgetRow {
@@ -400,7 +401,7 @@ export default function BudgetClient({
           daysLeft={daysLeft}
           step={1000}
           presets={[20000, 30000, 50000]}
-          onSave={saveMonthlyBudget}
+          onSave={(amount) => runOrKeep("saveMonthlyBudget", [amount], t, { label: t("মাসের মোট বাজেট", "Monthly budget"), amount: amount ?? undefined })}
           jarIcon={<Target className="h-7 w-7 text-emerald-600" />}
           onClose={() => setEditingTotal(false)}
           onSaved={editingAll ? savedInGrid : saved}
@@ -556,7 +557,7 @@ function SalarySheet({
   function save(next: number | null) {
     setError("");
     startTransition(async () => {
-      const res = await saveSalary(next, day);
+      const res = await runOrKeep("saveSalary", [next, day], t, { label: t("মাসিক বেতন", "Monthly salary"), amount: next ?? undefined });
       if (res.ok) onSaved(res.message);
       else setError(res.message);
     });
@@ -741,7 +742,9 @@ function EditSheet({
   function save(amount: number | null) {
     setError("");
     startTransition(async () => {
-      const res = onSave ? await onSave(amount) : await saveBudget(row.name, amount);
+      const res = onSave
+        ? await onSave(amount)
+        : await runOrKeep("saveBudget", [row.name, amount], t, { label: t(`বাজেট · ${nameIn(row.name, lang)}`, `Budget · ${nameIn(row.name, lang)}`), amount: amount ?? undefined });
       if (res.ok) onSaved(onSave ? res.message : `${nameIn(row.name, lang)}: ${res.message}`);
       else setError(res.message);
     });

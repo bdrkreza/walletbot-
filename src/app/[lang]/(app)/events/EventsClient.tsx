@@ -11,9 +11,8 @@ import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
 import type { EventBudget } from "@/lib/events";
 import { bn, money, shortDate } from "@/lib/format";
-import { deleteEvent, saveEvent } from "./actions";
+import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { safeAction } from "@/lib/safe-action";
 
 export interface EventView extends EventBudget {
   spent: number;
@@ -39,7 +38,7 @@ export default function EventsClient({ events, missing, today }: { events: Event
       title: t("বাজেট মুছবেন?", "Delete this budget?"),
       message: t(`"${e.name}" মুছে যাবে। খরচের হিসাব থেকে কিছু মুছবে না।`, `"${e.name}" will be deleted. No entries are deleted.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await deleteEvent(e.id)).message),
+      onConfirm: async () => toast((await runOrKeep("deleteEvent", [e.id], t, { label: t(`মুছবে · ${e.name}`, `To delete · ${e.name}`) })).message),
     });
   }
 
@@ -208,7 +207,10 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
           const value = parseAmountInput(budget);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("বাজেটের অঙ্ক দিন।", "Enter the budget amount."));
           start(async () => {
-            const res = await safeAction(() => saveEvent({ id: event?.id, name, budget: value, startOn, endOn, categories: cats, tag }), t);
+            const res = await runOrKeep("saveEvent", [{ id: event?.id, name, budget: value, startOn, endOn, categories: cats, tag }], t, {
+              label: event ? t(`বাজেট বদল · ${name}`, `Budget change · ${name}`) : t(`নতুন বাজেট · ${name}`, `New budget · ${name}`),
+              amount: value,
+            });
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { deleteTx, saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
-import { saveTransfer, type TransferInput } from "@/app/[lang]/(app)/transfer-actions";
+import { changeDebt, deleteTx, saveEntry, type DebtSet, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
+import { deleteTransfer, saveTransfer, type TransferInput } from "@/app/[lang]/(app)/transfer-actions";
 import { bn } from "@/lib/format";
+import { offlineAction } from "@/lib/offline-actions";
 import { actionT } from "@/lib/i18n-action";
 import { createClient } from "@/lib/supabase/server";
 
@@ -58,6 +59,23 @@ export async function POST(request: Request) {
         res = await deleteTx(id, base);
       } else if (item.kind === "transfer") {
         res = await saveTransfer({ ...(item.input as TransferInput), clientId: item.id });
+      } else if (item.kind === "debt") {
+        // A change to a saved due: `set`, or null to delete it (checked again in changeDebt).
+        const input = item.input as { id?: unknown; set?: unknown };
+        // Only an explicit null deletes; anything else that isn't a set of fields is skipped.
+        if (typeof input.id !== "string" || !base || (input.set !== null && (typeof input.set !== "object" || Array.isArray(input.set)))) continue;
+        res = await changeDebt(input.id, input.set as DebtSet | null, base);
+      } else if (item.kind === "action") {
+        // A change from another screen: only an action on the list (lib/offline-actions), which
+        // checks what it is given itself.
+        const call = item.input as { name?: unknown; args?: unknown };
+        const run = offlineAction(call.name);
+        if (!run || !Array.isArray(call.args) || call.args.length > 4) continue;
+        res = await run(...call.args);
+      } else if (item.kind === "untransfer") {
+        const id = (item.input as { id?: unknown }).id;
+        if (typeof id !== "string" || !base) continue;
+        res = await deleteTransfer(id, base);
       } else {
         continue;
       }

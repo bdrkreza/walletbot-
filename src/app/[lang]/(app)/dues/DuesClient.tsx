@@ -20,6 +20,11 @@ import { deleteDebtById, setDebtSettled, settleDebtPart } from "../entry-actions
 import { parseAmountInput } from "@/lib/budget";
 import { safeAction } from "@/lib/safe-action";
 import EditDebtForm from "../entries/debt-edit/EditDebtForm";
+import WaitingBadge from "@/components/WaitingBadge";
+import { useWaitingDebts } from "@/components/use-pending-rows";
+import { haptic } from "@/lib/haptic";
+import { keepDebtChange } from "@/lib/offline-queue";
+import type { DebtSet } from "../entry-actions";
 
 type Debt = DebtRow & { settled: boolean };
 type Filter = "all" | "lent" | "borrowed";
@@ -30,10 +35,25 @@ const FILTERS = (t: T): { key: Filter; label: string }[] => [
   { key: "borrowed", label: t("দেবো", "To pay") },
 ];
 
-export default function DuesClient({ debts, today, moreSettled = false }: { debts: Debt[]; today: string; /** There may be older settled dues than the ones loaded. */ moreSettled?: boolean }) {
+export default function DuesClient({ debts: saved, today, moreSettled = false }: { debts: Debt[]; today: string; /** There may be older settled dues than the ones loaded. */ moreSettled?: boolean }) {
   const { openEntry, toast, confirm } = useAppUI();
   const t = useT();
   const lang = useLang();
+  // With the changes waiting on this phone to be sent laid over them (marked waiting).
+  const { debts, waiting } = useWaitingDebts(saved);
+
+  /**
+   * Without a connection, a change to a saved due is kept on the phone and made once back online,
+   * if nobody changed the due meanwhile (lib/offline-queue). False when online, or for a due
+   * without the time it last changed (before that migration ran): then it goes to the server.
+   */
+  const keptOffline = (d: Debt, set: DebtSet | null, said: string) => {
+    if (navigator.onLine || !d.updated_at) return false;
+    void keepDebtChange({ id: d.id, set, person: d.person, amount: d.amount, direction: d.direction }, d.updated_at);
+    haptic(set ? "success" : "delete");
+    toast(said);
+    return true;
+  };
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, start] = useTransition();
   /** The due being settled, while its wallet is chosen. */
@@ -106,6 +126,12 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
    */
   function settle(d: Debt, settled: boolean, wallet: WalletId | null = null, paid: number | null = null, restDueOn: string | null = null) {
     const part = settled && paid !== null && Math.round(paid * 100) < Math.round(d.amount * 100);
+    // Cutting a due in two makes a new one on the server: only with a connection.
+    if (part && !navigator.onLine) return toast(t("আংশিক পরিশোধ করতে নেট লাগবে", "Paying part of a due needs a connection"));
+    if (keptOffline(d, settled ? { settled: true, settled_wallet: wallet } : { settled: false }, settled ? t("নেট এলে পরিশোধ হবে", "Settles when you're back online") : t("নেট এলে আবার চালু হবে", "Reopens when you're back online"))) {
+      setSettling(null);
+      return;
+    }
     start(async () => {
       const res = await safeAction(() => (part ? settleDebtPart(d.id, paid!, wallet, restDueOn) : setDebtSettled(d.id, settled, wallet)), t);
       setSettling(null);
@@ -142,6 +168,7 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
         : t(`${d.person}-এর হিসাব আবার বাকি হিসেবে দেখাবে।`, `${d.person}'s due will show as open again.`),
       confirmLabel: t("হ্যাঁ, চালু করুন", "Yes, reopen"),
       onConfirm: async () => {
+        if (keptOffline(d, { settled: false }, t("নেট এলে আবার চালু হবে", "Reopens when you're back online"))) return;
         const res = await setDebtSettled(d.id, false);
         toast(res.message);
       },
@@ -161,6 +188,7 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
         : t(`${d.person}-এর ${money(d.amount)} হিসাবটি মুছে যাবে।`, `${d.person}'s ${money(d.amount)} due will be deleted.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
       onConfirm: async () => {
+        if (keptOffline(d, null, t("নেট এলে মুছে যাবে", "Deleted when you're back online"))) return;
         const res = await deleteDebtById(d.id);
         toast(res.message);
       },
@@ -229,6 +257,7 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
             <div className="flex items-center gap-1.5">
               <span className={`truncate text-xs font-bold text-slate-900 ${d.settled ? "line-through" : ""}`}>{d.person}</span>
               <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tone}`}>{isLent ? t("পাবো", "To receive") : t("দেবো", "To pay")}</span>
+              {waiting.has(d.id) && <WaitingBadge />}
             </div>
             <p className="mt-0.5 truncate text-[11px] text-slate-500">
               {d.note || t("ধার/বাকি", "Due")} • <span className="font-num">{shortDate(d.occurred_on, lang)}</span>
@@ -312,11 +341,14 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
                     : t(`${money(d.amount)} দিয়েছি`, `Paid ${money(d.amount)}`)
                   : what}
               </p>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                {waiting.has(d.id) && <WaitingBadge />}
+                <span className="truncate">
                 {d.settled && `${what} • `}
                 <span className="font-num">{shortDate(d.occurred_on, lang)}</span>
                 {where && ` • ${walletLabel(walletMeta(where), lang)}`}
                 {bill && !d.settled && ` • ${t(`${money(bill.total)} এর বাকি অংশ`, `rest of ${money(bill.total)}`)}`}
+                </span>
               </p>
               {d.due_on && !d.settled && <DueBadge state={state} date={shortDate(d.due_on, lang)} lent={isLent} />}
             </div>
@@ -613,6 +645,11 @@ export default function DuesClient({ debts, today, moreSettled = false }: { debt
               wallet: editing.wallet ?? "",
             }}
             onCancel={() => setEditingId(null)}
+            onOffline={(set) => {
+              if (!keptOffline(editing, set, t("নেট এলে সেভ হবে", "Saves when you're back online"))) return false;
+              setEditingId(null);
+              return true;
+            }}
             onDone={() => {
               setEditingId(null);
               toast(t("সেভ হয়েছে", "Saved"));

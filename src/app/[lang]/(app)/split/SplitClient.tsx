@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineOnly } from "@/lib/offline-run";
 import { ArrowLeft, ChevronRight, Minus, Plus, Share2, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,7 +18,6 @@ import { isStandIn, standInName } from "@/lib/split-names";
 import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
-import { safeAction } from "@/lib/safe-action";
 import { shareText } from "@/lib/share";
 
 /** One person, however their name was typed: "Rahim" and "rahim " are the same. */
@@ -134,7 +134,8 @@ export default function SplitClient({ today, known }: { today: string; known: st
     if (shares.others.some((x) => !(x > 0))) return setError(t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part."));
     setError("");
     start(async () => {
-      const res = await safeAction(
+      const res = await onlineOnly(
+        t,
         () =>
           splitBill({
             title,
@@ -146,7 +147,6 @@ export default function SplitClient({ today, known }: { today: string; known: st
             mine: shares.mine,
             people: people.map((p, i) => ({ name: p, amount: shares.others[i] })),
           }),
-        t,
       );
       // Not saved: everything typed stays, with the reason under the form.
       if (!res.ok) return setError(res.message);

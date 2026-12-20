@@ -14,9 +14,8 @@ import { money } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import type { WalletTotals } from "@/lib/queries";
 import { radioKeys } from "@/lib/radio-keys";
-import { safeAction } from "@/lib/safe-action";
 import { WALLETS, walletLabel } from "@/lib/wallets";
-import { deleteAsset, saveAsset } from "./actions";
+import { runOrKeep } from "@/lib/offline-run";
 
 export interface Asset {
   id: string;
@@ -66,7 +65,7 @@ export default function WorthClient({
       title: t("সম্পদটি মুছবেন?", "Delete this asset?"),
       message: t(`"${a.name}" তালিকা থেকে মুছে যাবে।`, `"${a.name}" will be taken off the list.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await deleteAsset(a.id)).message),
+      onConfirm: async () => toast((await runOrKeep("deleteAsset", [a.id], t, { label: t(`মুছবে · ${a.name}`, `To delete · ${a.name}`) })).message),
     });
   }
 
@@ -195,7 +194,10 @@ function AssetSheet({ asset, onClose, onSaved }: { asset: Asset | null; onClose:
           if (!name.trim()) return setError(t("সম্পদের নাম দিন।", "Name the asset."));
           if (value === null || !Number.isFinite(value) || value < 0) return setError(t("এখনকার দাম দিন।", "Enter what it is worth now."));
           start(async () => {
-            const res = await safeAction(() => saveAsset({ id: asset?.id, name, kind, amount: value }), t);
+            const res = await runOrKeep("saveAsset", [{ id: asset?.id, name, kind, amount: value }], t, {
+              label: asset ? t(`সম্পদ বদল · ${name}`, `Asset change · ${name}`) : t(`নতুন সম্পদ · ${name}`, `New asset · ${name}`),
+              amount: value,
+            });
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

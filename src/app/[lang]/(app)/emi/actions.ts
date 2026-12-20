@@ -6,6 +6,7 @@ import { isDate } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
 import { toInstallment } from "@/lib/installments";
 import { missingTable, writeTx } from "@/lib/queries";
+import { rowId, sentBefore } from "@/lib/client-id";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
@@ -22,6 +23,8 @@ export interface InstallmentInput {
   category: string;
   sub: string | null;
   wallet: string;
+  /** For a new one kept offline: its id, made on the phone (lib/client-id). */
+  clientId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +68,8 @@ export async function saveInstallment(input: InstallmentInput): Promise<ActionRe
     const paid_amount = Math.max(0, Number(old.paid_amount) + (paidCount - Number(old.paid_count)) * monthly);
     ({ error } = await supabase.from("installments").update({ ...row, paid_count: paidCount, paid_amount }).eq("id", input.id));
   } else {
-    ({ error } = await supabase.from("installments").insert({ ...row, paid_count: paidCount, paid_amount: paidCount * monthly }));
+    ({ error } = await supabase.from("installments").insert({ ...row, ...rowId(input.clientId), paid_count: paidCount, paid_amount: paidCount * monthly }));
+    if (sentBefore(error ?? null, input.clientId)) error = null;
   }
   if (error) {
     if (missingTable(error)) return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };
@@ -75,8 +79,12 @@ export async function saveInstallment(input: InstallmentInput): Promise<ActionRe
   return { ok: true, message: input.id ? t("কিস্তি আপডেট হয়েছে", "Installment updated") : t("নতুন কিস্তি যোগ হয়েছে", "Installment added") };
 }
 
-/** Pays the next installment: counts it and adds it as an expense on that date. */
-export async function payInstallment(id: string, amount: number, date: string): Promise<ActionResult> {
+/**
+ * Pays the next installment: counts it and adds it as an expense on that date. `seen`, for one
+ * kept offline: how many were paid as the phone saw it; paid only if still that many, so a second
+ * send of it pays nothing more.
+ */
+export async function payInstallment(id: string, amount: number, date: string, seen?: number): Promise<ActionResult> {
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("কিস্তিটি পাওয়া যায়নি।", "Installment not found.") };
   if (!Number.isFinite(amount) || amount < 0.005 || amount >= 1e9) return { ok: false, message: t("টাকার অঙ্কটি ঠিক নয়।", "Enter a valid amount.") };
@@ -86,6 +94,9 @@ export async function payInstallment(id: string, amount: number, date: string): 
   if (readError || !data) return { ok: false, message: t("কিস্তিটি পাওয়া যায়নি।", "Installment not found.") };
   const x = toInstallment(data);
   if (x.paidCount >= x.months) return { ok: false, message: t("সব কিস্তি দেওয়া হয়ে গেছে।", "All installments are paid.") };
+  if (seen !== undefined && seen !== x.paidCount) {
+    return { ok: false, conflict: true, message: t("এর মধ্যে অন্য কোথাও বদলানো হয়েছে, তাই এই বদল রাখা হয়নি", "It was changed elsewhere meanwhile, so this change was not kept") };
+  }
 
   // Claimed only if nobody paid it meanwhile (another tab), so one tap counts once.
   const n = x.paidCount + 1;

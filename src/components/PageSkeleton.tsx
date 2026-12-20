@@ -551,7 +551,9 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
 export default async function PageSkeleton({ variant }: { variant: SkeletonVariant }) {
   const t = await getT();
   return (
-    <div aria-busy="true" className={FULL_HEIGHT.includes(variant) ? "h-full" : "pb-6"}>
+    // Shows only when the screen takes a moment (skeleton-late): one that comes quickly just
+    // appears, without a flash of loading shapes first.
+    <div aria-busy="true" className={`skeleton-late ${FULL_HEIGHT.includes(variant) ? "h-full" : "pb-6"}`}>
       {SCREENS[variant]()}
       <span className="sr-only">{t("লোড হচ্ছে…", "Loading…")}</span>
     </div>

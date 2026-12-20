@@ -9,6 +9,7 @@ import { lowBalanceWarnings } from "@/lib/low-balance";
 import { missingTable, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isWallet } from "@/lib/wallets";
+import { conflictWith } from "@/lib/offline-conflict";
 import type { ActionResult } from "./entry-actions";
 
 export interface TransferInput {
@@ -125,13 +126,24 @@ export async function saveTransfer(input: TransferInput): Promise<ActionResult> 
   return { ok: true, message: t("ট্রান্সফার সংরক্ষিত হয়েছে", "Transfer saved"), warning: low[0] };
 }
 
-/** Deletes a transfer and the charge saved with it. */
-export async function deleteTransfer(id: string): Promise<ActionResult> {
+/**
+ * Deletes a transfer and the charge saved with it. `base`, for a delete made offline: when the
+ * transfer had last changed as the phone saw it; it is deleted only if it still has, and already
+ * gone counts as done.
+ */
+export async function deleteTransfer(id: string, base?: string): Promise<ActionResult> {
   const t = await actionT();
   if (!UUID.test(id)) return { ok: false, message: t("ট্রান্সফারটি পাওয়া যায়নি।", "Transfer not found.") };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("transfers").delete().eq("id", id).select("fee_tx_id").maybeSingle();
-  if (error) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  const seen = typeof base === "string" && base.length <= 40 && !Number.isNaN(Date.parse(base)) ? base : null;
+  const q = supabase.from("transfers").delete().eq("id", id);
+  const { data, error } = await (seen ? q.eq("updated_at", seen) : q).select("fee_tx_id").maybeSingle();
+  if (error) return { ok: false, retry: true, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  if (seen && !data) {
+    const res = await conflictWith(supabase, id, t, "transfers");
+    if (!res.conflict) return { ok: true, message: t("ট্রান্সফার মুছে ফেলা হয়েছে", "Transfer deleted") };
+    return res;
+  }
   if (data?.fee_tx_id) await supabase.from("transactions").delete().eq("id", data.fee_tx_id);
   refreshAll();
   return { ok: true, message: t("ট্রান্সফার মুছে ফেলা হয়েছে", "Transfer deleted") };

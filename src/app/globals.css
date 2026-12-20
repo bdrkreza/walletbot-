@@ -394,6 +394,15 @@
   from { background-position: 100% 0; }
   to { background-position: -50% 0; }
 }
+/* The whole loading shape comes in only after a moment, softly: a screen that is ready by then
+ * just appears, and the user never sees a loading state at all. */
+.skeleton-late {
+  animation: skeleton-late 220ms ease-out 450ms both;
+}
+@keyframes skeleton-late {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 /* The installed app's opening screen (components/AppSplash): Android's own splash, continued with a
  * turning ring, on the same background: the manifest's one colour (SPLASH in lib/status-bar), dark

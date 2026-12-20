@@ -5,6 +5,7 @@ import { getCatalog } from "@/lib/custom-categories";
 import { isDate } from "@/lib/format";
 import { actionT } from "@/lib/i18n-action";
 import { missingTable } from "@/lib/queries";
+import { rowId, sentBefore } from "@/lib/client-id";
 import { createClient } from "@/lib/supabase/server";
 import { tagQuery } from "@/lib/tags";
 import type { ActionResult } from "../entry-actions";
@@ -18,6 +19,8 @@ export interface EventInput {
   categories: string[];
   /** "ঈদ" or "#ঈদ", or empty. */
   tag: string;
+  /** For a new one kept offline: its id, made on the phone (lib/client-id). */
+  clientId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,8 +46,8 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
 
   const row = { name, budget, start_on: input.startOn, end_on: input.endOn, categories, tag: tag ? tag.slice(0, 40) : null };
   const supabase = await createClient();
-  const { error } = input.id ? await supabase.from("event_budgets").update(row).eq("id", input.id) : await supabase.from("event_budgets").insert(row);
-  if (error) {
+  const { error } = input.id ? await supabase.from("event_budgets").update(row).eq("id", input.id) : await supabase.from("event_budgets").insert({ ...row, ...rowId(input.clientId) });
+  if (error && !sentBefore(error, input.clientId)) {
     if (missingTable(error)) return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };
     return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
   }

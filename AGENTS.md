@@ -132,8 +132,11 @@ Key `lib/` modules:
   copy only: writes still go through the Server Actions, then `syncLocal` fetches rows changed
   since (`updated_at`, kept by a trigger) and rows deleted since (`deleted_rows`, written by a
   trigger, cleared after `TOMBSTONE_DAYS` by the cron). While the app is open, a change made elsewhere
-  is heard through Supabase Realtime (`live-changes.ts`, one channel for the app: `transactions`,
-  `categories`, `deleted_rows` in the `supabase_realtime` publication) and fetched at once. Raise `VERSION` when a collection's shape
+  is heard through Supabase Realtime (`live-changes.ts`, one channel for the app; the tables are in
+  the `supabase_realtime` publication) and fetched at once; `components/LiveRefresh.tsx` asks the
+  server for the screen again too, so wallets, dues and budgets follow. Inserts and updates are
+  heard filtered to the account; a delete only through its note in `deleted_rows` (a delete can't
+  be filtered), so a table heard live also gets the `note_deleted_row` trigger. Raise `VERSION` when a collection's shape
   changes: the old copy is dropped and fetched again. Logging out and the login page delete every
   copy (`local-db-wipe.ts`); opening deletes other accounts' copies.
 - `devices.ts` + `components/DeviceCheck.tsx` + `device-actions.ts`: each browser keeps a random key
@@ -268,11 +271,28 @@ migration has run, as `queries.ts` does for optional columns.
     `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
     the keyboard. Only fields that need autofill (login's email and password) name their own.
+- **The app never looks like it is loading.** A new or changed expense/income, and a deleted
+  entry, go through the offline queue even online, as `live` items: the sheet closes and the list
+  shows the change at once (`usePendingRows`), and `OfflineSync` saves it a moment later without a
+  bar or a "waiting" mark (`WaitingBadge` hides live items while online); what can't be sent
+  becomes an ordinary waiting item (`unlive`). A screen visited in the last 3 minutes opens from
+  the client cache (`staleTimes.dynamic`), and `PageSkeleton` fades in only after 450 ms
+  (`.skeleton-late`). Background refreshes say nothing on screen.
 - Offline: new entries need client UUIDs and idempotent saves (`clientId` → row id). An edit or
   delete of a saved entry made offline waits too (`keepChange`: one per entry, an "entry" item with
   `input.id` or a "delete" item) with `base`, the entry's `updated_at` as the phone saw it; the server
   makes it only if the row still has it (`saveEntry`/`deleteTx` with `base`), else answers `conflict`
-  and the change is dropped with a message. Rows carry `updated_at` (`TxRow`, `EditableTx.updated`) for this. The service
+  and the change is dropped with a message. Rows carry `updated_at` (`TxRow`, `EditableTx.updated`) for this. Dues and
+  transfers work the same way: a due's settle, reopen, edit or delete made offline is one waiting
+  "debt" item per due (`keepDebtChange`, sent with `changeDebt`; paying part of a due needs a
+  connection), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
+  with `base`). `useWaitingDebts` and `useWaitingTransfers` lay them over the server's rows. The other screens'
+  changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets)
+  go through `runOrKeep` (`lib/offline-run.ts`): offline, an "action" item with the action's name
+  and arguments, made later through the list in `lib/offline-actions.ts` (a new action that may
+  wait goes there; a create takes `clientId` and saves it with `rowId`/`sentBefore`,
+  `lib/client-id.ts`; an increment takes what the phone saw). Categories and split bills use
+  `onlineOnly`: they say plainly that they need a connection. The service
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes. `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.

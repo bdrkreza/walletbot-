@@ -341,7 +341,7 @@ export default function CategoryDetailClient({
                           <p className="truncate text-sm font-semibold text-slate-900">{r.note || label}</p>
                           <span className="mt-0.5 flex items-center gap-1.5">
                             <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${w.badge}`}>{walletLabel(w, lang)}</span>
-                            {waiting.has(r.id) && <WaitingBadge />}
+                            {waiting.has(r.id) && <WaitingBadge item={waiting.get(r.id)?.item} />}
                             {sub && <span className="truncate text-xs text-slate-500">{sub}</span>}
                           </span>
                         </div>

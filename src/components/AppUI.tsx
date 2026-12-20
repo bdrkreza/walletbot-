@@ -12,7 +12,7 @@ import { parseAmountInput } from "@/lib/budget";
 import { usualCharge } from "@/lib/charges";
 import { bn, dayLabel, isDate, money, todayDhaka } from "@/lib/format";
 import { isWallet, WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
-import { dequeue, enqueue, keepChange, restoreQueued, updateQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
+import { dequeue, enqueue, keepChange, restoreQueued, updateQueued, type EditableQueued, type QueuedContent, type QueuedItem } from "@/lib/offline-queue";
 import { radioKeys } from "@/lib/radio-keys";
 import CategoryPicker from "./CategoryPicker";
 import ContactButton from "./ContactButton";
@@ -74,7 +74,7 @@ export function useAppUI() {
 
 export default function AppUIProvider({ children }: { children: ReactNode }) {
   const t = useT();
-  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; from?: EditableTx; queued?: QueuedItem; key: number } | null>(null);
+  const [sheet, setSheet] = useState<{ mode: Mode; tx?: EditableTx; from?: EditableTx; queued?: EditableQueued; key: number } | null>(null);
   const [toastMsg, setToastMsg] = useState<{ text: string; action?: ToastAction; id: number } | null>(null);
   const [ask, setAsk] = useState<Confirm | null>(null);
   const [asking, startAsk] = useTransition();
@@ -93,7 +93,8 @@ export default function AppUIProvider({ children }: { children: ReactNode }) {
       copyEntry: (from) => setSheet({ mode: from.kind, from, key: Date.now() }),
       // A waiting delete has nothing to edit: it is taken back from the waiting list instead.
       editQueued: (queued) =>
-        queued.kind !== "delete" && setSheet({ mode: queued.kind === "transfer" ? "transfer" : queued.input.mode, queued, key: Date.now() }),
+        (queued.kind === "entry" || queued.kind === "transfer") &&
+        setSheet({ mode: queued.kind === "transfer" ? "transfer" : queued.input.mode, queued, key: Date.now() }),
       toast,
       confirm: setAsk,
     }),
@@ -207,7 +208,7 @@ function EntrySheet({
   /** An old entry to start a new one from (Add again): its values, but a new entry dated today. */
   from?: EditableTx;
   /** An entry still waiting offline: the sheet then changes it in the queue, not on the server. */
-  queued?: QueuedItem;
+  queued?: EditableQueued;
   onClose: () => void;
   toast: (m: string, action?: ToastAction) => void;
 }) {
@@ -446,6 +447,26 @@ function EntrySheet({
       return;
     }
     if (offline) return keepOffline({ kind: "entry", input });
+    // An expense or income is saved in the background: the sheet closes at once and the entry is
+    // on the list at once (laid over it from the queue, components/use-pending-rows), as if it
+    // were already saved; the server has it a moment later (components/OfflineSync), and a
+    // budget warning comes then. Without an answer it simply waits, as one made offline.
+    if (mode === "expense" || mode === "income") {
+      if (!tx) {
+        void enqueue({ kind: "entry", input, id: crypto.randomUUID(), live: true });
+        haptic("success");
+        onClose();
+        toast(t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"));
+        return;
+      }
+      if (tx.updated) {
+        void keepChange({ kind: "entry", input: { ...input, id: tx.id } }, tx.updated, true);
+        haptic("success");
+        onClose();
+        toast(t("লেনদেন আপডেট হয়েছে", "Transaction updated"));
+        return;
+      }
+    }
     const clientId = tx?.id ? undefined : crypto.randomUUID();
     start(async () => {
       let res;

@@ -10,6 +10,9 @@ import CatIcon from "./CatIcon";
 import { useLang, useT } from "./LangProvider";
 import { Sheet } from "./Sheet";
 
+/** A change to something saved (taking it back leaves that as it is), not something new. */
+const isChange = (item: QueuedItem) => !!changedRow(item) || item.kind === "debt" || item.kind === "untransfer" || item.kind === "action";
+
 /** "আজ" or "গতকাল" for those days, else a short date. */
 function when(date: string, lang: "bn" | "en") {
   const yesterday = new Date(`${todayDhaka()}T12:00:00Z`);
@@ -31,8 +34,8 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
   function drop(item: QueuedItem) {
     dequeue(item.id);
     // Taking back a waiting change to a saved entry leaves the entry as it is on the server.
-    const message = changedRow(item)
-      ? t("বদলটি বাতিল হলো, হিসাব আগের মতোই থাকবে", "Change dropped; the entry stays as it was")
+    const message = isChange(item)
+      ? t("বদলটি বাতিল হলো, হিসাব আগের মতোই থাকবে", "Change dropped; it stays as it was")
       : t("১টি অফলাইন হিসাব মুছে ফেলা হলো", "1 offline entry deleted");
     toast(message, { label: t("ফেরান", "Undo"), run: () => restoreQueued(item) });
   }
@@ -55,7 +58,53 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
             {items.map((item) => {
               const time = new Date(item.at).toLocaleTimeString(lang === "bn" ? "bn-BD" : "en-GB", { hour: "numeric", minute: "2-digit" });
               let icon, title, amountClass, sign, wallet;
-              if (item.kind === "transfer") {
+              const note = "note" in item.input ? item.input.note : "";
+              const date = "date" in item.input ? item.input.date : null;
+              if (item.kind === "action") {
+                icon = (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-200 text-slate-600" aria-hidden="true">
+                    <Pencil className="h-4.5 w-4.5" />
+                  </span>
+                );
+                title = item.input.label;
+                amountClass = "text-slate-700";
+                sign = "";
+                wallet = t("বদল", "Change");
+              } else if (item.kind === "debt") {
+                const d = item.input;
+                icon = (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-sm font-bold text-amber-700" aria-hidden="true">
+                    {(d.person || "?").slice(0, 1)}
+                  </span>
+                );
+                const what = !d.set
+                  ? t("মুছবে", "To delete")
+                  : d.set.settled === true
+                    ? t("পরিশোধ", "Settle")
+                    : d.set.settled === false
+                      ? t("আবার চালু", "Reopen")
+                      : t("বদল", "Change");
+                title = `${what} · ${d.person}`;
+                amountClass = d.set ? "text-amber-600" : "text-slate-400 line-through";
+                sign = "";
+                wallet = d.direction === "lent" ? t("পাবো", "Owes me") : t("দেবো", "I owe");
+              } else if (item.kind === "untransfer") {
+                const x = item.input;
+                icon = (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-700" aria-hidden="true">
+                    <ArrowLeftRight className="h-5 w-5" />
+                  </span>
+                );
+                title = (
+                  <span className="flex items-center gap-1">
+                    {t("মুছবে · ", "To delete · ")}
+                    {walletLabel(walletMeta(x.from), lang)} <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" /> {walletLabel(walletMeta(x.to), lang)}
+                  </span>
+                );
+                amountClass = "text-slate-400 line-through";
+                sign = "";
+                wallet = x.fee ? t(`চার্জ ${money(x.fee)}`, `Charge ${money(x.fee)}`) : t("ট্রান্সফার", "Transfer");
+              } else if (item.kind === "transfer") {
                 const from = walletMeta(item.input.from);
                 const to = walletMeta(item.input.to);
                 icon = (
@@ -105,17 +154,20 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="min-w-0 truncate text-sm font-semibold text-slate-900">{title}</span>
-                      <span className={`font-num ml-auto shrink-0 text-sm font-bold ${amountClass}`}>
-                        {sign}
-                        {money(item.input.amount)}
-                      </span>
+                      {item.input.amount !== undefined && (
+                        <span className={`font-num ml-auto shrink-0 text-sm font-bold ${amountClass}`}>
+                          {sign}
+                          {money(item.input.amount)}
+                        </span>
+                      )}
                     </div>
-                    {item.input.note && <p className="truncate text-xs text-slate-500">{item.input.note}</p>}
+                    {note && <p className="truncate text-xs text-slate-500">{note}</p>}
                     <p className="truncate text-[11px] text-slate-400">
-                      {when(item.input.date, lang)} · {wallet} · {t(`রাখা ${time}`, `kept ${time}`)}
+                      {date ? `${when(date, lang)} · ` : ""}
+                      {wallet} · {t(`রাখা ${time}`, `kept ${time}`)}
                     </p>
                   </div>
-                  {item.kind !== "delete" && <button
+                  {(item.kind === "entry" || item.kind === "transfer") && <button
                     type="button"
                     disabled={locked}
                     onClick={() => editQueued(item)}
@@ -128,7 +180,7 @@ export default function OfflineQueueSheet({ items, locked, onClose }: { items: Q
                     type="button"
                     disabled={locked}
                     onClick={() => drop(item)}
-                    aria-label={changedRow(item) ? t("বদলটি বাতিল করুন", "Drop this change") : t("মুছুন", "Delete")}
+                    aria-label={isChange(item) ? t("বদলটি বাতিল করুন", "Drop this change") : t("মুছুন", "Delete")}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
                   >
                     <Trash2 className="h-4 w-4" />

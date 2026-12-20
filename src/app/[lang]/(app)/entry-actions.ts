@@ -11,6 +11,7 @@ import { missingColumn, writeTx } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
 import { bn } from "@/lib/format";
 import { nameIn } from "@/lib/categories";
+import { conflictWith } from "@/lib/offline-conflict";
 
 export interface ActionResult {
   ok: boolean;
@@ -203,23 +204,6 @@ export async function deleteTx(id: string, base?: string): Promise<ActionResult>
   return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
 }
 
-/**
- * Why a change made offline found the entry other than the phone saw it: changed since (a
- * conflict: the newer change stands) or gone. A gone entry is reported as not a conflict for a
- * delete to count as done; an edit of it is refused either way.
- */
-async function conflictWith(supabase: Awaited<ReturnType<typeof createClient>>, id: string, t: T): Promise<ActionResult> {
-  const { data, error } = await supabase.from("transactions").select("id").eq("id", id).maybeSingle();
-  if (error) return failed(t);
-  return data
-    ? {
-        ok: false,
-        conflict: true,
-        message: t("এর মধ্যে অন্য কোথাও বদলানো হয়েছে, তাই এই বদল রাখা হয়নি", "It was changed elsewhere meanwhile, so this change was not kept"),
-      }
-    : { ok: false, message: t("এর মধ্যে অন্য কোথাও মুছে ফেলা হয়েছে", "It was deleted elsewhere meanwhile") };
-}
-
 /** The most entries one "select many" action takes: far more than a screen shows, and one statement still. */
 const MANY_MAX = 200;
 /** The ids picked on the phone, each once, only what can be an id. */
@@ -399,6 +383,86 @@ export async function settleDebtPart(id: string, paid: number, wallet: string | 
       ? (await lowBalanceWarnings(supabase, [settledWallet], await actionLang()).catch(() => [])).join(" · ") || undefined
       : undefined;
   return { ok: true, moved: !!settledWallet, warning, message: t("আংশিক পরিশোধ জমা হয়েছে", "Part payment saved") };
+}
+
+/** What a change made offline makes of a saved due; every field optional (left as it is). */
+export interface DebtSet {
+  settled?: boolean;
+  /** With `settled: true`: where the money came back into or was paid from; null for none. */
+  settled_wallet?: string | null;
+  direction?: "lent" | "borrowed";
+  person?: string;
+  amount?: number;
+  note?: string;
+  occurred_on?: string;
+  due_on?: string | null;
+  wallet?: string | null;
+}
+
+/**
+ * A change to a saved due made offline (lib/offline-queue), sent once back online: `set` makes it
+ * so (settled, reopened, edited, or several at once), null deletes it. Made only if the due is
+ * still as the phone saw it (`base`, its updated_at): changed elsewhere meanwhile, the newer
+ * change stands and the message says why; already deleted counts as done for a delete.
+ */
+export async function changeDebt(id: string, set: DebtSet | null, base: string): Promise<ActionResult> {
+  const t = await actionT();
+  const seen = baseTime(base);
+  if (!UUID.test(id) || !seen) return { ok: false, message: t("হিসাবটি পাওয়া যায়নি।", "Due not found.") };
+  const supabase = await createClient();
+  if (!set) {
+    const { data, error } = await supabase.from("debts").delete().eq("id", id).eq("updated_at", seen).select("id");
+    if (error) return { ok: false, retry: true, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+    if (!data?.length) {
+      const res = await conflictWith(supabase, id, t, "debts");
+      if (!res.conflict) return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+      return res;
+    }
+    refreshAll();
+    return { ok: true, message: t("হিসাব মুছে ফেলা হয়েছে", "Deleted") };
+  }
+
+  // Each field checked again here: nothing from the phone is taken as it came.
+  const bad = { ok: false, message: t("হিসাবটির তথ্য ঠিক নয়।", "This due's details aren't valid.") } as const;
+  const values: Record<string, unknown> = {};
+  if (set.direction !== undefined) {
+    if (set.direction !== "lent" && set.direction !== "borrowed") return bad;
+    values.direction = set.direction;
+  }
+  if (set.person !== undefined) {
+    const person = String(set.person).trim().slice(0, 60);
+    if (!person) return bad;
+    values.person = person;
+  }
+  if (set.amount !== undefined) {
+    const amount = Number(set.amount);
+    if (!Number.isFinite(amount) || amount < 0.005 || amount >= 1e9) return bad;
+    values.amount = Math.round(amount * 100) / 100;
+  }
+  if (set.note !== undefined) values.note = String(set.note).trim().slice(0, 100);
+  if (set.occurred_on !== undefined) {
+    if (!validDate(String(set.occurred_on))) return bad;
+    values.occurred_on = set.occurred_on;
+  }
+  if (set.due_on !== undefined) {
+    if (set.due_on !== null && !validDate(String(set.due_on))) return bad;
+    values.due_on = set.due_on;
+  }
+  if (set.wallet !== undefined) values.wallet = isWallet(set.wallet) ? set.wallet : null;
+  if (set.settled !== undefined) {
+    values.settled = !!set.settled;
+    Object.assign(
+      values,
+      set.settled ? { settled_wallet: isWallet(set.settled_wallet) ? set.settled_wallet : null, settled_at: new Date().toISOString() } : { settled_wallet: null, settled_at: null },
+    );
+  }
+  if (!Object.keys(values).length) return { ok: true, message: t("হিসাব আপডেট হয়েছে", "Due updated") };
+
+  const { data, error } = await supabase.from("debts").update(values).eq("id", id).eq("updated_at", seen).select("id");
+  if (error) return failed(t);
+  if (!data?.length) return conflictWith(supabase, id, t, "debts");
+  refreshAll();
+  return { ok: true, message: t("হিসাব আপডেট হয়েছে", "Due updated") };
 }
 
 export async function deleteDebtById(id: string): Promise<ActionResult> {

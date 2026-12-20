@@ -48,7 +48,8 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
         // figures, so it shows.
         const { onLiveChange } = await import("./live-changes");
         if (!live) return;
-        stopLive = onLiveChange(user, () => {
+        stopLive = onLiveChange(user, (change) => {
+          if (!change.entries) return;
           void syncLocal(db).then((ok) => {
             if (!ok || !live) return;
             local.current!.synced = true;

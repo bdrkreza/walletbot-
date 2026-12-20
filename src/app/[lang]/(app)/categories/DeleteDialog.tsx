@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineOnly } from "@/lib/offline-run";
 import { useState, useTransition } from "react";
 import { useCatalog, useForgetCategory } from "@/components/CatalogProvider";
 import CatIcon from "@/components/CatIcon";
@@ -44,7 +45,7 @@ export default function DeleteDialog({
   function remove() {
     setError("");
     startTransition(async () => {
-      const res = await deleteCategory(c.id, moveTo);
+      const res = await onlineOnly(t, () => deleteCategory(c.id, moveTo));
       if (res.ok) {
         forget(c.id);
         onDone(res.message);

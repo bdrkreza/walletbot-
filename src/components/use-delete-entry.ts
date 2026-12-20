@@ -41,6 +41,21 @@ export function useDeleteEntry() {
           toast(t("মুছতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Deleting needs a connection. Please try again when you're back online."));
           return;
         }
+        // Online too it goes through the queue: the row leaves the list at once, and the server
+        // deletes it a moment later (components/OfflineSync), unless it was changed elsewhere.
+        if (row.updated_at) {
+          void keepChange(
+            {
+              kind: "delete",
+              input: { id: row.id, kind: row.kind, amount: row.amount, category: catOf(row), note: row.note ?? "", date: row.occurred_on, wallet: row.wallet },
+            },
+            row.updated_at,
+            true,
+          );
+          haptic("delete");
+          toast(t("হিসাব মুছে ফেলা হয়েছে", "Deleted"));
+          return;
+        }
         try {
           const res = await deleteTx(row.id);
           toast(res.message);

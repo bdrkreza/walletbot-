@@ -9,9 +9,8 @@ import { Sheet } from "@/components/Sheet";
 import { parseAmountInput } from "@/lib/budget";
 import { CUSTOM_COLORS } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
-import { addToGoal, deleteGoal, saveGoal } from "./actions";
+import { runOrKeep, waitingCalls } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { safeAction } from "@/lib/safe-action";
 
 export interface Goal {
   id: string;
@@ -39,7 +38,7 @@ export default function GoalsClient({ goals, missing, today }: { goals: Goal[]; 
       title: t("লক্ষ্য মুছবেন?", "Delete this goal?"),
       message: t(`"${g.name}" আর তার জমার হিসাব মুছে যাবে।`, `"${g.name}" and what it has saved will be deleted.`),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => toast((await deleteGoal(g.id)).message),
+      onConfirm: async () => toast((await runOrKeep("deleteGoal", [g.id], t, { label: t(`মুছবে · ${g.name}`, `To delete · ${g.name}`) })).message),
     });
   }
 
@@ -207,7 +206,10 @@ function GoalSheet({ goal, today, onClose, onSaved }: { goal: Goal | null; today
           const value = parseAmountInput(target);
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("লক্ষ্যের অঙ্ক দিন।", "Enter the target amount."));
           start(async () => {
-            const res = await safeAction(() => saveGoal({ id: goal?.id, name, target: value, deadline, color }), t);
+            const res = await runOrKeep("saveGoal", [{ id: goal?.id, name, target: value, deadline, color }], t, {
+              label: goal ? t(`লক্ষ্য বদল · ${name}`, `Goal change · ${name}`) : t(`নতুন লক্ষ্য · ${name}`, `New goal · ${name}`),
+              amount: value,
+            });
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });
@@ -273,7 +275,16 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
           if (value === null || !Number.isFinite(value) || value <= 0) return setError(t("টাকার পরিমাণ দিন।", "Enter an amount."));
           if (out && value > goal.saved) return setError(t(`জমা আছে ${money(goal.saved)}।`, `Only ${money(goal.saved)} is saved.`));
           start(async () => {
-            const res = await safeAction(() => addToGoal(goal.id, out ? -value : value), t);
+            const change = out ? -value : value;
+            // Offline: kept with what the goal holds as this phone sees it (with what already waits
+            // for it), so it is added once, and only to that.
+            let seen = goal.saved;
+            for (const c of waitingCalls("addToGoal", goal.id)) seen = Math.max(0, Math.round((seen + Number(c.args[1])) * 100) / 100);
+            const res = await runOrKeep("addToGoal", [goal.id, change], t, {
+              label: out ? t(`তোলা · ${goal.name}`, `Take out · ${goal.name}`) : t(`জমা · ${goal.name}`, `Add · ${goal.name}`),
+              amount: value,
+              offlineArgs: [goal.id, change, seen],
+            });
             if (res.ok) onSaved(res.message);
             else setError(res.message);
           });

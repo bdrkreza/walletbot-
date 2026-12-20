@@ -18,6 +18,10 @@ const nextConfig: NextConfig = {
     // Detects a lost connection, retries navigations and Server Actions once it is back,
     // and gives the offline bar its state (components/OfflineSync).
     useOffline: true,
+    // A screen visited in the last few minutes opens again at once from memory, with no loading
+    // shape, as an app's tabs do. Never out of date for long: every save (revalidatePath) and a
+    // change heard from another phone (components/LiveRefresh) clears it.
+    staleTimes: { dynamic: 180 },
   },
   async headers() {
     return [

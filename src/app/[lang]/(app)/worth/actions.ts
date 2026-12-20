@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ASSET_KINDS } from "@/lib/assets";
 import { actionT } from "@/lib/i18n-action";
 import { missingTable } from "@/lib/queries";
+import { rowId, sentBefore } from "@/lib/client-id";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "../entry-actions";
 
@@ -13,6 +14,8 @@ export interface AssetInput {
   name: string;
   kind: string;
   amount: number;
+  /** For a new one kept offline: its id, made on the phone (lib/client-id). */
+  clientId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,8 +30,8 @@ export async function saveAsset(input: AssetInput): Promise<ActionResult> {
   if (input.id && !UUID.test(input.id)) return { ok: false, message: t("সম্পদটি পাওয়া যায়নি।", "Asset not found.") };
   const row = { name, amount, kind: (ASSET_KINDS as readonly string[]).includes(input.kind) ? input.kind : "other" };
   const supabase = await createClient();
-  const { error } = input.id ? await supabase.from("assets").update(row).eq("id", input.id) : await supabase.from("assets").insert(row);
-  if (error) {
+  const { error } = input.id ? await supabase.from("assets").update(row).eq("id", input.id) : await supabase.from("assets").insert({ ...row, ...rowId(input.clientId) });
+  if (error && !sentBefore(error, input.clientId)) {
     if (missingTable(error)) return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };
     return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
   }

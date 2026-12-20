@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineOnly } from "@/lib/offline-run";
 import { Plus, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { createCategory, updateCategory } from "@/app/[lang]/(app)/categories/actions";
@@ -108,7 +109,7 @@ export default function CategoryForm({
     setError("");
     const input = { name, kind, icon, color, group, subs: newSub.trim() ? [...subs, newSub.trim()] : subs };
     startTransition(async () => {
-      const res = initial ? await updateCategory(initial.id, input) : await createCategory(input);
+      const res = await onlineOnly(t, () => (initial ? updateCategory(initial.id, input) : createCategory(input)));
       if (!res.ok) {
         setError(res.message);
         return;

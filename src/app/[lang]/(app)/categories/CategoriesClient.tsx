@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineOnly } from "@/lib/offline-run";
 import { Eye, Plus, Search, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -49,7 +50,7 @@ export default function CategoriesClient({
 
   function restore(name: string) {
     startRestore(async () => {
-      const res = await setCategoryHidden(name, false);
+      const res = await onlineOnly(t, () => setCategoryHidden(name, false));
       if (res.ok) addToCatalog(res.category);
       toast(res.message);
     });

@@ -128,12 +128,14 @@ export interface DebtRow {
   settled_wallet: WalletId | null;
   /** Shared by the pieces of a due paid back in parts: the id of the due they were cut from. */
   part_of: string | null;
+  /** When it last changed, as the server has it: a change made offline is sent with it (lib/offline-queue). */
+  updated_at?: string;
 }
 
 const DEBT_COLS = "id, person, direction, amount, note, occurred_on";
 /** Debt columns added by later migrations; reads work without them. */
 // "settled_wallet" before "wallet": an error naming the first also contains the second.
-const DEBT_OPTIONAL = ["due_on", "settled_wallet", "wallet", "part_of"];
+const DEBT_OPTIONAL = ["due_on", "settled_wallet", "wallet", "part_of", "updated_at"];
 
 /** Runs a debts select with the later columns, dropping any whose migration has not run yet. */
 async function selectDebts<R extends { error: DbError }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
@@ -158,6 +160,7 @@ const toDebt = (d: any): DebtRow => ({
   wallet: isWallet(d.wallet) ? d.wallet : null,
   settled_wallet: isWallet(d.settled_wallet) ? d.settled_wallet : null,
   part_of: typeof d.part_of === "string" ? d.part_of : null,
+  ...(typeof d.updated_at === "string" ? { updated_at: d.updated_at } : {}),
 });
 
 export async function getTransactions(
@@ -269,6 +272,8 @@ export interface TransferRow {
   fee: number;
   note: string | null;
   occurred_on: string;
+  /** When it last changed, as the server has it: a delete made offline is sent with it. */
+  updated_at?: string;
 }
 
 /** A due's money moving in (+) or out (-) of a wallet on a day (YYYY-MM-DD, Dhaka). */
@@ -328,21 +333,28 @@ export async function getTransfersBetween(
 ): Promise<TransferRow[]> {
   // Page by page, like transactions: one request returns at most PAGE_SIZE rows.
   const data: Record<string, unknown>[] = [];
+  // updated_at only once its migration has run.
+  let cols = "id, from_wallet, to_wallet, amount, fee, note, occurred_on, updated_at";
   for (let start = 0; ; start += PAGE_SIZE) {
     const page = await supabase
       .from("transfers")
-      .select("id, from_wallet, to_wallet, amount, fee, note, occurred_on")
+      .select(cols)
       .gte("occurred_on", from)
       .lt("occurred_on", to)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
       .range(start, start + PAGE_SIZE - 1);
+    if (missingColumn(page.error, "updated_at")) {
+      cols = cols.replace(", updated_at", "");
+      start -= PAGE_SIZE;
+      continue;
+    }
     if (page.error) {
       if (missingTable(page.error)) return [];
       throw new Error(page.error.message);
     }
-    data.push(...(page.data ?? []));
+    data.push(...((page.data ?? []) as unknown as Record<string, unknown>[]));
     if (!page.data || page.data.length < PAGE_SIZE) break;
   }
   return data.map((r) => ({
@@ -353,6 +365,7 @@ export async function getTransfersBetween(
     fee: Number(r.fee),
     note: r.note as string | null,
     occurred_on: r.occurred_on as string,
+    ...(typeof r.updated_at === "string" ? { updated_at: r.updated_at } : {}),
   }));
 }
 
