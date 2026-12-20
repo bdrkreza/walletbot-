@@ -2,7 +2,7 @@
 
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Pencil, Receipt, Target } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { IconByName } from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
@@ -11,10 +11,11 @@ import SwipeRow from "@/components/SwipeRow";
 import { useDeleteEntry } from "@/components/use-delete-entry";
 import { useLang, useT } from "@/components/LangProvider";
 import { nameIn } from "@/lib/categories";
-import { change } from "@/lib/category-stats";
-import { bn, money, shortDate } from "@/lib/format";
+import { catOf, change } from "@/lib/category-stats";
+import { bn, currentMonth, money, shortDate } from "@/lib/format";
 import type { TxRow } from "@/lib/queries";
 import { radioKeys } from "@/lib/radio-keys";
+import { useLocalEntries } from "@/lib/use-local-entries";
 import { walletLabel, walletMeta } from "@/lib/wallets";
 
 type View = "types" | "daily";
@@ -34,7 +35,7 @@ export default function CategoryDetailClient({
   kind,
   month,
   monthLabel,
-  rows,
+  rows: serverRows,
   lastMonth,
   budget,
   days,
@@ -53,6 +54,10 @@ export default function CategoryDetailClient({
 }) {
   const { openEntry, toast } = useAppUI();
   const deleteEntry = useDeleteEntry();
+  // This category's entries in the month, from the copy kept on the phone when it is as new
+  // (lib/use-local-entries; the server sends only this category's, the copy has the whole month).
+  const all = useLocalEntries(month ?? currentMonth(), serverRows);
+  const rows = useMemo(() => all.filter((r) => r.kind === kind && catOf(r) === name), [all, kind, name]);
   const catalog = useCatalog();
   const t = useT();
   const lang = useLang();

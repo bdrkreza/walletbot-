@@ -3,8 +3,9 @@
 import { BarChart3, CalendarDays, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import CatIcon from "@/components/CatIcon";
+import { useCatalog } from "@/components/CatalogProvider";
 import RangeCalendar from "@/components/RangeCalendar";
 import { useLang, useT } from "@/components/LangProvider";
 import { IncomeLocked, useIncomeHidden } from "@/components/PrivateIncome";
@@ -12,20 +13,11 @@ import { Sheet } from "@/components/Sheet";
 import { nameIn } from "@/lib/categories";
 import { bn, money, monthLabel, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
+import { summarizeRows, type CatSummary } from "@/lib/dashboard-summary";
+import { useLocalRange } from "@/lib/use-local-entries";
 import { summarizePeriod } from "./actions";
 
-export interface CatSummary {
-  name: string;
-  slug: string;
-  color: string;
-  total: number;
-  count: number;
-  /** Total over the same number of days just before the range. */
-  prev: number;
-  /** By type within the category, biggest first; "" when no type was chosen. */
-  subs: { name: string; total: number }[];
-  recent: { id: string; note: string | null; sub: string | null; date: string; amount: number }[];
-}
+export type { CatSummary };
 
 export interface Preset {
   id: "today" | "week" | "month" | "last";
@@ -46,6 +38,12 @@ export interface AnalyticsData {
 }
 
 type Kind = "expense" | "income";
+
+const addDays = (date: string, n: number) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
 
 const card = "card-shadow rounded-3xl border border-slate-900/6 bg-white p-4";
 
@@ -70,7 +68,16 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
   // With "আয় গোপন" on, the income side stays shut until it is asked for.
   const incomeShut = useIncomeHidden();
 
-  const cats = data[kind];
+  // The figures worked out again from the copy kept on the phone, when it is as new as the
+  // server's (lib/use-local-entries): the range itself and the same number of days before it.
+  const catalog = useCatalog();
+  const cur = useLocalRange(data.start, addDays(data.end, 1), data);
+  const prev = useLocalRange(addDays(data.start, -data.days), data.start, data);
+  const live = useMemo(
+    () => (cur && prev ? { expense: summarizeRows(cur, prev, "expense", catalog, lang), income: summarizeRows(cur, prev, "income", catalog, lang) } : data),
+    [cur, prev, catalog, lang, data],
+  );
+  const cats = live[kind];
   const total = cats.reduce((s, c) => s + c.total, 0);
   const count = cats.reduce((s, c) => s + c.count, 0);
   const open = cats.find((c) => c.name === openName) ?? null;

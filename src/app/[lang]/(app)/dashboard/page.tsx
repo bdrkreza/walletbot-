@@ -1,13 +1,13 @@
 import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
-import { catOf } from "@/lib/category-stats";
 import { getCatalog } from "@/lib/custom-categories";
 import { currentMonth, isDate, isMonth, shiftMonth, todayDhaka } from "@/lib/format";
 import { getLang } from "@/lib/i18n-server";
 import { getTransactionsBetween, type TxRow } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import AnalyticsClient, { type AnalyticsData, type CatSummary, type Preset } from "./AnalyticsClient";
+import { summarizeRows } from "@/lib/dashboard-summary";
+import AnalyticsClient, { type AnalyticsData, type Preset } from "./AnalyticsClient";
 
 type Params = Promise<{ m?: string; from?: string; to?: string }>;
 
@@ -21,8 +21,6 @@ export default function DashboardPage({ searchParams }: { searchParams: Params }
   );
 }
 
-/** Transactions shown in a category's sheet. */
-const RECENT = 3;
 /** Longest range the page will load, in days. */
 const MAX_DAYS = 400;
 
@@ -70,45 +68,7 @@ async function Dashboard({ searchParams }: { searchParams: Params }) {
     getCatalog(),
   ]);
 
-  const summarize = (kind: TxRow["kind"]): CatSummary[] => {
-    const prev = new Map<string, number>();
-    for (const r of prevRows) if (r.kind === kind) prev.set(catOf(r), (prev.get(catOf(r)) ?? 0) + r.amount);
-
-    const byCat = new Map<string, TxRow[]>();
-    for (const r of rows) {
-      if (r.kind !== kind) continue;
-      const list = byCat.get(catOf(r)) ?? [];
-      list.push(r);
-      byCat.set(catOf(r), list);
-    }
-
-    return [...byCat.entries()]
-      .map(([name, list]): CatSummary => {
-        const subs = new Map<string, number>();
-        for (const r of list) {
-          const sub = catalog.subName(name, r.sub, lang) ?? "";
-          subs.set(sub, (subs.get(sub) ?? 0) + r.amount);
-        }
-        return {
-          name,
-          slug: catalog.slugFor(name),
-          color: catalog.colorFor(name),
-          total: list.reduce((s, r) => s + r.amount, 0),
-          count: list.length,
-          prev: prev.get(name) ?? 0,
-          subs: [...subs.entries()].map(([sub, total]) => ({ name: sub, total })).sort((a, b) => b.total - a.total),
-          // Rows come newest first.
-          recent: list.slice(0, RECENT).map((r) => ({
-            id: r.id,
-            note: r.note,
-            sub: catalog.subName(name, r.sub, lang),
-            date: r.occurred_on,
-            amount: r.amount,
-          })),
-        };
-      })
-      .sort((a, b) => b.total - a.total);
-  };
+  const summarize = (kind: TxRow["kind"]) => summarizeRows(rows, prevRows, kind, catalog, lang);
 
   const lastMonth = shiftMonth(now, -1);
   const presets: Preset[] = [
