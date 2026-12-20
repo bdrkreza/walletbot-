@@ -187,7 +187,7 @@ self.addEventListener("fetch", (event) => {
 
   const isPage = !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/");
   if (req.mode === "navigate" && isPage) {
-    event.respondWith(networkFirst(req));
+    event.respondWith(networkFirst(req, event));
     return;
   }
 
@@ -317,6 +317,10 @@ self.addEventListener("message", (event) => {
     event.waitUntil(warmOnce({ full: !!data.full, core: !!data.core }));
   } else if (data.type === "forget") {
     event.waitUntil(forget());
+  } else if (data.type === "fresh?" && event.source) {
+    // A page asks, once it is listening, whether it opened on a kept copy and the fresh one is in.
+    const state = staleClients.get(event.source.id);
+    if (state !== undefined) event.source.postMessage({ type: state ? "page-fresh" : "page-copy" });
   }
 });
 
@@ -333,20 +337,90 @@ async function cacheFirst(req) {
   return res;
 }
 
-async function networkFirst(req) {
-  const cache = await caches.open(PAGES);
+/**
+ * The pages showing a kept copy while the fresh one comes: false until it is in, then true. The
+ * page is told twice over: a message when it comes (lost if the page wasn't listening yet), and
+ * the answer to the page's own question ("fresh?") once it is. The page acts on the first.
+ */
+const staleClients = new Map();
+
+async function tellClient(id, type) {
+  const client = id && (await self.clients.get(id));
+  client?.postMessage({ type });
+}
+
+/**
+ * Signed out for sure: the phone has no session cookie. Only where the worker can read cookies
+ * (cookieStore, Chrome on Android); elsewhere nothing is assumed and the server decides.
+ */
+async function signedOut() {
+  if (!self.cookieStore) return false;
+  try {
+    const all = await self.cookieStore.getAll();
+    return !all.some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opening a page. The server is in Sydney, and when no one has used the app for a while it has
+ * gone to sleep and takes three seconds or more to wake: that wait was what made opening the app
+ * slow. So a page kept on this phone shows at once, and the fresh one is fetched behind it; when
+ * it is in, the page is told and shows it in place (OfflineSync), saying "updating" meanwhile.
+ * The login page is kept too (it holds nothing of anyone's), and shown at once when the phone is
+ * surely signed out.
+ */
+async function networkFirst(req, event) {
   const url = new URL(req.url);
   const key = url.origin + url.pathname;
-  try {
+  const fresh = (async () => {
     const res = await fetch(req);
-    const path = new URL(res.url).pathname;
-    if (path === "/login") {
-      // Signed out: forget every page kept for this account.
+    const final = new URL(res.url);
+    if (final.pathname === "/login") {
+      // Signed out: forget every page kept for this account, and keep the login page itself.
       await forget();
+      if (res.ok && !final.search) await (await caches.open(PAGES)).put(url.origin + "/login", stamped(res.clone().body, res));
     } else if (res.ok && !res.redirected && !url.search) {
-      await cache.put(key, stamped(res.clone().body, res));
+      await (await caches.open(PAGES)).put(key, stamped(res.clone().body, res));
     }
     return res;
+  })();
+  const cache = await caches.open(PAGES);
+  const out = await signedOut();
+  // Signed out for sure: no account page is shown from the copy, only the login page.
+  if (!url.search && (url.pathname === "/login") === out) {
+    const kept = await cache.match(key);
+    if (kept) {
+      const id = event.resultingClientId;
+      if (url.pathname !== "/login") staleClients.set(id, false);
+      event.waitUntil(
+        fresh.then(
+          () => {
+            if (!staleClients.has(id)) return;
+            staleClients.set(id, true);
+            // Forget it after a while, so the list doesn't grow over a long day.
+            setTimeout(() => staleClients.delete(id), 60_000);
+            return tellClient(id, "page-fresh");
+          },
+          () => {
+            // No fresh page (offline): the copy is what there is; the app says so itself.
+            staleClients.delete(id);
+            return tellClient(id, "page-copy-only");
+          },
+        ),
+      );
+      return kept;
+    }
+  }
+  // Surely signed out and this page isn't kept: straight to the kept login page, without waiting
+  // for the server to say so.
+  if (out && url.pathname !== "/login" && (await cache.match(url.origin + "/login"))) {
+    event.waitUntil(fresh.catch(() => {}));
+    return Response.redirect("/login", 302);
+  }
+  try {
+    return await fresh;
   } catch (error) {
     const hit = await cache.match(key);
     if (hit) return hit;

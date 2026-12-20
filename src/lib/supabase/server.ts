@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { io } from "next/cache";
+import { sessionCookie } from "./session";
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -19,7 +20,7 @@ export async function createClient() {
         setAll(cookiesToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
+              cookieStore.set(name, value, sessionCookie(options)),
             );
           } catch {
             // Called from a Server Component: cookies can't be set there.
