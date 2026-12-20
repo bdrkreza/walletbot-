@@ -176,7 +176,8 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") {
     // Something may have been saved (a Server Action or an API call): the kept pages are behind.
     // Only noted; the request itself goes on untouched.
-    if (req.method === "POST" && !url.pathname.startsWith("/auth/")) event.waitUntil(setMeta({ dirty: Date.now() }));
+    // Vercel's own reports (Speed Insights, /_vercel/) change nothing.
+    if (req.method === "POST" && !url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/_vercel/")) event.waitUntil(setMeta({ dirty: Date.now() }));
     return;
   }
 

@@ -6,6 +6,7 @@ import { LangProvider } from "@/components/LangProvider";
 import KeyboardHints from "@/components/KeyboardHints";
 import StatusBarColor from "@/components/StatusBarColor";
 import TouchRipple from "@/components/TouchRipple";
+import Vitals from "@/components/Vitals";
 import { LANGS } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
 import { LOCK_SCRIPT } from "@/lib/app-lock";
@@ -69,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <KeyboardHints />
         <StatusBarColor />
         <LangProvider lang={lang}>{children}</LangProvider>
+        <Vitals />
       </body>
     </html>
   );
