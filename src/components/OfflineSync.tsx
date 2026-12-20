@@ -2,7 +2,7 @@
 
 import { ChevronRight, CloudOff, RefreshCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { saveEntry } from "@/app/[lang]/(app)/entry-actions";
 import { saveTransfer } from "@/app/[lang]/(app)/transfer-actions";
 import { bn, money } from "@/lib/format";
@@ -64,6 +64,9 @@ export default function OfflineSync() {
   const lang = useLang();
   const pathname = usePathname();
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  // Opened on the page kept on the phone, the fresh one still coming (see below).
+  const [onCopy, setOnCopy] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
   // Some entries are still waiting though the app is online (the server didn't answer, or turned
   // one away for now): said in the bar, with a button to try again. `attempt` asks for that try.
   const [stalled, setStalled] = useState(false);
@@ -81,15 +84,15 @@ export default function OfflineSync() {
     return () => document.removeEventListener("visibilitychange", hidden);
   }, [offline, me]);
 
-  // Offline: when the page on screen was saved, to say how old it may be.
+  // Offline, or opened on the kept copy: when the page on screen was saved, to say how old it may be.
   useEffect(() => {
-    if (!offline) return;
+    if (!offline && !onCopy) return;
     let live = true;
     void pageSavedAt(window.location.pathname).then((at) => live && setSavedAt(at));
     return () => {
       live = false;
     };
-  }, [offline, pathname]);
+  }, [offline, onCopy, pathname]);
 
   // Read again when the connection comes back (the session may have been refreshed only now) and
   // whenever the signed-in account changes.
@@ -133,6 +136,33 @@ export default function OfflineSync() {
       navigator.serviceWorker?.removeEventListener("message", fromWorker);
     };
   }, []);
+
+  // Opened on the copy kept on the phone (sw.js shows it at once, as the server may be asleep):
+  // "updating" shows until the fresh page is in, which then replaces it in place, keeping the
+  // scroll. Asked once on opening too, as the worker's word may come before anything here listens.
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    let done = false;
+    const fromWorker = (e: MessageEvent) => {
+      const type = e.data?.type;
+      if (done) return;
+      if (type === "page-copy") setOnCopy(true);
+      else if (type === "page-copy-only") {
+        // No connection after all: the offline bar says how old the copy is.
+        done = true;
+        setOnCopy(false);
+      } else if (type === "page-fresh") {
+        done = true;
+        setOnCopy(false);
+        startRefresh(() => router.refresh());
+      }
+    };
+    sw.addEventListener("message", fromWorker);
+    sw.controller?.postMessage({ type: "fresh?" });
+    return () => sw.removeEventListener("message", fromWorker);
+  }, [router]);
+  const updating = !offline && (onCopy || refreshing);
 
   // Stalled: tried again whenever the app comes back to the screen.
   useEffect(() => {
@@ -210,7 +240,28 @@ export default function OfflineSync() {
     </span>
   );
 
+  const locale = lang === "bn" ? "bn-BD" : "en-GB";
+  /** When the page on screen was saved: a time today, or a date. */
+  const savedLabel = (at: number) =>
+    new Date(at).toDateString() === new Date().toDateString()
+      ? t(`আজ ${new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`, `today ${new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`)
+      : new Date(at).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
   if (!offline && !sending) {
+    if (updating && !(stalled && queue.length > 0)) {
+      return (
+        <>
+          <div role="status" className="flex w-full shrink-0 items-center justify-center gap-2 bg-slate-800 px-3 py-1 text-center text-[11px] font-semibold text-white">
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            {t("হালনাগাদ হচ্ছে…", "Updating…")}
+            {onCopy && savedAt && (
+              <span className="font-normal text-slate-300">{t(`(দেখাচ্ছে ${savedLabel(savedAt)}-এর)`, `(showing ${savedLabel(savedAt)})`)}</span>
+            )}
+          </div>
+          {list}
+        </>
+      );
+    }
     if (!stalled || queue.length === 0) return list || null;
     return (
       <>
@@ -227,13 +278,7 @@ export default function OfflineSync() {
       </>
     );
   }
-  const locale = lang === "bn" ? "bn-BD" : "en-GB";
-  const saved =
-    offline && savedAt
-      ? new Date(savedAt).toDateString() === new Date().toDateString()
-        ? t(`আজ ${new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`, `today ${new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`)
-        : new Date(savedAt).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
-      : null;
+  const saved = offline && savedAt ? savedLabel(savedAt) : null;
   // Offline with entries waiting (and not on the AI pages, which say something else): the bar
   // opens their list.
   const opens = offline && queue.length > 0 && !AI_PATHS.includes(pathname);

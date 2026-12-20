@@ -99,16 +99,18 @@ function LoginCard() {
   // A wrong password shakes the password field once.
   const [shaking, setShaking] = useState(false);
 
-  /** The account is open: greet the person on the wallet for a moment, then go home. */
-  async function finishLogin(session: Session) {
+  /**
+   * The account is open: greet the person on the wallet and go home at once. The greeting stays
+   * on screen while Home loads (this screen is only replaced when Home is ready), so it costs no
+   * time of its own. No refresh after it: pages like Home are never kept in the router's cache, so
+   * the move already fetches them fresh with the new session, and a refresh only asked again.
+   */
+  function finishLogin(session: Session) {
     const full = String(session.user.user_metadata?.full_name ?? "").trim();
     setWelcomeName(full.split(/\s+/)[0] ?? "");
     setStage("done");
     haptic("success");
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    await new Promise((r) => setTimeout(r, still ? 150 : 900));
     router.replace("/");
-    router.refresh();
   }
 
   async function submitPhone(e: React.FormEvent) {
@@ -142,17 +144,18 @@ function LoginCard() {
     document.querySelector("main.login-screen")?.scrollTo({ top: 0 });
     setSlow(false);
     setStage("wait");
-    router.prefetch("/");
+    // Home is not fetched ahead here: asked before the session exists, it would only be the way
+    // back to this login screen.
     const started = Date.now();
     const slowTimer = setTimeout(() => setSlow(true), 4000);
-    // An answer back very fast still lets the orbits be seen turning, rather than a flash.
-    const settle = async () => {
-      clearTimeout(slowTimer);
-      const left = 600 - (Date.now() - started);
+    /**
+     * It didn't work: back to the form, with a buzz and the password field shaking. A refusal back
+     * very fast still lets the wallet be seen for a moment, rather than flash. (Success waits for
+     * nothing: the welcome shows while Home loads.)
+     */
+    const fail = async (msg: string) => {
+      const left = 400 - (Date.now() - started);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
-    };
-    /** It didn't work: back to the form, with a buzz and the password field shaking. */
-    const fail = (msg: string) => {
       setStage(null);
       setFormError(msg);
       setShaking(true);
@@ -179,11 +182,11 @@ function LoginCard() {
       res = await attempt();
     } catch {
       // No answer at all (offline): never leave the wallet turning for good.
-      await settle();
-      fail(t("হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "That didn't work. Check the internet and try again."));
+      clearTimeout(slowTimer);
+      await fail(t("হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "That didn't work. Check the internet and try again."));
       return;
     }
-    await settle();
+    clearTimeout(slowTimer);
     const { data, error } = res;
     if (error) {
       const msg =
@@ -199,12 +202,12 @@ function LoginCard() {
               : error.code === "weak_password"
               ? t("পাসওয়ার্ড আরও শক্ত দিন।", "Choose a stronger password.")
               : t("হয়নি। আবার চেষ্টা করুন।", "That didn't work. Please try again.");
-      fail(msg);
+      await fail(msg);
       return;
     }
     if (!data.session) {
       // Email confirmation is still on in Supabase, or it is already registered.
-      fail(
+      await fail(
         t(
           "অ্যাকাউন্ট তৈরি হয়নি। লগইন করে দেখুন, অথবা Supabase-এ Confirm email বন্ধ করুন।",
           "The account wasn't created. Try logging in, or turn off Confirm email in Supabase.",
@@ -212,7 +215,7 @@ function LoginCard() {
       );
       return;
     }
-    await finishLogin(data.session);
+    finishLogin(data.session);
   }
 
   async function signInWithGoogle() {
@@ -244,7 +247,7 @@ function LoginCard() {
       setLoading(false);
       return;
     }
-    await finishLogin(data.session);
+    finishLogin(data.session);
   }
 
   /**
