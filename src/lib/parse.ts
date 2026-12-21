@@ -204,9 +204,52 @@ export class ParseError extends Error {
     public code: ParseErrorCode,
     message: string,
     public status?: number,
+    /** For "rate_limited": how long the provider asked us to stay away, when it said. */
+    public retryAfterMs?: number,
   ) {
     super(message);
   }
+}
+
+/**
+ * How long a provider that said "too many" wants to be left alone: the Retry-After header
+ * (seconds), or Groq's "Please try again in 14m5.8s" in the body. Undefined when it didn't say.
+ */
+function retryAfter(header: string | null, body: string): number | undefined {
+  const seconds = Number(header);
+  if (header && Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+  const m = body.match(/try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i);
+  if (!m || !(m[1] || m[2] || m[3])) return undefined;
+  return ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000;
+}
+
+/**
+ * Providers resting after a "too many", by name, until when. Groq's free plan has a daily
+ * token cap: once it is spent, every message would wait for Groq to say no before the next
+ * provider was asked, for as long as fourteen minutes or more. While one rests the others are
+ * asked straight away. Kept in the server's memory only: a new instance just asks once more.
+ */
+const resting = new Map<string, number>();
+/** Claude's "too many", with how long it asked to wait. */
+const claudeLimited = (error: InstanceType<typeof Anthropic.RateLimitError>) =>
+  new ParseError("rate_limited", "Claude rate limited", 429, retryAfter(error.headers?.get("retry-after") ?? null, ""));
+
+/** With no word on how long, a short rest: a per-minute limit is usually over by then. */
+const REST_MS = 20_000;
+/** A rest never longer than this, so a wrong figure can't shut a provider out for long. */
+const MAX_REST_MS = 30 * 60_000;
+
+function rest(name: string, error: unknown) {
+  if (!(error instanceof ParseError && error.code === "rate_limited")) return;
+  resting.set(name, Date.now() + Math.min(error.retryAfterMs ?? REST_MS, MAX_REST_MS));
+}
+
+/** The providers to ask, resting ones last: still asked when every other one fails. */
+function inTurn<T>(providers: [string, T][]): [string, T][] {
+  const now = Date.now();
+  const awake = providers.filter(([name]) => (resting.get(name) ?? 0) <= now);
+  const asleep = providers.filter(([name]) => (resting.get(name) ?? 0) > now);
+  return [...awake, ...asleep];
 }
 
 function isValidEntry(e: ParsedEntry): boolean {
@@ -264,7 +307,10 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (res.status === 429) throw new ParseError("rate_limited", `${url} rate limited`);
+  if (res.status === 429) {
+    const wait = retryAfter(res.headers.get("retry-after"), await res.text().catch(() => ""));
+    throw new ParseError("rate_limited", `${url} rate limited`, 429, wait);
+  }
   if (!res.ok) throw new ParseError("failed", `${url} ${res.status}: ${(await res.text()).slice(0, 300)}`, res.status);
   return res.json();
 }
@@ -382,7 +428,7 @@ async function viaClaude(text: string, ctx: Ctx): Promise<ParseResult> {
     if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
     return clean(block.text, ctx.catalog);
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
+    if (error instanceof Anthropic.RateLimitError) throw claudeLimited(error);
     throw error;
   }
 }
@@ -404,20 +450,7 @@ export async function parseEntries(
   if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, ctx)]);
   if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, ctx)]);
 
-  if (providers.length === 0) {
-    throw new ParseError("not_configured", "Set GROQ_API_KEY or GEMINI_API_KEY");
-  }
-
-  let rateLimited = false;
-  for (const [name, run] of providers) {
-    try {
-      return await run();
-    } catch (error) {
-      if (error instanceof ParseError && error.code === "rate_limited") rateLimited = true;
-      console.error(`parse via ${name} failed, trying next`, error instanceof Error ? error.message : error);
-    }
-  }
-  throw new ParseError(rateLimited ? "rate_limited" : "failed", "All providers failed");
+  return firstThatAnswers(providers, "Set GROQ_API_KEY or GEMINI_API_KEY");
 }
 
 /* ---------- Receipt photos ---------- */
@@ -471,7 +504,7 @@ async function receiptViaClaude(image: string, type: ImageType, ctx: Ctx): Promi
     if (!block || block.type !== "text") throw new ParseError("failed", "Claude: empty response");
     return clean(block.text, ctx.catalog);
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
+    if (error instanceof Anthropic.RateLimitError) throw claudeLimited(error);
     throw error;
   }
 }
@@ -546,7 +579,7 @@ export async function generateText(system: string, prompt: string): Promise<stri
           if (response.stop_reason === "refusal" || !text) throw new ParseError("failed", "Claude: no answer");
           return text;
         } catch (error) {
-          if (error instanceof Anthropic.RateLimitError) throw new ParseError("rate_limited", "Claude rate limited");
+          if (error instanceof Anthropic.RateLimitError) throw claudeLimited(error);
           throw error;
         }
       },
@@ -558,11 +591,12 @@ export async function generateText(system: string, prompt: string): Promise<stri
 async function firstThatAnswers<R>(providers: [string, () => Promise<R>][], notConfigured: string): Promise<R> {
   if (providers.length === 0) throw new ParseError("not_configured", notConfigured);
   let rateLimited = false;
-  for (const [name, run] of providers) {
+  for (const [name, run] of inTurn(providers)) {
     try {
       return await run();
     } catch (error) {
       if (error instanceof ParseError && error.code === "rate_limited") rateLimited = true;
+      rest(name, error);
       console.error(`${name} failed, trying next`, error instanceof Error ? error.message : error);
     }
   }

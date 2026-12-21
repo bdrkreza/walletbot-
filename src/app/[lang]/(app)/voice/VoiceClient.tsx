@@ -18,7 +18,7 @@ import { useIsOffline } from "@/lib/use-offline";
 import { useSpeech } from "@/lib/useSpeech";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { cancelChatMessage } from "../chat-actions";
-import { undoSaved } from "../entry-actions";
+import { undoSaved, type SettledStep } from "../entry-actions";
 
 const bnTaka = (n: number, lang: Lang) => `৳ ${num(Math.round(Math.abs(n)), lang)}`;
 
@@ -51,6 +51,8 @@ interface Heard {
 interface SavedIds {
   transactions: string[];
   debts: string[];
+  /** Dues money paid back settled, opened again by "ফেরান". */
+  settled?: SettledStep[];
 }
 
 export default function VoiceClient({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow[] }) {

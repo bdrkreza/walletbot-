@@ -21,6 +21,8 @@ export interface ActionResult {
   warning?: string;
   /** For settling a due: whether a wallet's balance moved. */
   moved?: boolean;
+  /** For settling part of a due: the new due holding what is still open. */
+  restId?: string;
   /**
    * Not saved for a passing reason (the database didn't answer): the same entry may well save on
    * another try. An entry kept offline then stays to be sent again (components/OfflineSync), where
@@ -273,12 +275,28 @@ export async function moveEntries(ids: string[], category: string, sub?: string 
   return { ok: true, message: t(`${bn(n, lang)}টি হিসাব “${shown}” খাতে নেওয়া হয়েছে`, `${n} ${n === 1 ? "entry" : "entries"} moved to “${shown}”`) };
 }
 
-/** Undo of a just-saved voice/chat entry: removes the rows it created. */
-export async function undoSaved(ids: { transactions: string[]; debts: string[] }): Promise<ActionResult> {
+/** A due money paid back settled (app/api/entries): `rest` is the due cut off for what was still open. */
+export interface SettledStep {
+  id: string;
+  rest?: string;
+}
+
+/**
+ * Undo of a just-saved voice/chat entry: removes the rows it created and opens again the dues
+ * money paid back had settled ("সালমান ৫০০ ফেরত দিল", then "ফেরান"), a due paid in part
+ * joined back into one. Only while those dues are as the payback left them.
+ */
+export async function undoSaved(ids: { transactions: string[]; debts: string[]; settled?: SettledStep[] }): Promise<ActionResult> {
   const t = await actionT();
   const tx = (ids?.transactions ?? []).filter((x) => UUID.test(x));
   const debts = (ids?.debts ?? []).filter((x) => UUID.test(x));
+  const settled = (Array.isArray(ids?.settled) ? ids.settled : []).filter((s) => UUID.test(s?.id) && (s.rest === undefined || UUID.test(s.rest)));
   const supabase = await createClient();
+  for (const step of settled) {
+    // A due already open again (a second tap after one that half failed) is fine as it is.
+    const res = step.rest ? await joinPart(supabase, step.id, step.rest) : (await setDebtSettled(step.id, false)).ok || (await isOpen(supabase, step.id));
+    if (!res) return { ok: false, message: t("ফেরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't undo. Please try again.") };
+  }
   const results = await Promise.all([
     tx.length ? supabase.from("transactions").delete().in("id", tx) : null,
     debts.length ? supabase.from("debts").delete().in("id", debts) : null,
@@ -286,6 +304,28 @@ export async function undoSaved(ids: { transactions: string[]; debts: string[] }
   if (results.some((r) => r?.error)) return { ok: false, message: t("ফেরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't undo. Please try again.") };
   refreshAll();
   return { ok: true, message: t("এন্ট্রি বাতিল করা হয়েছে", "Entry undone") };
+}
+
+const isOpen = async (supabase: Awaited<ReturnType<typeof createClient>>, id: string) =>
+  (await supabase.from("debts").select("settled").eq("id", id).maybeSingle()).data?.settled === false;
+
+/**
+ * Takes back paying part of a due: the settled piece gets its whole amount again and opens, and
+ * the piece cut off for the rest goes. Only if the rest is still open and the piece still settled,
+ * so a due changed since is left alone. True when done (or nothing was left to do).
+ */
+async function joinPart(supabase: Awaited<ReturnType<typeof createClient>>, id: string, restId: string): Promise<boolean> {
+  const [{ data: paid }, { data: rest }] = await Promise.all([
+    supabase.from("debts").select("*").eq("id", id).maybeSingle(),
+    supabase.from("debts").select("*").eq("id", restId).maybeSingle(),
+  ]);
+  if (!paid || !rest || !paid.settled || rest.settled) return !!paid && !paid.settled;
+  const values: Record<string, unknown> = { amount: Math.round((Number(paid.amount) + Number(rest.amount)) * 100) / 100, settled: false };
+  if ("settled_wallet" in paid) Object.assign(values, { settled_wallet: null, settled_at: null });
+  const { data: done, error } = await supabase.from("debts").update(values).eq("id", id).eq("settled", true).select("id");
+  if (error || !done?.length) return false;
+  const { error: gone } = await supabase.from("debts").delete().eq("id", restId).eq("settled", false);
+  return !gone;
 }
 
 /**
@@ -383,7 +423,7 @@ export async function settleDebtPart(id: string, paid: number, wallet: string | 
     settledWallet && debt.direction === "borrowed"
       ? (await lowBalanceWarnings(supabase, [settledWallet], await actionLang()).catch(() => [])).join(" · ") || undefined
       : undefined;
-  return { ok: true, moved: !!settledWallet, warning, message: t("আংশিক পরিশোধ জমা হয়েছে", "Part payment saved") };
+  return { ok: true, moved: !!settledWallet, restId: made.id as string, warning, message: t("আংশিক পরিশোধ জমা হয়েছে", "Part payment saved") };
 }
 
 /** What a change made offline makes of a saved due; every field optional (left as it is). */
