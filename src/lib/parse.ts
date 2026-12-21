@@ -60,12 +60,43 @@ const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 /** Per-provider time limit, so a slow first provider still leaves time for the next. */
 const TIMEOUT_MS = 9_000;
 
+// The sub-types by their English ids: the model knows "মাছ" goes under fish-meat, and the
+// Bangla names cost each message some 500 tokens, a sixth of Groq's free minute. An id that
+// doesn't say what goes in it gets a few English words (key: category slug / sub-type id);
+// without them "ডিশ বিল" went to food and "কাজের বুয়া" to other.
+const SUB_HINTS: Record<string, string> = {
+  "rent/service": "service charge",
+  "bills/mobile": "recharge",
+  "bills/tv": "dish, cable",
+  "transport/rickshaw": "and CNG",
+  "transport/ride": "Uber, Pathao",
+  "transport/train": "and launch",
+  "transport/car": "repair",
+  "health/test": "lab test",
+  "education/fee": "school, college",
+  "education/coaching": "private tutor",
+  "family/helper": "maid, কাজের লোক, বুয়া",
+  "social/invite": "dawat",
+  "social/chanda": "event dues",
+  "other/fee": "fine",
+  "gifts/family": "from family",
+  "profit/bank": "interest",
+  "refund/sold": "old things sold",
+  "other-income/pension": "allowance",
+};
+
 const CATEGORY_LIST = (["expense", "income"] as const)
   .map(
     (kind) =>
       `  ${kind}:\n` +
       ALL_CATEGORIES.filter((c) => c.kind === kind)
-        .map((c) => `    ${c.name} [${c.subs.map((s) => `${s.id}=${s.name}`).join(", ")}]`)
+        .map((c) => {
+          const subs = c.subs.map((s) => {
+            const hint = SUB_HINTS[`${c.slug}/${s.id}`];
+            return hint ? `${s.id} (${hint})` : s.id;
+          });
+          return `    ${c.name} [${subs.join(", ")}]`;
+        })
         .join("\n"),
   )
   .join("\n");
@@ -80,8 +111,9 @@ Rules:
   "debt_back" (someone paid back money they owed the user: "সালমান ৫০০ টাকা ফেরত দিল", "রহিম ধার শোধ করেছে", "karim taka ferot dilo"),
   "debt_repaid" (the user paid back money they owed: "করিমকে ১০০০ টাকা ফেরত দিলাম", "রহিমের ধার শোধ করলাম").
   Who owes whom: "X আমার কাছে পায়" / "X পাবে" / "X-এর কাছে আমার দেনা" means the user owes X (debt_borrowed);
-  "আমি X-এর কাছে পাই" / "X আমাকে দেবে" / "X-এর কাছে আমার পাওনা" means X owes the user (debt_lent).
+  "আমি X-এর কাছে পাই" / "X আমাকে দেবে" / "X-এর কাছে আমার পাওনা" means X owes the user (debt_lent). These only note who owes whom (wallet "none"): "পাই", "পাবো" and "পায়" are never debt_back or debt_repaid, which need money handed back now ("ফেরত দিল", "শোধ করলাম").
   Money paid back is never a new loan, an income or an expense: it settles the open due, so use debt_back or debt_repaid even when the words are "দিল" or "দিলাম".
+  Money given to someone with no word of a loan or paying back (ধার, লোন, ফেরত, শোধ, পাওনা) is an expense: "কাজের বুয়াকে ৩০০০ দিলাম" is the maid's pay.
   For these two, date is the day the money moved (today unless said; "গত সপ্তাহের ৫০০" means the loan was from last week, the money came today),
   and amount is the money that moved now; when the user says "সব", "পুরোটা" or no amount, use the open amount from <dues>.
 - amount: a positive number in taka. Understand Bangla digits (০-৯), words (পাঁচশো = 500, দেড় হাজার = 1500, দশ টাকা = 10) and shorthand (5k = 5000).
@@ -105,20 +137,17 @@ ${CATEGORY_LIST}
   if you had to guess what a word meant, say so in reply (e.g. "‘bajr’ বাজার ধরেছি, ভুল হলে বলুন"). Don't ask just because of spelling.
 - If the message is not about money (greeting, question) or has no amount, return no entries and ask one short clarifying question in Bangla.
 - reply: one short friendly sentence in Bangla confirming what you understood. Never invent amounts the user did not say.
-- suggestions: 0 to 3 short messages the user could send next, written the way the user would type them, in Bangla.
-  Give them whenever you ask a question or had to guess: when you ask, the likely complete answers (e.g. for "বাজার" with no amount: "বাজার ৫০০ টাকা", "বাজার ১০০০ টাকা");
-  when you guessed, the likely fixes (e.g. "না, ওটা খাবার ছিল"). Use only amounts and things the message or history mentions or typical round amounts. Otherwise [].
-- Recent conversation: a <history> block, when there is one, holds this chat's last few turns, oldest first, and the entries card still waiting for the user to confirm.
-  Use it only to understand the new message: an answer to your earlier question ("৫০০" after you asked how much), or a change to the waiting card
-  ("না, ৬০০ ছিল", "ওটা বিকাশে দিয়েছি", "রিকশা না, সিএনজি", "দ্বিতীয়টা বাদ দাও"). Never make entries again for things only in history.
+- suggestions: 0 to 3 short Bangla messages the user could send next, as they would type them. When you ask, the likely answers ("বাজার ৫০০ টাকা");
+  when you guessed, the likely fixes ("না, ওটা খাবার ছিল"). Only amounts and things from the message or history, or round amounts. Otherwise [].
+- <history>, when there, holds the chat's last turns, oldest first, and the card still waiting to be confirmed. Use it only to understand the new message:
+  an answer to your question ("৫০০" after you asked how much) or a change to the card ("না, ৬০০ ছিল", "ওটা বিকাশে দিয়েছি", "দ্বিতীয়টা বাদ দাও"). Never repeat entries only in history.
 - query: when the message asks about the user's own money instead of reporting something new
   ("আজ কত খরচ হলো?", "এই মাসে বাজারে কত গেছে?", "বিকাশে কত আছে?", "কে কত টাকা পায়?", "বাজেট কত বাকি?"), return no entries and fill query:
   what: "spent" (money spent), "earned" (money received), "balance" (what a wallet holds now), "dues" (money lent and borrowed, still open), "budget" (this month's budget left);
   period: "today", "yesterday", "this_week", "this_month", "last_month" or "this_year" (default "this_month"; for "balance" and "dues" it doesn't matter, use "this_month");
   category: a category name exactly as in the list when the question names one, else ""; wallet: "cash", "bkash", "nagad" or "bank" when named, else "";
   person: for dues about one person, the name in Bangla script, else "".
-  The app works out the answer from the user's records and shows it instead of your reply, so never guess numbers; reply then is just "".
-  For suggestions, give natural follow-up questions (e.g. "গত মাসে কত খরচ হয়েছিল?", "বাজারে কত গেছে?").
+  The app answers from the records, so never guess numbers; reply is "", and suggestions are follow-up questions ("গত মাসে কত খরচ হয়েছিল?").
   For anything else, what is "none" and period, category, wallet and person are "".
 - replaces: true only when the new message changes or corrects the waiting card. Then entries is that card's complete corrected list
   (the unchanged entries too, the removed ones left out) and reply says what changed. Otherwise false.

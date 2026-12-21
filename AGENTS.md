@@ -66,7 +66,7 @@ Features (route → what it does):
   (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`, override with `ANTHROPIC_MODEL`). 9 s per provider.
   The chat's Groq call asks `reasoning_effort: "low"` (gpt-oss only): about a second sooner, as right
   when tried; a message about a loan or a due (`DUE_WORDS`) asks "medium", since "low" read who owes
-  whom the wrong way round. Each message sends some 3,000 tokens (the category list), and Groq's free plan allows
+  whom the wrong way round. Each message sends some 3,000 tokens (the rules; the category list names sub-types by their English ids, with a few words in `SUB_HINTS` where an id alone misleads), and Groq's free plan allows
   only a few a minute: past that the next provider answers, slower.
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
