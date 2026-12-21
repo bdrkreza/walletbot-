@@ -67,7 +67,9 @@ Features (route → what it does):
   The chat's Groq call asks `reasoning_effort: "low"` (gpt-oss only): about a second sooner, as right
   when tried; a message about a loan or a due (`DUE_WORDS`) asks "medium", since "low" read who owes
   whom the wrong way round. Each message sends some 3,000 tokens (the rules; the category list names sub-types by their English ids, with a few words in `SUB_HINTS` where an id alone misleads), and Groq's free plan allows
-  only a few a minute: past that the next provider answers, slower.
+  only a few a minute and 200,000 tokens a day: past that the next provider answers, slower. A provider that
+  answers 429 rests for as long as it asked (`retry-after`, or Groq's "try again in 14m5s"; at most 30 min) and
+  is asked last meanwhile (`resting`, `inTurn`; in the server's memory only).
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
 - Speed on real phones: Vercel Speed Insights (`components/Vitals.tsx`, in `[lang]/layout.tsx`; the URL is sent
@@ -239,6 +241,8 @@ migration has run, as `queries.ts` does for optional columns.
    person's open dues, oldest first, part of the last one if the money runs out (`lib/paybacks.ts`,
    worked out before anything is saved; no such due, or more than is open, answers 422 with the
    reason). The AI is sent the open dues (`openDuesText`) so it writes the name as they have it.
+   The dues it settled come back in `ids.settled`, so the voice screen's "ফেরান" (`undoSaved`) opens them
+   again, a due paid in part joined back into one.
 
 ## Conventions (follow these)
 

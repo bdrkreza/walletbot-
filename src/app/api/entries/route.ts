@@ -8,7 +8,7 @@ import { ENTRY_TYPES } from "@/lib/entry-types";
 import type { ParsedEntry } from "@/lib/parse";
 import { planPaybacks } from "@/lib/paybacks";
 import { tFor } from "@/lib/i18n";
-import { setDebtSettled, settleDebtPart } from "@/app/[lang]/(app)/entry-actions";
+import { setDebtSettled, settleDebtPart, type SettledStep } from "@/app/[lang]/(app)/entry-actions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_CATEGORIES } from "@/lib/categories";
 import { isDate } from "@/lib/format";
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
 
   // Each table in one statement; if the second fails, the first is taken back, so a card is
   // saved whole or not at all and a retry never doubles part of it.
-  const saved = { transactions: [] as string[], debts: [] as string[] };
+  const saved = { transactions: [] as string[], debts: [] as string[], settled: [] as SettledStep[] };
   if (debtRows.length) {
     const { data, error } = await insertAll(supabase, "debts", debtRows);
     if (error || !data) return fail();
@@ -176,6 +176,8 @@ export async function POST(request: Request) {
   for (const step of steps) {
     const res = await (step.whole ? setDebtSettled(step.id, true, step.wallet) : settleDebtPart(step.id, step.paid, step.wallet)).catch(() => null);
     if (!res?.ok) unsettled++;
+    // Kept so "ফেরান" on the voice screen can open them again (undoSaved).
+    else saved.settled.push(res.restId ? { id: step.id, rest: res.restId } : { id: step.id });
   }
 
   const expenses = entries.filter((e) => e.type === "expense").map((e) => ({ category: categoryOf(e), date: e.date }));
