@@ -302,6 +302,8 @@ migration has run, as `queries.ts` does for optional columns.
   page's `<Suspense fallback>` puts around its `PageSkeleton`, so the screen is drawn at once from
   the kept props and the fresh ones replace them. Only a screen's plain view (no query) is kept,
   per account, wiped on logout and on the login page. A new main screen does the same.
+  A screen that does something once when it opens (the chat sends a message handed over to it, notes
+  sends those written offline) takes `kept`, set on the kept view, and leaves that to the fresh one.
   So the first visit after login doesn't load either, `components/WarmScreens.tsx` asks
   `/api/warm` once per visit, when idle, for the screens not kept yet, and keeps them
   (`rememberHanded`). Each page's figures are worked out in `app/[lang]/(app)/screen-data.ts`

@@ -31,6 +31,7 @@ import { bn, shortDate, taka } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
 import { sessionUserId } from "@/lib/offline-queue";
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
 import { focusField, focusOnOpen } from "@/lib/focus";
@@ -162,13 +163,16 @@ function withOutbox(notes: Note[], waiting: OutboxItem[]): Note[] {
 
 type View = { kind: "all" } | { kind: "none" } | { kind: "folder"; name: string } | { kind: "trash" };
 
-export default function NotesClient({
+function NotesView({
   notes: saved,
   colors: savedColors,
   missing,
   ready,
   today,
+  kept = false,
 }: {
+  /** Drawn from what was kept, until the fresh list comes: that one sends notes written offline. */
+  kept?: boolean;
   notes: Note[];
   /** Folder name → colour the user picked for it. */
   colors: Record<string, string>;
@@ -190,6 +194,7 @@ export default function NotesClient({
 
   // Notes written offline go out as soon as there is a connection, then the list is reloaded.
   useEffect(() => {
+    if (kept) return;
     let alive = true;
     const send = async (who: string | null) => {
       if (!ownNotes(readOutbox(), who).length) return;
@@ -207,7 +212,7 @@ export default function NotesClient({
       alive = false;
       window.removeEventListener("online", onOnline);
     };
-  }, [router]);
+  }, [router, kept]);
 
   /** Runs something that needs the server; offline, says so instead of failing silently. */
   async function online(run: () => Promise<{ message: string }>) {
@@ -1564,4 +1569,15 @@ function NoteEditor({
       </div>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function NotesClient(props: import("react").ComponentProps<typeof NotesView>) {
+  useRememberScreen("notes", props);
+  return <NotesView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function NotesRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="notes" fallback={children} view={(props: import("react").ComponentProps<typeof NotesView>) => <NotesView {...props} />} />;
 }

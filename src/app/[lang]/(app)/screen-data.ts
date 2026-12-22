@@ -1,10 +1,11 @@
 import { getCatalog } from "@/lib/custom-categories";
 import { byCategory, eventRows, getEventBudgets } from "@/lib/events";
-import { currentMonth, isDate, isMonth, monthLabel, shiftMonth, todayDhaka } from "@/lib/format";
+import { currentMonth, isDate, isMonth, monthLabel, shiftMonth, todayDhaka, weekdayLine } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { getInstallments } from "@/lib/installments";
 import {
   getBudgets,
+  getChatHistory,
   getDebtMovesBetween,
   getOpenDebts,
   getSettings,
@@ -17,6 +18,8 @@ import {
   type TxRow,
 } from "@/lib/queries";
 import { getRecurring } from "@/lib/recurring";
+import { isStandIn } from "@/lib/split-names";
+import { userName } from "@/lib/user";
 import { summarizeRows } from "@/lib/dashboard-summary";
 import type { createClient } from "@/lib/supabase/server";
 import { upcoming } from "@/lib/upcoming";
@@ -29,6 +32,8 @@ import type BudgetClient from "./budget/BudgetClient";
 import type { BudgetRow } from "./budget/BudgetClient";
 import type CalendarClient from "./calendar/CalendarClient";
 import type CategoriesClient from "./categories/CategoriesClient";
+import type ChatClient from "./chat/ChatClient";
+import type { ChatContext } from "./chat/ChatClient";
 import type { Usage } from "./categories/DeleteDialog";
 import type DuesClient from "./dues/DuesClient";
 import type EmiClient from "./emi/EmiClient";
@@ -37,7 +42,10 @@ import type { EventView } from "./events/EventsClient";
 import type GoalsClient from "./goals/GoalsClient";
 import type { Goal } from "./goals/GoalsClient";
 import type RecurringClient from "./recurring/RecurringClient";
+import type SplitClient from "./split/SplitClient";
+import type VoiceClient from "./voice/VoiceClient";
 import type WorthClient from "./worth/WorthClient";
+import type ZakatClient from "./zakat/ZakatClient";
 import type { Asset } from "./worth/WorthClient";
 import type YearClient from "./year/YearClient";
 
@@ -311,6 +319,60 @@ export async function categoriesData(supabase: Db): Promise<Props<typeof Categor
   return { usage, budgets };
 }
 
+export async function chatData(supabase: Db): Promise<Props<typeof ChatClient>> {
+  // Only the name is needed: read from the login itself (checked here), not fetched from the
+  // auth server before anything else could load.
+  const { data: auth } = await supabase.auth.getClaims();
+  // A history failure (e.g. table not created yet) shouldn't take the whole chat down.
+  const context: ChatContext = { income: 0, expense: 0, todayExpense: 0, toReceive: 0, toPay: 0 };
+  const [h, rows, debts] = await Promise.allSettled([getChatHistory(supabase), getTransactions(supabase, currentMonth()), getOpenDebts(supabase)]);
+  if (h.status === "rejected") console.error("chat history load failed", h.reason);
+  if (rows.status === "fulfilled") {
+    const today = todayDhaka();
+    for (const r of rows.value) {
+      context[r.kind] += r.amount;
+      if (r.kind === "expense" && r.occurred_on === today) context.todayExpense += r.amount;
+    }
+  }
+  if (debts.status === "fulfilled") {
+    for (const d of debts.value) context[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
+  }
+  return { name: userName(auth?.claims ?? null), history: h.status === "fulfilled" ? h.value : [], context };
+}
+
+export async function voiceData(supabase: Db, lang: Lang): Promise<Props<typeof VoiceClient>> {
+  const today = todayDhaka();
+  let rows: TxRow[] = [];
+  try {
+    rows = (await getTransactions(supabase, currentMonth())).filter((r) => r.occurred_on === today).reverse();
+  } catch (error) {
+    console.error("today's entries load failed", error);
+  }
+  return { dateLine: weekdayLine(today, lang), todayRows: rows };
+}
+
+export async function splitData(supabase: Db): Promise<Props<typeof SplitClient>> {
+  // People the user has had dues with, newest first, as one-tap names.
+  const { data } = await supabase.from("debts").select("person").order("created_at", { ascending: false }).limit(200);
+  // Stand-ins ("বন্ধু ১") from earlier bills are not anyone in particular: not offered.
+  const known = [...new Set((data ?? []).map((d) => String(d.person)))].filter((p) => !isStandIn(p)).slice(0, 10);
+  return { today: todayDhaka(), known };
+}
+
+/** Starting figures from the app: what tracked wallets hold, money owed to the user, and owed by them. */
+export async function zakatData(supabase: Db): Promise<Props<typeof ZakatClient>> {
+  const [wallets, debts] = await Promise.all([getWalletTotals(supabase), getOpenDebts(supabase)]);
+  const tracked = Object.values(wallets.totals);
+  const cash = tracked.length ? Math.max(0, tracked.reduce((a, n) => a + (n ?? 0), 0)) : null;
+  let owedToMe = 0;
+  let iOwe = 0;
+  for (const d of debts) {
+    if (d.direction === "lent") owedToMe += d.amount;
+    else iOwe += d.amount;
+  }
+  return { cash, owedToMe, iOwe };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -326,6 +388,10 @@ export const WARM_SCREENS = {
   worth: (db: Db) => worthData(db),
   bills: (db: Db, lang: Lang) => billsData(db, lang),
   categories: (db: Db) => categoriesData(db),
+  chat: (db: Db) => chatData(db),
+  voice: (db: Db, lang: Lang) => voiceData(db, lang),
+  split: (db: Db) => splitData(db),
+  zakat: (db: Db) => zakatData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

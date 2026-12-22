@@ -10,7 +10,7 @@ export default function WorthPage() {
     <PageTransition>
       <Suspense fallback={
           <WorthRecall>
-            <PageSkeleton variant="goals" />
+            <PageSkeleton variant="worth" />
           </WorthRecall>
         }>
         <Worth />

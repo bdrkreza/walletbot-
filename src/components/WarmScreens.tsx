@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { notKept, rememberHanded } from "@/lib/remembered-screens";
 
 /** The screens /api/warm can hand over (its list is WARM_SCREENS, app/[lang]/(app)/screen-data). */
-const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories"] as const;
+const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories", "chat", "voice", "split", "zakat"] as const;
 /** Once per visit and account: the screens are kept from then on, as each is shown. */
 const ASKED_KEY = "walletbot:warmed";
 

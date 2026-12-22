@@ -13,6 +13,7 @@ import { shrinkPhoto } from "@/lib/image";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
 import { takePendingMessage } from "@/lib/speech";
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { useIsOffline } from "@/lib/use-offline";
 import { useSpeech } from "@/lib/useSpeech";
 import { walletLabel, walletMeta } from "@/lib/wallets";
@@ -292,14 +293,20 @@ function BotAvatar() {
   );
 }
 
-export default function ChatClient({
+function ChatView({
   name,
   history,
   context,
+  kept = false,
 }: {
   name: string;
   history: HistoryMsg[];
   context: ChatContext;
+  /**
+   * Drawn from what was kept, for the moment until the fresh chat comes: it leaves a message
+   * handed over from another page for that one, which would otherwise lose it when this goes.
+   */
+  kept?: boolean;
 }) {
   const catalog = useCatalog();
   const t = useT();
@@ -346,6 +353,7 @@ export default function ChatClient({
   // just waits in it. Opening the chat from the nav leaves the keyboard down, keeping the
   // greeting and the quick questions in view.
   useEffect(() => {
+    if (kept) return;
     const params = new URLSearchParams(window.location.search);
     if (params.has("write")) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -1311,4 +1319,15 @@ export default function ChatClient({
       )}
     </section>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function ChatClient(props: import("react").ComponentProps<typeof ChatView>) {
+  useRememberScreen("chat", props);
+  return <ChatView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function ChatRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="chat" fallback={children} view={(props: import("react").ComponentProps<typeof ChatView>) => <ChatView {...props} kept />} />;
 }

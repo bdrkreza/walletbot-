@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useT } from "@/components/LangProvider";
 import { parseAmountInput } from "@/lib/budget";
 import { money } from "@/lib/format";
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 
 /** Nisab, in vori (1 vori = 1 tola = 11.664 g): 7.5 of gold or 52.5 of silver. */
 const NISAB_GOLD_VORI = 7.5;
@@ -41,7 +42,7 @@ function Field({ id, label, hint, value, onChange, unit = "৳" }: { id: string;
  * nisab. Cash and dues start from the app's figures; gold and silver prices are typed in, since
  * they change every day. Nothing here is saved.
  */
-export default function ZakatClient({ cash, owedToMe, iOwe }: { cash: number | null; owedToMe: number; iOwe: number }) {
+function ZakatView({ cash, owedToMe, iOwe }: { cash: number | null; owedToMe: number; iOwe: number }) {
   const t = useT();
   const start = (n: number | null) => (n ? String(Math.round(n)) : "");
   const [v, setV] = useState({
@@ -149,4 +150,15 @@ export default function ZakatClient({ cash, owedToMe, iOwe }: { cash: number | n
       </p>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function ZakatClient(props: import("react").ComponentProps<typeof ZakatView>) {
+  useRememberScreen("zakat", props);
+  return <ZakatView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function ZakatRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="zakat" fallback={children} view={(props: import("react").ComponentProps<typeof ZakatView>) => <ZakatView {...props} />} />;
 }

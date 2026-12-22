@@ -11,7 +11,7 @@ export default function BillsPage() {
     <PageTransition>
       <Suspense fallback={
           <BillsRecall>
-            <PageSkeleton variant="recurring" />
+            <PageSkeleton variant="bills" />
           </BillsRecall>
         }>
         <Bills />

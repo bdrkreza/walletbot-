@@ -19,6 +19,7 @@ import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
 import { shareText } from "@/lib/share";
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 
 /** One person, however their name was typed: "Rahim" and "rahim " are the same. */
 const nameKey = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
@@ -33,7 +34,7 @@ function equalParts(total: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => (base + (i < cents - base * n ? 1 : 0)) / 100);
 }
 
-export default function SplitClient({ today, known }: { today: string; known: string[] }) {
+function SplitView({ today, known }: { today: string; known: string[] }) {
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
@@ -394,4 +395,15 @@ export default function SplitClient({ today, known }: { today: string; known: st
       )}
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function SplitClient(props: import("react").ComponentProps<typeof SplitView>) {
+  useRememberScreen("split", props);
+  return <SplitView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function SplitRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="split" fallback={children} view={(props: import("react").ComponentProps<typeof SplitView>) => <SplitView {...props} />} />;
 }
