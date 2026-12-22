@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { recordAiTiming } from "@/lib/ai-timing";
 import { getCatalog } from "@/lib/custom-categories";
 import { todayDhaka } from "@/lib/format";
 import { actionLang } from "@/lib/i18n-action";
 import { tFor } from "@/lib/i18n";
-import { ParseError, parseReceipt, type ImageType } from "@/lib/parse";
+import { ParseError, parseReceipt, type AiTiming, type ImageType } from "@/lib/parse";
 import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,6 +17,8 @@ const MAX_BASE64 = 4_000_000;
 
 /** A photo of a receipt, bill or payment screenshot, turned into entries to confirm, like /api/parse. */
 export async function POST(request: Request) {
+  // The whole wait on the server, kept with the AI's part of it (Account → AI-র গতি).
+  const started = performance.now();
   const supabase = await createClient();
   // Checked on this server (the project signs with an ES256 key): no trip to the auth server.
   const { data: auth } = await supabase.auth.getClaims();
@@ -38,8 +41,14 @@ export async function POST(request: Request) {
 
   const lang = await actionLang();
   const t = tFor(lang);
+  // Noted once the answer has gone, so it never adds to the wait it measures.
+  let timing: AiTiming | null = null;
+  const noteTiming = () => {
+    const total = performance.now() - started;
+    after(() => recordAiTiming(supabase, "photo", total, timing));
+  };
   try {
-    const result = await parseReceipt(image, type, todayDhaka(), await getCatalog(), lang);
+    const result = await parseReceipt(image, type, todayDhaka(), await getCatalog(), lang, (x) => (timing = x));
     const label = t("📷 রসিদের ছবি", "📷 Receipt photo");
 
     let messageId: string | null = null;
@@ -54,8 +63,10 @@ export async function POST(request: Request) {
     if (saveError) console.error("chat history save failed", saveError.message);
     else messageId = saved?.find((r) => r.kind === "entries")?.id ?? null;
 
+    noteTiming();
     return NextResponse.json({ ...result, messageId });
   } catch (error) {
+    noteTiming();
     if (error instanceof ParseError && error.code === "rate_limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     if (error instanceof ParseError && error.code === "not_configured") {
       console.error("No vision-capable AI key: add GEMINI_API_KEY or ANTHROPIC_API_KEY");

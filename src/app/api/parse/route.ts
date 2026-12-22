@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { recordAiTiming } from "@/lib/ai-timing";
 import { guardAi } from "@/lib/ai-guard";
 import { createClient } from "@/lib/supabase/server";
 import { answerQuery } from "@/lib/chat-answer";
@@ -6,7 +7,7 @@ import { openDuesText, recentChat } from "@/lib/chat-context";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
 import { tFor } from "@/lib/i18n";
-import { ParseError, parseEntries } from "@/lib/parse";
+import { ParseError, parseEntries, type AiTiming } from "@/lib/parse";
 
 // A provider call can take several seconds, and a fallback may follow; don't let the platform default cut it off.
 export const maxDuration = 40;
@@ -18,6 +19,8 @@ function todayInDhaka() {
 }
 
 export async function POST(request: Request) {
+  // The whole wait on the server, kept with the AI's part of it (Account → AI-র গতি).
+  const started = performance.now();
   const supabase = await createClient();
   // Checked on this server (the project signs with an ES256 key): no trip to the auth server.
   const { data: auth } = await supabase.auth.getClaims();
@@ -46,9 +49,16 @@ export async function POST(request: Request) {
   if (guard === "limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   if (guard === "failed") return NextResponse.json({ error: "unavailable" }, { status: 503 });
 
+  // Noted once the answer has gone, so it never adds to the wait it measures.
+  let timing: AiTiming | null = null;
+  const noteTiming = () => {
+    const total = performance.now() - started;
+    after(() => recordAiTiming(supabase, source, total, timing));
+  };
+
   try {
     const [recent, catalog, lang, dues] = await context;
-    const result = await parseEntries(text, todayInDhaka(), catalog, lang, recent.text, dues);
+    const result = await parseEntries(text, todayInDhaka(), catalog, lang, recent.text, dues, (t) => (timing = t));
 
     // A question about their own money ("আজ কত খরচ হলো?"): answered from their records, not by the AI.
     if (result.entries.length === 0 && result.query) {
@@ -98,8 +108,10 @@ export async function POST(request: Request) {
       messageId = saved?.find((r) => r.kind === "entries")?.id ?? null;
     }
 
+    noteTiming();
     return NextResponse.json({ ...result, messageId, replacedId });
   } catch (error) {
+    noteTiming();
     if (error instanceof ParseError && error.code === "rate_limited") {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }

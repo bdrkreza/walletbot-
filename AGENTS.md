@@ -51,7 +51,7 @@ Features (route → what it does):
 | `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
 | `/search` | Search and filters (text, kind, wallet, category, amount, dates, `#tags`), kept in the URL |
 | `/import` | CSV import from other apps or bank statements |
-| `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, the phones signed in (`#devices`, sign out every other one), backup/restore, export, install, version |
+| `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, the phones signed in (`#devices`, sign out every other one), how fast the AI chat answers (`AiSpeed`), backup/restore, export, install, version |
 | `/report` | Printable monthly report (outside the `(app)` shell) |
 | `/login`, `/reset-password` | Google, email + password, phone + password, passkey |
 | `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due (the dues screen opens the same due form, `EditDebtForm`, in a sheet over the list); an entry can keep a photo of its receipt (`ReceiptPhoto`, `/api/receipt-photo`) |
@@ -69,7 +69,8 @@ Features (route → what it does):
   whom the wrong way round. Each message sends some 3,000 tokens (the rules; the category list names sub-types by their English ids, with a few words in `SUB_HINTS` where an id alone misleads), and Groq's free plan allows
   only a few a minute and 200,000 tokens a day: past that the next provider answers, slower. A provider that
   answers 429 rests for as long as it asked (`retry-after`, or Groq's "try again in 14m5s"; at most 30 min) and
-  is asked last meanwhile (`resting`, `inTurn`; in the server's memory only).
+  is asked last meanwhile (`resting`, `inTurn`; in the server's memory only). Every answer's times are kept
+  (`AiTiming`, from `firstThatAnswers`; the `ai_timings` table) and shown on the account page as "AI-র গতি".
 - `web-push` for the nightly reminder; a small hand-written SMTP client (`lib/smtp.ts`) for recovery mail.
 - Icons: `lucide-react`. Fonts: Hind Siliguri (Bangla) and Plus Jakarta Sans.
 - Speed on real phones: Vercel Speed Insights (`components/Vitals.tsx`, in `[lang]/layout.tsx`; the URL is sent
@@ -220,6 +221,10 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 - `devices` (phones signed in: `device_key`, `label`, `session_id`, `last_seen_at`).
 - `chat_messages` (chat history and pending entry cards), `notifications` (bell), `push_subscriptions`
   (`claim_push_subscription()`; endpoints limited to known push hosts, `lib/push-hosts.ts`).
+- `ai_timings` (each chat, voice or photo answer: the whole wait on the server, the AI's part, the provider
+  that answered, each one tried with its time and why it failed; written in `after()` by `/api/parse` and
+  `/api/receipt` through `lib/ai-timing.ts`, cleared after `AI_TIMING_DAYS` by the cron; shown on the
+  account page, "AI-র গতি", `account/AiSpeed.tsx`).
 - `ai_usage` (`claim_ai_use()`), `account_recovery`, `reset_lookups` (`claim_reset_lookup()`).
 
 Schema changes: add a new file `supabase/migrations/YYYYMMDDHHMMSS_name.sql`; never edit one that

@@ -442,6 +442,8 @@ export async function parseEntries(
   history = "",
   /** The user's open dues (lib/chat-context.ts: openDuesText), so money paid back finds its due. */
   dues = "",
+  /** Told how the answer went: who answered and how long each provider took (lib/ai-timing.ts). */
+  onTiming?: (timing: AiTiming) => void,
 ): Promise<ParseResult> {
   const ctx: Ctx = { today, catalog, lang, history, dues };
   const env = process.env;
@@ -450,7 +452,7 @@ export async function parseEntries(
   if (env.GEMINI_API_KEY) providers.push(["gemini", () => viaGemini(env.GEMINI_API_KEY!, text, ctx)]);
   if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => viaClaude(text, ctx)]);
 
-  return firstThatAnswers(providers, "Set GROQ_API_KEY or GEMINI_API_KEY");
+  return firstThatAnswers(providers, "Set GROQ_API_KEY or GEMINI_API_KEY", onTiming);
 }
 
 /* ---------- Receipt photos ---------- */
@@ -516,13 +518,15 @@ export async function parseReceipt(
   today: string,
   catalog: Catalog = BASE_CATALOG,
   lang: Lang = "bn",
+  /** Told how the answer went (lib/ai-timing.ts). */
+  onTiming?: (timing: AiTiming) => void,
 ): Promise<ParseResult> {
   const ctx: Ctx = { today, catalog, lang };
   const env = process.env;
   const providers: [string, () => Promise<ParseResult>][] = [];
   if (env.GEMINI_API_KEY) providers.push(["gemini", () => receiptViaGemini(env.GEMINI_API_KEY!, image, type, ctx)]);
   if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => receiptViaClaude(image, type, ctx)]);
-  return firstThatAnswers(providers, "Set GEMINI_API_KEY or ANTHROPIC_API_KEY to read photos");
+  return firstThatAnswers(providers, "Set GEMINI_API_KEY or ANTHROPIC_API_KEY to read photos", onTiming);
 }
 
 /* ---------- Free text (the monthly summary) ---------- */
@@ -588,17 +592,44 @@ export async function generateText(system: string, prompt: string): Promise<stri
   return firstThatAnswers(providers, "Set GROQ_API_KEY or GEMINI_API_KEY");
 }
 
-async function firstThatAnswers<R>(providers: [string, () => Promise<R>][], notConfigured: string): Promise<R> {
+/**
+ * How one answer went: the provider that gave it (null when none did), the time spent asking,
+ * and each provider asked, in turn, with its time and, for one that failed, why.
+ */
+export interface AiTiming {
+  provider: string | null;
+  ms: number;
+  tries: { name: string; ms: number; error?: AiFailure }[];
+}
+/** Why a provider gave no answer: too many asked of it, out of time, or anything else. */
+export type AiFailure = "rate_limited" | "timeout" | "failed";
+
+function failure(error: unknown): AiFailure {
+  if (error instanceof ParseError && error.code === "rate_limited") return "rate_limited";
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError" || /timed? ?out/i.test(error.message))) return "timeout";
+  return "failed";
+}
+
+async function firstThatAnswers<R>(providers: [string, () => Promise<R>][], notConfigured: string, onTiming?: (timing: AiTiming) => void): Promise<R> {
   if (providers.length === 0) throw new ParseError("not_configured", notConfigured);
   let rateLimited = false;
+  const started = performance.now();
+  const tries: AiTiming["tries"] = [];
+  const done = (provider: string | null) => onTiming?.({ provider, ms: Math.round(performance.now() - started), tries });
   for (const [name, run] of inTurn(providers)) {
+    const at = performance.now();
     try {
-      return await run();
+      const result = await run();
+      tries.push({ name, ms: Math.round(performance.now() - at) });
+      done(name);
+      return result;
     } catch (error) {
+      tries.push({ name, ms: Math.round(performance.now() - at), error: failure(error) });
       if (error instanceof ParseError && error.code === "rate_limited") rateLimited = true;
       rest(name, error);
       console.error(`${name} failed, trying next`, error instanceof Error ? error.message : error);
     }
   }
+  done(null);
   throw new ParseError(rateLimited ? "rate_limited" : "failed", "All providers failed");
 }
