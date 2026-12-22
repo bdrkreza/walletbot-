@@ -46,7 +46,8 @@ Features (route → what it does):
 | `/bills` | What is coming in the next 30 days in one list: repeating expenses, installments and dues with a pay-back date, late ones first, with what to keep ready (`lib/upcoming.ts`; read-only, rows open the screen they belong to) |
 | `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
 | `/goals` | Savings goals |
-| `/worth` | Net worth: wallets, assets written down (savings, gold, property), and dues |
+| `/worth` | Net worth: wallets, assets written down (savings, gold, property), savings schemes at today's value, and dues |
+| `/deposits` | Savings schemes: DPS, FDR and sanchayapatra, with what is in, what each is worth now, the next installment, profit payment or end, and what it comes to (`lib/deposits.ts`, estimates; tax at source taken off). Their days go in `/bills` (`save`, `mature`) and the night before in a `deposit` notification |
 | `/zakat` | Zakat calculator |
 | `/prices` | The price book: what a kilo, a litre or a hali of each thing cost each time it was bought, and the change since the time before; filled from entries the chat reads a quantity from ("চাল ৫ কেজি ৪২০": `ParsedEntry.item`, `qty`, `unit`; `lib/prices.ts`) |
 | `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
@@ -80,7 +81,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`) and the price book (`prices.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`) and savings schemes (`deposits.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -215,6 +216,8 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
   `settled_wallet`, `settled_at`, `part_of` (shared by the pieces of a due paid back in parts: the id of the due they were cut from; a key, not a reference).
 - `transfers` (between wallets, with an optional charge saved as an expense), `wallet_balances`
   (set amounts + `low_at`) and the `wallet_totals()` function.
+- `deposits` (savings schemes: `kind` dps, fdr or sanchay, `amount` (a DPS's monthly installment, else the sum),
+  `rate`, `start_on`, `months`, `every` (sanchayapatra's months between profit payments, 0 at the end), `tax`, `closed`).
 - `user_settings` (monthly budget, salary), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`), `installments`, `event_budgets`.
 - `price_notes` (one per entry that is one thing bought with a quantity: `item`, `qty` and `unit` in a base unit,
   kg, l or pc; the price is the entry's amount over `qty`, read with the entry, so it follows edits and goes with deletes).
@@ -338,7 +341,7 @@ migration has run, as `queries.ts` does for optional columns.
   connection; a due made on the phone and not saved yet is deleted off the phone, and changed with
   base `"fresh"`, online too, waiting behind it), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
   with `base`). `useWaitingDebts` and `useWaitingTransfers` lay them over the server's rows. The other screens'
-  changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets)
+  changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets, savings schemes)
   go through `runOrKeep` (`lib/offline-run.ts`): always an "action" item with the action's name
   and arguments (live while online, answered at once with `done`), made through the list in `lib/offline-actions.ts` (a new action that may
   wait goes there; a create takes `clientId` and saves it with `rowId`/`sentBefore`,

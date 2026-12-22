@@ -8,6 +8,8 @@ import type { InstallmentInput } from "@/app/[lang]/(app)/emi/actions";
 import type { RecurringInput } from "@/app/[lang]/(app)/recurring/actions";
 import type { WalletBalanceInput } from "@/app/[lang]/(app)/wallet-actions";
 import type { AssetInput } from "@/app/[lang]/(app)/worth/actions";
+import type { DepositInput } from "@/app/[lang]/(app)/deposits/actions";
+import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth } from "./format";
 import type { Installment } from "./installments";
 import type { QueuedItem } from "./offline-queue";
@@ -200,7 +202,35 @@ export function applyEvents<P extends { events: EventView[] }>(p: P, item: Queue
   return p;
 }
 
-export function applyWorth<P extends { assets: Asset[]; wallets: WalletTotals }>(p: P, item: QueuedItem): P {
+/** A savings scheme saved or deleted on this phone, on any screen that lists them (/deposits, /worth). */
+export function applyDeposits<P extends { deposits: Deposit[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveDeposit");
+  if (a) {
+    const x = a[0] as DepositInput;
+    const id = keyOf(x);
+    if (!id || !isDepositKind(x.kind)) return p;
+    return {
+      ...p,
+      deposits: upsert(p.deposits, id, () => ({
+        id,
+        kind: x.kind as Deposit["kind"],
+        name: x.name,
+        amount: Number(x.amount),
+        rate: Number(x.rate),
+        start: x.start,
+        months: Number(x.months),
+        every: (x.kind === "sanchay" ? Number(x.every) : 0) as Payout,
+        tax: Number(x.tax),
+        closed: !!x.closed,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "deleteDeposit"))) return { ...p, deposits: without(p.deposits, a[0]) };
+  return p;
+}
+
+export function applyWorth<P extends { assets: Asset[]; wallets: WalletTotals; deposits: Deposit[] }>(p: P, item: QueuedItem): P {
+  if (item.kind === "action" && (item.input.name === "saveDeposit" || item.input.name === "deleteDeposit")) return applyDeposits(p, item);
   let a = argsOf(item, "saveAsset");
   if (a) {
     const x = a[0] as AssetInput;

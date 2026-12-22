@@ -111,6 +111,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("সামনের বিল", "Upcoming bills"), icon: CalendarRange, tone: "bg-rose-50 text-rose-600", href: "/bills" },
   { label: t("সঞ্চয়ের লক্ষ্য", "Savings goals"), icon: PiggyBank, tone: "bg-pink-50 text-pink-600", href: "/goals" },
   { label: t("মোট সম্পদ", "Net worth"), icon: Landmark, tone: "bg-emerald-50 text-emerald-700", href: "/worth" },
+  { label: t("DPS/FDR", "DPS/FDR"), icon: PiggyBank, tone: "bg-pink-50 text-pink-600", href: "/deposits" },
   { label: t("নোট", "Notes"), icon: NotebookPen, tone: "bg-yellow-50 text-yellow-700", href: "/notes" },
   { label: t("কিস্তি", "EMI"), icon: Landmark, tone: "bg-sky-50 text-sky-700", href: "/emi" },
   { label: t("রিপোর্ট", "Report"), icon: FileText, tone: "bg-rose-50 text-rose-600", href: "/report" },

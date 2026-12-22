@@ -1,7 +1,7 @@
 "use client";
 
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
-import { ArrowDownLeft, ArrowLeft, CalendarClock, ChevronRight, Landmark, Users, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, CalendarClock, ChevronRight, Landmark, PiggyBank, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { nameIn } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
@@ -13,7 +13,12 @@ const LOOK: Record<Upcoming["kind"], { icon: LucideIcon; tile: string; href: str
   emi: { icon: Landmark, tile: "bg-sky-50 text-sky-700", href: "/emi" },
   pay: { icon: Users, tile: "bg-rose-50 text-rose-600", href: "/dues" },
   get: { icon: ArrowDownLeft, tile: "bg-emerald-50 text-emerald-700", href: "/dues" },
+  save: { icon: PiggyBank, tile: "bg-pink-50 text-pink-600", href: "/deposits" },
+  mature: { icon: PiggyBank, tile: "bg-emerald-50 text-emerald-700", href: "/deposits" },
 };
+
+/** Money coming in: a due paid back to you, or a savings scheme paying out. */
+const incoming = (i: Upcoming) => i.kind === "get" || i.kind === "mature";
 
 /** The list itself: totals on top, then what is late, what comes this week, and the rest. */
 function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: string; lang: Lang }) {
@@ -27,12 +32,12 @@ function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: str
     { title: t("তার পরে", "After that"), tone: "text-slate-700", rows: items.filter((i) => !i.late && i.date > weekEnd) },
   ].filter((g) => g.rows.length);
 
-  const toPay = items.reduce((s, i) => (i.kind === "get" ? s : s + i.amount), 0);
-  const toGet = items.reduce((s, i) => (i.kind === "get" ? s + i.amount : s), 0);
-  const paying = items.filter((i) => i.kind !== "get").length;
+  const toPay = items.reduce((s, i) => (incoming(i) ? s : s + i.amount), 0);
+  const toGet = items.reduce((s, i) => (incoming(i) ? s + i.amount : s), 0);
+  const paying = items.filter((i) => !incoming(i)).length;
 
   const kindLabel = (i: Upcoming) =>
-    i.kind === "bill" ? t("নিয়মিত বিল", "Repeating bill") : i.kind === "emi" ? t("কিস্তি", "Installment") : i.kind === "pay" ? t("ধার শোধ", "Pay back") : t("পাওনা", "To receive");
+    i.kind === "bill" ? t("নিয়মিত বিল", "Repeating bill") : i.kind === "emi" ? t("কিস্তি", "Installment") : i.kind === "pay" ? t("ধার শোধ", "Pay back") : i.kind === "save" ? t("DPS কিস্তি", "DPS installment") : i.kind === "mature" ? t("সঞ্চয় থেকে আসবে", "From savings") : t("পাওনা", "To receive");
   const dayLabel = (i: Upcoming) => {
     const n = Math.round((Date.parse(`${i.date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
     if (n === 0) return t("আজ", "Today");
@@ -76,7 +81,7 @@ function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: str
           <section key={g.title} className="space-y-1.5">
             <h3 className={`flex items-center justify-between px-1 text-xs font-bold ${g.tone}`}>
               {g.title}
-              <span className="font-num">{money(g.rows.reduce((s, i) => (i.kind === "get" ? s : s + i.amount), 0))}</span>
+              <span className="font-num">{money(g.rows.reduce((s, i) => (incoming(i) ? s : s + i.amount), 0))}</span>
             </h3>
             <ul className="card-shadow divide-y divide-slate-100 overflow-hidden rounded-3xl border border-slate-900/6 bg-white">
               {g.rows.map((i) => {
@@ -93,8 +98,8 @@ function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: str
                           {kindLabel(i)} · {shortDate(i.date, lang)} · {dayLabel(i)}
                         </span>
                       </span>
-                      <span className={`font-num shrink-0 text-sm font-extrabold ${i.kind === "get" ? "text-emerald-700" : "text-slate-900"}`}>
-                        {i.kind === "get" ? "+" : ""}
+                      <span className={`font-num shrink-0 text-sm font-extrabold ${incoming(i) ? "text-emerald-700" : "text-slate-900"}`}>
+                        {incoming(i) ? "+" : ""}
                         {money(i.amount)}
                       </span>
                       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
