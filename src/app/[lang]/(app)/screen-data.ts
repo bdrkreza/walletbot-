@@ -48,6 +48,9 @@ import type WorthClient from "./worth/WorthClient";
 import type ZakatClient from "./zakat/ZakatClient";
 import type PricesClient from "./prices/PricesClient";
 import type DepositsClient from "./deposits/DepositsClient";
+import { catOf } from "@/lib/category-stats";
+import type ChallengesClient from "./challenges/ChallengesClient";
+import { isChallengeKind, type Challenge, type DaySpend } from "@/lib/challenges";
 import { isDepositKind, type Deposit, type Payout } from "@/lib/deposits";
 import type { Purchase } from "@/lib/prices";
 import type { Asset } from "./worth/WorthClient";
@@ -432,6 +435,47 @@ export async function pricesData(supabase: Db): Promise<Props<typeof PricesClien
   return { purchases, ready: true };
 }
 
+/**
+ * Days without spending and the challenges (/challenges): what was spent each day in each category
+ * over the last year (and back to the oldest challenge's start), the day of the first entry ever,
+ * and the challenges. `missing` while the table's migration hasn't run.
+ */
+export async function challengesData(supabase: Db): Promise<Props<typeof ChallengesClient>> {
+  const today = todayDhaka();
+  const [listed, first] = await Promise.all([
+    supabase.from("challenges").select("id, kind, name, start_on, end_on, target, category, step, ticks").order("created_at"),
+    supabase.from("transactions").select("occurred_on").order("occurred_on").limit(1).maybeSingle(),
+  ]);
+  if (listed.error && !missingTable(listed.error)) throw new Error(listed.error.message);
+  const challenges: Challenge[] = (listed.data ?? [])
+    .filter((c) => isChallengeKind(c.kind))
+    .map((c) => ({
+      id: c.id as string,
+      kind: c.kind as Challenge["kind"],
+      name: c.name as string,
+      start: c.start_on as string,
+      end: c.end_on as string,
+      target: Number(c.target),
+      category: (c.category as string | null) ?? null,
+      step: c.step === null ? null : Number(c.step),
+      ticks: ((c.ticks as number[] | null) ?? []).map(Number),
+    }));
+  // A year back, or to the start of an older challenge (two years at most).
+  const oldest = challenges.reduce((m, c) => (c.start < m ? c.start : m), addDays(today, -365));
+  const from = oldest < addDays(today, -730) ? addDays(today, -730) : oldest;
+  const rows = await getTransactionsBetween(supabase, from, addDays(today, 1));
+  const sums = new Map<string, DaySpend>();
+  for (const r of rows) {
+    if (r.kind !== "expense") continue;
+    const category = catOf(r);
+    const key = `${r.occurred_on}|${category}`;
+    const s = sums.get(key) ?? { date: r.occurred_on, category, amount: 0 };
+    s.amount = Math.round((s.amount + r.amount) * 100) / 100;
+    sums.set(key, s);
+  }
+  return { challenges, spend: [...sums.values()], since: (first.data?.occurred_on as string | undefined) ?? null, today, missing: !!listed.error };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -453,6 +497,7 @@ export const WARM_SCREENS = {
   zakat: (db: Db) => zakatData(db),
   prices: (db: Db) => pricesData(db),
   deposits: (db: Db) => depositsData(db),
+  challenges: (db: Db) => challengesData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;
