@@ -75,7 +75,11 @@ Features (route → what it does):
 - Speed on real phones: Vercel Speed Insights (`components/Vitals.tsx`, in `[lang]/layout.tsx`; the URL is sent
   without its query, so search words stay on the phone; `public/sw.js` ignores its `/_vercel/` reports).
 - Hosted on Vercel (`vercel.json`: region `syd1`, cron `/api/cron/reminder` at 16:00 UTC = 22:00 Dhaka).
-- No test suite. Check work with `npm run lint` and `npm run build` (type-checks too).
+- Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
+  resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
+  set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
+  (`dues-account.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
 
@@ -364,5 +368,5 @@ migration has run, as `queries.ts` does for optional columns.
 
 ## Commands
 
-`npm run dev` · `npm run build` · `npm run lint` · `npm run db:migrate` (`-- --dry` to preview) ·
+`npm run dev` · `npm run build` · `npm run lint` · `npm test` · `npm run db:migrate` (`-- --dry` to preview) ·
 `npm run db:baseline` (once, for a database first set up by hand).

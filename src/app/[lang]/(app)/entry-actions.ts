@@ -8,7 +8,7 @@ import { lowBalanceWarnings } from "@/lib/low-balance";
 import { actionLang, actionT } from "@/lib/i18n-action";
 import type { T } from "@/lib/i18n";
 import { getOpenDebts, missingColumn, writeTx } from "@/lib/queries";
-import { planPaybacks } from "@/lib/paybacks";
+import { planOffset } from "@/lib/paybacks";
 import { isWallet } from "@/lib/wallets";
 import { bn, money } from "@/lib/format";
 import { nameIn } from "@/lib/categories";
@@ -540,13 +540,9 @@ export async function offsetDues(person: string): Promise<ActionResult> {
   } catch {
     return failed(t);
   }
-  const sum = (dir: "lent" | "borrowed") => open.filter((d) => d.direction === dir).reduce((s, d) => s + d.amount, 0);
-  const amount = Math.round(Math.min(sum("lent"), sum("borrowed")) * 100) / 100;
-  if (amount < 0.005) return { ok: false, message: t(`${name}-এর সাথে দুদিকে খোলা হিসাব নেই: কাটাকাটির কিছু নেই।`, `Nothing is open both ways with ${name}: nothing to set off.`) };
-
-  const side = (type: "debt_back" | "debt_repaid") => ({ type, amount, person: name, category: "ধার", note: "", date: "" });
-  const plan = planPaybacks(open, [side("debt_back"), side("debt_repaid")], t);
+  const plan = planOffset(open, name, t);
   if ("error" in plan) return { ok: false, message: plan.error };
+  const { amount, left } = plan;
   let failedSteps = 0;
   for (const step of plan.steps) {
     const res = await (step.whole ? setDebtSettled(step.id, true, null) : settleDebtPart(step.id, step.paid, null)).catch(() => null);
@@ -554,7 +550,6 @@ export async function offsetDues(person: string): Promise<ActionResult> {
   }
   refreshAll();
   if (failedSteps) return { ok: false, message: t("কাটাকাটি পুরোটা হয়নি: হিসাবগুলো দেখে নিন।", "The set-off didn't go through in full: check the dues.") };
-  const left = Math.round((sum("lent") - sum("borrowed")) * 100) / 100;
   return {
     ok: true,
     message:

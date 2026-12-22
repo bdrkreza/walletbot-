@@ -8,6 +8,7 @@ import { actionLang, actionT } from "@/lib/i18n-action";
 import { lowBalanceWarnings } from "@/lib/low-balance";
 import { missingColumn, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
+import { addsUp } from "@/lib/split-shares";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
 
@@ -23,8 +24,6 @@ export interface SplitInput {
   /** Everyone else's part, each owed back to the user. */
   people: { name: string; amount: number }[];
 }
-
-const cents = (n: number) => Math.round(n * 100);
 
 /**
  * A bill the user paid for a group: their own part is an expense, and each other person's
@@ -48,7 +47,7 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   if (people.some((p) => !Number.isFinite(p.amount) || p.amount < 0.005 || p.amount >= 1e9)) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
   const mine = Number(input.mine) || 0;
   if (mine < 0) return { ok: false, message: t("আপনার ভাগ ঠিক নয়।", "Your part isn't right.") };
-  if (cents(mine) + people.reduce((s, p) => s + cents(p.amount), 0) !== cents(total)) {
+  if (!addsUp(total, mine, people.map((p) => p.amount))) {
     return { ok: false, message: t("ভাগগুলোর যোগফল মোট বিলের সমান হতে হবে।", "The parts must add up to the total.") };
   }
   const title = String(input.title ?? "").trim().slice(0, 60);

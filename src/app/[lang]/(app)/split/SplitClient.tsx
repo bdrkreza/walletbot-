@@ -15,6 +15,7 @@ import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
 import { bn, money } from "@/lib/format";
 import { isStandIn, standInName } from "@/lib/split-names";
+import { splitShares } from "@/lib/split-shares";
 import type { WalletId } from "@/lib/wallets";
 import { splitBill } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
@@ -23,16 +24,6 @@ import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 
 /** One person, however their name was typed: "Rahim" and "rahim " are the same. */
 const nameKey = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
-
-/** A typed part in whole paisa, as the server counts it, so the parts add up the same on both sides. */
-const toPaisa = (x: number | null) => (x !== null && Number.isFinite(x) ? Math.round(x * 100) / 100 : 0);
-
-/** Equal parts in whole paisa; the paisa left over go to the first parts, so they add up exactly. */
-function equalParts(total: number, n: number): number[] {
-  const cents = Math.round(total * 100);
-  const base = Math.floor(cents / n);
-  return Array.from({ length: n }, (_, i) => (base + (i < cents - base * n ? 1 : 0)) / 100);
-}
 
 function SplitView({ today, known }: { today: string; known: string[] }) {
   const t = useT();
@@ -61,16 +52,11 @@ function SplitView({ today, known }: { today: string; known: string[] }) {
   const hasTotal = totalValue !== null && Number.isFinite(totalValue) && totalValue > 0;
 
   // Everyone's part: me first (when I'm in), then each person.
-  const shares: { mine: number; others: number[] } = (() => {
-    if (!hasTotal || people.length === 0) return { mine: 0, others: people.map(() => 0) };
-    if (equal) {
-      const parts = equalParts(totalValue!, people.length + (meIn ? 1 : 0));
-      return meIn ? { mine: parts[0], others: parts.slice(1) } : { mine: 0, others: parts };
-    }
-    const others = people.map((p) => toPaisa(parseAmountInput(custom[p] ?? "")));
-    const rest = Math.round((totalValue! - others.reduce((s, x) => s + x, 0)) * 100) / 100;
-    return { mine: rest, others };
-  })();
+  const shares = splitShares(hasTotal ? totalValue : null, people.length, {
+    meIn,
+    equal,
+    typed: people.map((p) => parseAmountInput(custom[p] ?? "")),
+  });
 
   /** The split in a few lines, to send to the people in it. */
   function splitText() {
