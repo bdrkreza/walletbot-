@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { haptic } from "@/lib/haptic";
@@ -106,6 +106,7 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
         className={className}
       >
         {children}
+        <NavPending />
       </Link>
     );
   };
@@ -159,6 +160,16 @@ export function NavBar({ layout, preview = false }: { layout: NavLayout; preview
       {bar}
     </nav>
   );
+}
+
+/**
+ * Marks the tapped button while its screen is on the way (globals.css lights it and makes it
+ * breathe): on a slow network, a screen not fetched ahead could keep the old one up a moment,
+ * and without this the tap looked as if it had done nothing.
+ */
+function NavPending() {
+  const { pending } = useLinkStatus();
+  return pending ? <span data-nav-pending hidden /> : null;
 }
 
 type Item = (i: number, className: string, children: ReactNode, labelShown: boolean) => ReactNode;

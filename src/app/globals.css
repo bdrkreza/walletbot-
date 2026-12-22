@@ -257,12 +257,27 @@
   opacity: 1;
   transform: none;
 }
+/* The button just tapped, while its screen is on the way (BottomNav, NavPending): lit at once,
+   and breathing after a moment, so a slow screen never looks like a tap that did nothing. */
+[data-main-nav] a:has(> [data-nav-pending]) .nav-pill::before {
+  opacity: 1;
+  transform: none;
+}
+[data-main-nav] a:has(> [data-nav-pending]) {
+  animation: nav-wait 1s ease-in-out 150ms infinite;
+}
+@keyframes nav-wait {
+  50% { opacity: 0.55; }
+}
 .dark .nav-pill::before {
   background-color: color-mix(in srgb, #10b981 24%, var(--card));
 }
 @media (prefers-reduced-motion: reduce) {
   .nav-pill::before {
     transition: none;
+  }
+  [data-main-nav] a:has(> [data-nav-pending]) {
+    animation: none;
   }
 }
 
