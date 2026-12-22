@@ -43,6 +43,7 @@ import {
   Check,
   Users,
   Trophy,
+  Plane,
   type LucideIcon,
   CalendarCheck,
 } from "lucide-react";
@@ -120,6 +121,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("রিপোর্ট", "Report"), icon: FileText, tone: "bg-rose-50 text-rose-600", href: "/report" },
   { label: t("যাকাত", "Zakat"), icon: HandCoins, tone: "bg-emerald-50 text-emerald-700", href: "/zakat" },
   { label: t("আয়কর", "Income tax"), icon: Landmark, tone: "bg-indigo-50 text-indigo-600", href: "/tax" },
+  { label: t("রেমিট্যান্স", "Remittance"), icon: Plane, tone: "bg-sky-50 text-sky-700", href: "/remittance" },
   { label: t("বাজারের তালিকা", "Shopping list"), icon: ListChecks, tone: "bg-lime-50 text-lime-700", href: "/shopping" },
   { label: t("বাজারদর", "Prices"), icon: ShoppingBasket, tone: "bg-lime-50 text-lime-700", href: "/prices" },
   { label: t("চ্যালেঞ্জ", "Challenges"), icon: Trophy, tone: "bg-amber-50 text-amber-600", href: "/challenges" },
