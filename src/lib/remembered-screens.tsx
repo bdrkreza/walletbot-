@@ -72,6 +72,8 @@ export function forgetScreens() {
   try {
     // So the next login is handed them again (components/WarmScreens).
     sessionStorage.removeItem("walletbot:warmed");
+    // The income tax screen's figures (income not written in the app, tax paid): the account's own.
+    localStorage.removeItem("walletbot:tax");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith(PREFIX)) localStorage.removeItem(key);

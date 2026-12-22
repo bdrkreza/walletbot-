@@ -51,6 +51,8 @@ import type DepositsClient from "./deposits/DepositsClient";
 import { catOf } from "@/lib/category-stats";
 import type ChallengesClient from "./challenges/ChallengesClient";
 import type ShoppingClient from "./shopping/ShoppingClient";
+import type TaxClient from "./tax/TaxClient";
+import { incomeYearOf, rulesFor, schemeInvestment } from "@/lib/tax";
 import { unitPrices, type ShoppingItem } from "@/lib/shopping";
 import { isUnit } from "@/lib/prices";
 import { isChallengeKind, type Challenge, type DaySpend } from "@/lib/challenges";
@@ -501,6 +503,35 @@ export async function shoppingData(supabase: Db): Promise<Props<typeof ShoppingC
   return { items, prices: unitPrices(book.purchases), today: todayDhaka(), missing: !!listed.error };
 }
 
+/**
+ * The income tax estimate (/tax): for this income year (July to June) and the one before, the
+ * income written down in each income category, and what the savings schemes put towards the
+ * rebate. The rest (who pays, income not written here, tax already paid) is kept on the phone.
+ */
+export async function taxData(supabase: Db): Promise<Props<typeof TaxClient>> {
+  const today = todayDhaka();
+  const now = incomeYearOf(today);
+  const before = incomeYearOf(addDays(now.from, -1));
+  const [rows, saved] = await Promise.all([
+    getTransactionsBetween(supabase, before.from, addDays(today, 1)),
+    readDeposits(supabase).catch(() => ({ deposits: [] as Deposit[] })),
+  ]);
+  const years = [now, before].map((y) => {
+    const sums = new Map<string, number>();
+    for (const r of rows) {
+      if (r.kind !== "income" || r.occurred_on < y.from || r.occurred_on > y.to) continue;
+      const c = catOf(r);
+      sums.set(c, Math.round(((sums.get(c) ?? 0) + r.amount) * 100) / 100);
+    }
+    return {
+      ...y,
+      income: [...sums].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount),
+      invest: schemeInvestment(saved.deposits, y.from, y.to, rulesFor(y.start)),
+    };
+  });
+  return { years, today };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -524,6 +555,7 @@ export const WARM_SCREENS = {
   deposits: (db: Db) => depositsData(db),
   challenges: (db: Db) => challengesData(db),
   shopping: (db: Db) => shoppingData(db),
+  tax: (db: Db) => taxData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;
