@@ -14,6 +14,8 @@ import { isChallengeKind, type Challenge } from "./challenges";
 import type { ShoppingInput } from "@/app/[lang]/(app)/shopping/actions";
 import { isUnit } from "./prices";
 import type { ShoppingItem } from "./shopping";
+import type { RemittanceInput } from "@/app/[lang]/(app)/remittance/actions";
+import type { Remittance } from "./remittance";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth } from "./format";
 import type { Installment } from "./installments";
@@ -303,6 +305,31 @@ export function applyShopping<P extends { items: ShoppingItem[] }>(p: P, item: Q
     const ids = new Set(a[0] as string[]);
     return p.items.some((i) => i.done && ids.has(i.id)) ? { ...p, items: p.items.filter((i) => !(i.done && ids.has(i.id))) } : p;
   }
+  return p;
+}
+
+/** A remittance saved or deleted on this phone (/remittance). */
+export function applyRemittances<P extends { list: Remittance[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveRemittance");
+  if (a) {
+    const x = a[0] as RemittanceInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    const list = upsert(p.list, id, (old) => ({
+      id,
+      sender: x.sender,
+      currency: x.currency,
+      fx: Number(x.fx),
+      rate: Number(x.rate),
+      incentive: Number(x.incentive) || 0,
+      date: x.date,
+      wallet: wallet(x.wallet),
+      tx: old?.tx ?? x.tx ?? null,
+    }));
+    // Newest first, as the server gives them.
+    return list === p.list ? p : { ...p, list: [...list].sort((m, n) => n.date.localeCompare(m.date)) };
+  }
+  if ((a = argsOf(item, "deleteRemittance"))) return { ...p, list: without(p.list, a[0]) };
   return p;
 }
 

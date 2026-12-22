@@ -495,6 +495,19 @@ export const GROUPS: CategoryGroup[] = [
           sub("part-time", "পার্ট-টাইম", "part time job"),
         ],
       },
+      {
+        name: "রেমিট্যান্স",
+        slug: "remittance",
+        en: "remittance probashi money sent from abroad foreign",
+        kind: "income",
+        icon: "plane",
+        color: "#0891B2",
+        tile: "bg-sky-50 text-sky-700",
+        subs: [
+          sub("abroad", "প্রবাস থেকে", "from abroad probashi family"),
+          sub("foreign-pay", "বিদেশি পেমেন্ট", "foreign payment payoneer paypal wise"),
+        ],
+      },
     ],
   },
   {
@@ -696,6 +709,7 @@ const EN_NAMES: Record<string, string> = {
   "দোকান": "Shop",
   "গাড়ি": "Vehicle",
   "টিউশনি ও পার্ট-টাইম": "Tuition & part-time",
+  "রেমিট্যান্স": "Remittance",
   "টিউশনি": "Tuition",
   "পার্ট-টাইম": "Part-time",
   "মুনাফা ও সুদ": "Profit & interest",

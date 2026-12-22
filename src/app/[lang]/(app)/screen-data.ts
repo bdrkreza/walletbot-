@@ -52,6 +52,8 @@ import { catOf } from "@/lib/category-stats";
 import type ChallengesClient from "./challenges/ChallengesClient";
 import type ShoppingClient from "./shopping/ShoppingClient";
 import type TaxClient from "./tax/TaxClient";
+import type RemittanceClient from "./remittance/RemittanceClient";
+import type { Remittance } from "@/lib/remittance";
 import { incomeYearOf, rulesFor, schemeInvestment } from "@/lib/tax";
 import { unitPrices, type ShoppingItem } from "@/lib/shopping";
 import { isUnit } from "@/lib/prices";
@@ -532,6 +534,29 @@ export async function taxData(supabase: Db): Promise<Props<typeof TaxClient>> {
   return { years, today };
 }
 
+/** The remittances received (/remittance), newest first; `missing` while the table's migration hasn't run. */
+export async function remittanceData(supabase: Db): Promise<Props<typeof RemittanceClient>> {
+  const { data, error } = await supabase
+    .from("remittances")
+    .select("id, sender, currency, fx_amount, rate, incentive, received_on, wallet, tx")
+    .order("received_on", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error && !missingTable(error)) throw new Error(error.message);
+  const list: Remittance[] = (data ?? []).map((r) => ({
+    id: r.id as string,
+    sender: (r.sender as string) ?? "",
+    currency: r.currency as string,
+    fx: Number(r.fx_amount),
+    rate: Number(r.rate),
+    incentive: Number(r.incentive),
+    date: r.received_on as string,
+    wallet: r.wallet as string,
+    tx: (r.tx as string | null) ?? null,
+  }));
+  return { list, today: todayDhaka(), missing: !!error };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -556,6 +581,7 @@ export const WARM_SCREENS = {
   challenges: (db: Db) => challengesData(db),
   shopping: (db: Db) => shoppingData(db),
   tax: (db: Db) => taxData(db),
+  remittance: (db: Db) => remittanceData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

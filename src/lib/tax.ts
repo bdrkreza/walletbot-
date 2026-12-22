@@ -152,8 +152,11 @@ export function taxFor(input: TaxInput, rules: TaxRules): TaxResult {
   return { income, salaryFree, taxable, free, slabs, gross, rebate, minimum, tax, paid, left: Math.max(0, tax - paid), investMore, saves };
 }
 
-/** Income categories counted as taxable at first (the user can change it): not gifts, refunds or bank profit, taxed at source. */
-export const NOT_TAXED_AT_FIRST = new Set(["উপহার", "ফেরত ও ক্যাশব্যাক", "মুনাফা ও সুদ"]);
+/**
+ * Income categories counted as taxable at first (the user can change it): not gifts, refunds,
+ * bank profit (taxed at source) or remittances (free of tax).
+ */
+export const NOT_TAXED_AT_FIRST = new Set(["উপহার", "ফেরত ও ক্যাশব্যাক", "মুনাফা ও সুদ", "রেমিট্যান্স"]);
 
 /**
  * What a year's savings schemes put towards the rebate: a DPS's installments in the year (up to
