@@ -50,6 +50,7 @@ Features (route → what it does):
 | `/deposits` | Savings schemes: DPS, FDR and sanchayapatra, with what is in, what each is worth now, the next installment, profit payment or end, and what it comes to (`lib/deposits.ts`, estimates; tax at source taken off). Their days go in `/bills` (`save`, `mature`) and the night before in a `deposit` notification |
 | `/challenges` | Days without spending (the streak, the longest in a year, the last 30 days; a day with no expense written down counts, days before the first entry don't) and challenges: so many no-spend days, a category kept under a sum, or a weekly saving that grows by a step each week, its weeks marked by hand (`lib/challenges.ts`). Home shows the streak once it is 2 days or more |
 | `/zakat` | Zakat calculator |
+| `/tax` | Income tax estimate for this income year (July to June) or the last: the income written down by category (salary with its tax-free third; gifts, refunds and bank profit left out at first, each switchable), carried to the whole year at the same pace, the slabs, the investment rebate (the savings schemes' DPS and sanchayapatra counted), the minimum tax and what was paid already (`lib/tax.ts`; the Finance Act 2026 rules in `RULES`, one per income year: add the next year's there). Who pays, income not written here and tax paid are kept on the phone only (`walletbot:tax`). Behind "আয় গোপন" |
 | `/prices` | The price book: what a kilo, a litre or a hali of each thing cost each time it was bought, and the change since the time before; filled from entries the chat reads a quantity from ("চাল ৫ কেজি ৪২০": `ParsedEntry.item`, `qty`, `unit`; `lib/prices.ts`) |
 | `/shopping` | The shopping list: things written as said ("চাল ৫ কেজি", `parseItem`), each with what it should cost from the price book (`estimate`), things bought before offered as one-tap additions, the list sent as text; ticked off with what was paid it becomes an expense in বাজার, noted in the price book (`EntryInput.item`, `qty`, `unit`), or is just ticked (`lib/shopping.ts`) |
 | `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
@@ -83,7 +84,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`) and the shopping list (`shopping.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`) and income tax (`tax.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
