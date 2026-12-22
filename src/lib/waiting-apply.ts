@@ -9,6 +9,8 @@ import type { RecurringInput } from "@/app/[lang]/(app)/recurring/actions";
 import type { WalletBalanceInput } from "@/app/[lang]/(app)/wallet-actions";
 import type { AssetInput } from "@/app/[lang]/(app)/worth/actions";
 import type { DepositInput } from "@/app/[lang]/(app)/deposits/actions";
+import type { ChallengeInput } from "@/app/[lang]/(app)/challenges/actions";
+import { isChallengeKind, type Challenge } from "./challenges";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth } from "./format";
 import type { Installment } from "./installments";
@@ -226,6 +228,42 @@ export function applyDeposits<P extends { deposits: Deposit[] }>(p: P, item: Que
     };
   }
   if ((a = argsOf(item, "deleteDeposit"))) return { ...p, deposits: without(p.deposits, a[0]) };
+  return p;
+}
+
+/** A challenge saved, a week marked or a challenge deleted on this phone (/challenges). */
+export function applyChallenges<P extends { challenges: Challenge[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveChallenge");
+  if (a) {
+    const x = a[0] as ChallengeInput;
+    const id = keyOf(x);
+    if (!id || !isChallengeKind(x.kind)) return p;
+    return {
+      ...p,
+      challenges: upsert(p.challenges, id, (old) => ({
+        id,
+        kind: x.kind as Challenge["kind"],
+        name: x.name,
+        start: x.start,
+        end: x.end,
+        target: Number(x.target) || 0,
+        category: x.category ?? null,
+        step: x.step == null ? null : Number(x.step),
+        ticks: old?.ticks ?? [],
+      })),
+    };
+  }
+  if ((a = argsOf(item, "markWeek"))) {
+    const [id, week, on] = a as [string, number, boolean];
+    return {
+      ...p,
+      challenges: upsert(p.challenges, id, (old) => {
+        if (!old || old.ticks.includes(week) === on) return null;
+        return { ...old, ticks: on ? [...old.ticks, week].sort((x, y) => x - y) : old.ticks.filter((w) => w !== week) };
+      }),
+    };
+  }
+  if ((a = argsOf(item, "deleteChallenge"))) return { ...p, challenges: without(p.challenges, a[0]) };
   return p;
 }
 

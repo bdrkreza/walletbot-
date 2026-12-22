@@ -42,6 +42,7 @@ import {
   X,
   Check,
   Users,
+  Trophy,
   type LucideIcon,
   CalendarCheck,
 } from "lucide-react";
@@ -82,6 +83,7 @@ import InsightCard from "@/components/InsightCard";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyHome } from "@/lib/waiting-apply";
+import { runInMonth } from "@/lib/challenges";
 
 const catName = (r: TxRow) => r.category?.name ?? "অন্যান্য";
 const FILTERS = (t: T) =>
@@ -118,6 +120,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("রিপোর্ট", "Report"), icon: FileText, tone: "bg-rose-50 text-rose-600", href: "/report" },
   { label: t("যাকাত", "Zakat"), icon: HandCoins, tone: "bg-emerald-50 text-emerald-700", href: "/zakat" },
   { label: t("বাজারদর", "Prices"), icon: ShoppingBasket, tone: "bg-lime-50 text-lime-700", href: "/prices" },
+  { label: t("চ্যালেঞ্জ", "Challenges"), icon: Trophy, tone: "bg-amber-50 text-amber-600", href: "/challenges" },
 ];
 
 /** How long a tap shows the main balance. */
@@ -312,6 +315,8 @@ function HomeView({
 
   const q = query.trim().toLowerCase();
   const today = todayDhaka();
+  // Days in a row without spending, from this month's entries (only when the month shows where it began).
+  const noSpendRun = month ? null : runInMonth(rows.filter((r) => r.kind === "expense" && r.amount > 0).map((r) => r.occurred_on), today, `${today.slice(0, 7)}-01`);
 
   /** The month's expenses, or one day's, one by one in search (for the wallet picked here, if any). */
   const spentHref = (day?: string) => {
@@ -660,6 +665,20 @@ function HomeView({
       )}
 
       <InsightCard insight={insight} />
+
+      {/* Days without spending in a row: a nudge to keep it going (/challenges) */}
+      {noSpendRun !== null && noSpendRun >= 2 && (
+        <Link href="/challenges" className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-3.5 py-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-600" aria-hidden="true">
+            <Flame className="h-4.5 w-4.5" />
+          </span>
+          <span className="min-w-0 flex-1 text-xs font-bold text-orange-900">
+            {t(`টানা ${bn(noSpendRun, lang)} দিন খরচ ছাড়া!`, `${noSpendRun} days in a row without spending!`)}
+            <span className="block text-[11px] font-normal text-orange-800">{t("আজও ধরে রাখুন", "Keep it going today")}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-orange-400" />
+        </Link>
+      )}
 
       {/* Categories spent far more than usual this week */}
       {unusual.length > 0 && (
