@@ -1,3 +1,4 @@
+import { depositEvents, type Deposit } from "./deposits";
 import { shiftMonth } from "./format";
 import type { Installment } from "./installments";
 import type { DebtRow } from "./queries";
@@ -13,7 +14,8 @@ export interface Upcoming {
   key: string;
   /** YYYY-MM-DD. */
   date: string;
-  kind: "bill" | "emi" | "pay" | "get";
+  /** save: a DPS installment; mature: a savings scheme's profit or its end, money coming back. */
+  kind: "bill" | "emi" | "pay" | "get" | "save" | "mature";
   /** A category, an installment's name or a person. */
   title: string;
   note: string | null;
@@ -32,7 +34,7 @@ const addDays = (date: string, n: number) => {
 };
 
 export function upcoming(
-  { recurring, installments, debts }: { recurring: Recurring[]; installments: Installment[]; debts: DebtRow[] },
+  { recurring, installments, debts, deposits = [] }: { recurring: Recurring[]; installments: Installment[]; debts: DebtRow[]; deposits?: Deposit[] },
   today: string,
   days = UPCOMING_DAYS,
 ): Upcoming[] {
@@ -63,6 +65,13 @@ export function upcoming(
   for (const d of debts) {
     if (!d.due_on || d.due_on > end) continue;
     out.push({ key: `due:${d.id}`, date: d.due_on, kind: d.direction === "borrowed" ? "pay" : "get", title: d.person, note: d.note, amount: d.amount, late: d.due_on < today });
+  }
+
+  // Savings schemes: a DPS installment to keep ready, and money coming back (profit, the end).
+  for (const d of deposits) {
+    for (const e of depositEvents(d, today, end)) {
+      out.push({ key: `dep:${d.id}:${e.date}:${e.kind}`, date: e.date, kind: e.kind === "installment" ? "save" : "mature", title: d.name, note: null, amount: e.amount, late: false });
+    }
   }
 
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.key < b.key ? -1 : 1));

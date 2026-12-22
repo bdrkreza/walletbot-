@@ -1,7 +1,7 @@
 "use client";
 
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
-import { ArrowLeft, Coins, HandCoins, Landmark, MapPinned, Package, Pencil, Plus, Trash2, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Coins, HandCoins, Landmark, MapPinned, Package, Pencil, PiggyBank, Plus, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -19,6 +19,7 @@ import { WALLETS, walletLabel } from "@/lib/wallets";
 import { runOrKeep } from "@/lib/offline-run";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyWorth } from "@/lib/waiting-apply";
+import { depositsTotal, type Deposit } from "@/lib/deposits";
 
 export interface Asset {
   id: string;
@@ -44,6 +45,8 @@ function WorthView({
   wallets,
   toReceive,
   toPay,
+  deposits,
+  today,
 }: {
   assets: Asset[];
   missing: boolean;
@@ -51,6 +54,9 @@ function WorthView({
   wallets: WalletTotals;
   toReceive: number;
   toPay: number;
+  /** The savings schemes (/deposits): counted at what they are worth today. */
+  deposits: Deposit[];
+  today: string;
 }) {
   const t = useT();
   const lang = useLang();
@@ -61,7 +67,8 @@ function WorthView({
   const held = WALLETS.filter((w) => wallets[w.id] !== undefined).map((w) => ({ name: walletLabel(w, lang), amount: wallets[w.id] ?? 0 }));
   const inWallets = held.reduce((s, w) => s + w.amount, 0);
   const owned = assets.reduce((s, a) => s + a.amount, 0);
-  const worth = inWallets + owned + toReceive - toPay;
+  const saved = depositsTotal(deposits, today).now;
+  const worth = inWallets + owned + saved + toReceive - toPay;
 
   function remove(a: Asset) {
     confirm({
@@ -115,6 +122,9 @@ function WorthView({
       <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
         {line(t("ওয়ালেটে আছে", "In wallets"), inWallets, Wallet, "bg-teal-50 text-teal-600")}
         {line(t("সম্পদ", "Assets"), owned, Landmark, "bg-emerald-50 text-emerald-700")}
+        <Link href="/deposits" className="block">
+          {line(t("DPS, FDR, সঞ্চয়পত্র", "DPS, FDR, savings certificates"), saved, PiggyBank, "bg-pink-50 text-pink-600")}
+        </Link>
         {line(t("মানুষের কাছে পাবো", "Owed to me"), toReceive, HandCoins, "bg-emerald-50 text-emerald-700")}
         {line(t("মানুষকে দেবো", "I owe"), toPay, HandCoins, "bg-rose-50 text-rose-700", true)}
       </div>
@@ -131,7 +141,11 @@ function WorthView({
         <h3 className="px-1 text-xs font-bold text-slate-600">{t("আপনার সম্পদ", "Your assets")}</h3>
         {assets.length === 0 ? (
           <div className="rounded-2xl border border-slate-200/70 bg-white p-6 text-center text-xs text-slate-500">
-            {t("সঞ্চয়পত্র, DPS, সোনা বা জমি থাকলে এখানে লিখে রাখুন।", "Write down savings certificates, a DPS, gold or land here.")}
+            {t("সোনা, জমি বা অন্য কিছু থাকলে এখানে লিখে রাখুন। DPS, FDR আর সঞ্চয়পত্র রাখুন ", "Write down gold, land or anything else here. Keep a DPS, an FDR or savings certificates in ")}
+            <Link href="/deposits" className="font-bold text-emerald-700 underline">
+              {t("সঞ্চয় হিসাবে", "Savings schemes")}
+            </Link>
+            {t("।", ".")}
           </div>
         ) : (
           <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">

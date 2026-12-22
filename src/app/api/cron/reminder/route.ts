@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { billEvent, monthEvent, reminderEvent } from "@/lib/notifications";
+import { billEvent, depositEvent, monthEvent, noticeView, reminderEvent } from "@/lib/notifications";
 import { nameIn } from "@/lib/categories";
 import { isPushEndpoint } from "@/lib/push-hosts";
 import { TOMBSTONE_DAYS } from "@/lib/sync-config";
 import { AI_TIMING_DAYS } from "@/lib/ai-timing";
+import { depositEvents, isDepositKind, type Deposit, type DepositEvent, type Payout } from "@/lib/deposits";
 
 /**
  * The nightly reminder (Vercel Cron, 22:00 Dhaka): a push to every phone whose owner has written
@@ -135,6 +136,66 @@ export async function GET(request: Request) {
           url: "/recurring",
           tag: "bills-tomorrow",
         });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
+
+  // The night before a DPS installment, a sanchayapatra profit payment or a scheme's end: what and
+  // how much, so the money is ready (or looked for). Once per account per day; a failure only skips it.
+  {
+    const next = new Date(`${todayDhaka()}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const tomorrow = next.toISOString().slice(0, 10);
+    const { data: rows, error: depError } = await admin
+      .from("deposits")
+      .select("id, user_id, kind, name, amount, rate, start_on, months, every, tax, closed")
+      .in("user_id", users)
+      .eq("closed", false);
+    if (depError) console.error("reading savings schemes failed", depError.message);
+    const due = new Map<string, { name: string; what: DepositEvent["kind"]; count: number; total: number }>();
+    for (const r of rows ?? []) {
+      if (!isDepositKind(r.kind)) continue;
+      const d: Deposit = {
+        id: r.id,
+        kind: r.kind,
+        name: r.name,
+        amount: Number(r.amount),
+        rate: Number(r.rate),
+        start: r.start_on,
+        months: Number(r.months),
+        every: Number(r.every) as Payout,
+        tax: Number(r.tax),
+        closed: false,
+      };
+      for (const e of depositEvents(d, tomorrow, tomorrow)) {
+        const x = due.get(r.user_id) ?? { name: d.name, what: e.kind, count: 0, total: 0 };
+        x.count++;
+        x.total += e.amount;
+        due.set(r.user_id, x);
+      }
+    }
+    if (due.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...due].map(([user_id, x]) => ({ ...depositEvent(tomorrow, x.name, x.what, x.count, x.total), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving savings notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => due.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const x = due.get(s.user_id)!;
+        const event = depositEvent(tomorrow, x.name, x.what, x.count, x.total);
+        const view = noticeView({ id: "", kind: "deposit", data: event.data, at: "", read: false }, lang);
+        const payload = JSON.stringify({ title: view.title, body: view.body, url: "/deposits", tag: "deposits-tomorrow" });
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
         } catch (e) {

@@ -47,6 +47,8 @@ import type VoiceClient from "./voice/VoiceClient";
 import type WorthClient from "./worth/WorthClient";
 import type ZakatClient from "./zakat/ZakatClient";
 import type PricesClient from "./prices/PricesClient";
+import type DepositsClient from "./deposits/DepositsClient";
+import { isDepositKind, type Deposit, type Payout } from "@/lib/deposits";
 import type { Purchase } from "@/lib/prices";
 import type { Asset } from "./worth/WorthClient";
 import type YearClient from "./year/YearClient";
@@ -276,11 +278,41 @@ export async function eventsData(supabase: Db): Promise<Props<typeof EventsClien
   return { events, missing, today };
 }
 
+/** The savings schemes (/deposits), oldest first; `missing` while the table's migration hasn't run. */
+export async function readDeposits(supabase: Db): Promise<{ deposits: Deposit[]; missing: boolean }> {
+  const { data, error } = await supabase.from("deposits").select("id, kind, name, amount, rate, start_on, months, every, tax, closed").order("created_at");
+  if (error) {
+    if (missingTable(error)) return { deposits: [], missing: true };
+    throw new Error(error.message);
+  }
+  const deposits = (data ?? [])
+    .filter((d) => isDepositKind(d.kind))
+    .map((d) => ({
+      id: d.id as string,
+      kind: d.kind as Deposit["kind"],
+      name: d.name as string,
+      amount: Number(d.amount),
+      rate: Number(d.rate),
+      start: d.start_on as string,
+      months: Number(d.months),
+      every: Number(d.every) as Payout,
+      tax: Number(d.tax),
+      closed: !!d.closed,
+    }));
+  return { deposits, missing: false };
+}
+
+export async function depositsData(supabase: Db): Promise<Props<typeof DepositsClient>> {
+  const { deposits, missing } = await readDeposits(supabase);
+  return { deposits, missing, today: todayDhaka() };
+}
+
 export async function worthData(supabase: Db): Promise<Props<typeof WorthClient>> {
-  const [assets, wallets, debts] = await Promise.all([
+  const [assets, wallets, debts, saved] = await Promise.all([
     supabase.from("assets").select("id, name, kind, amount").order("created_at"),
     getWalletTotals(supabase),
     getOpenDebts(supabase),
+    readDeposits(supabase).catch(() => ({ deposits: [] as Deposit[], missing: true })),
   ]);
   if (assets.error && !missingTable(assets.error)) throw new Error(assets.error.message);
   const list: Asset[] = (assets.data ?? []).map((a) => ({
@@ -295,13 +327,18 @@ export async function worthData(supabase: Db): Promise<Props<typeof WorthClient>
     if (d.direction === "lent") toReceive += d.amount;
     else toPay += d.amount;
   }
-  return { assets: list, missing: !!assets.error, wallets: wallets.totals, toReceive, toPay };
+  return { assets: list, missing: !!assets.error, wallets: wallets.totals, toReceive, toPay, deposits: saved.deposits, today: todayDhaka() };
 }
 
 export async function billsData(supabase: Db, lang: Lang): Promise<Props<typeof BillsView>> {
-  const [recurring, installments, debts] = await Promise.all([getRecurring(supabase), getInstallments(supabase), getOpenDebts(supabase)]);
+  const [recurring, installments, debts, saved] = await Promise.all([
+    getRecurring(supabase),
+    getInstallments(supabase),
+    getOpenDebts(supabase),
+    readDeposits(supabase).catch(() => ({ deposits: [] as Deposit[] })),
+  ]);
   const today = todayDhaka();
-  return { items: upcoming({ recurring: recurring.items, installments: installments.items, debts }, today), today, lang };
+  return { items: upcoming({ recurring: recurring.items, installments: installments.items, debts, deposits: saved.deposits }, today), today, lang };
 }
 
 export async function categoriesData(supabase: Db): Promise<Props<typeof CategoriesClient>> {
@@ -415,6 +452,7 @@ export const WARM_SCREENS = {
   split: (db: Db) => splitData(db),
   zakat: (db: Db) => zakatData(db),
   prices: (db: Db) => pricesData(db),
+  deposits: (db: Db) => depositsData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -56,6 +56,16 @@ export const monthEvent = (month: string, expense: number): NoticeEvent => ({ ke
 
 /** Repeating expenses that fall due on `date` (tomorrow, when made by /api/cron/reminder). */
 export const billEvent = (date: string, first: string, count: number, total: number): NoticeEvent => ({ key: `bill:${date}`, kind: "bill", data: { date, first, count, total } });
+
+/**
+ * Savings schemes with something on `date` (tomorrow, when made by /api/cron/reminder): a DPS
+ * installment to pay, a profit payment or a scheme's end. `what` is the first one's kind.
+ */
+export const depositEvent = (date: string, name: string, what: string, count: number, total: number): NoticeEvent => ({
+  key: `deposit:${date}`,
+  kind: "deposit",
+  data: { date, name, what, count, total },
+});
 
 /** A login on a phone or browser the account had not been used on (`device` is its row's id). */
 export const loginEvent = (device: string, label: string): NoticeEvent => ({ key: `login:${device}`, kind: "login", data: { label } });
@@ -141,6 +151,23 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         href: `/dashboard?m=${str(d.month)}`,
         tone: "emerald",
       };
+    case "deposit": {
+      const more = num(d.count) - 1;
+      const name = `${str(d.name)}${more > 0 ? t(` ও আরো ${bn(more, lang)}টি`, ` and ${more} more`) : ""}`;
+      const when = dateIn(str(d.date), lang);
+      const amount = taka(num(d.total), lang);
+      return {
+        title:
+          d.what === "installment"
+            ? t(`${when}: DPS-এর কিস্তির দিন`, `${when}: DPS installment due`)
+            : d.what === "profit"
+              ? t(`${when}: সঞ্চয়পত্রের মুনাফা আসবে`, `${when}: savings certificate profit`)
+              : t(`${when}: সঞ্চয়ের মেয়াদ শেষ`, `${when}: a savings scheme ends`),
+        body: t(`${name}, ${amount}`, `${name}, ${amount}`),
+        href: "/deposits",
+        tone: d.what === "installment" ? "amber" : "emerald",
+      };
+    }
     case "login":
       return {
         title: t("নতুন ফোনে লগইন হয়েছে", "Signed in on a new phone"),
