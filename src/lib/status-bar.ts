@@ -79,13 +79,15 @@ function blend(base: string, over: string) {
 
 /** Sets the bar for the screen showing now, the theme, and any open backdrop. */
 export function paintStatusBar() {
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (!meta) return;
+  // One tag per phone mode (app/[lang]/layout.tsx); both get the app's colour.
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (!metas.length) return;
   const dark = document.documentElement.classList.contains("dark");
   const bar = barFor(location.pathname);
   const base = BARS[bar === "header" && scrolled ? "raised" : bar][dark ? 1 : 0];
   const scrim = scrims.at(-1);
-  meta.setAttribute("content", scrim ? blend(base, scrim) : base);
+  const color = scrim ? blend(base, scrim) : base;
+  metas.forEach((meta) => meta.setAttribute("content", color));
 }
 
 /** A backdrop opened (its CSS colour); the function it returns takes it away again. */
