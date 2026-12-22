@@ -12,6 +12,25 @@ function typeable(form: HTMLFormElement) {
   );
 }
 
+/** Every field Chrome could offer to fill: the one-line ones and boxes of several lines. */
+const FIELDS = `${LINE}, textarea`;
+
+/**
+ * Amounts, notes and names are not addresses or cards: without this, Chrome on Android puts its
+ * autofill strip (key, card, pin) over the keyboard, taking a finger's height from the screen.
+ * The app's forms say autocomplete="off", but newer Chrome looks at the field itself, so each
+ * field gets its own, and before it has focus (Chrome decides about the strip as the field gets
+ * it): set as the field comes onto the screen, which also covers the many fields that open
+ * focused, with no touch first. A field that asks for autofill (login's email and password)
+ * names its own and is kept, and so is one in a form that asks for it.
+ */
+function noAutofill(el: HTMLInputElement | HTMLTextAreaElement) {
+  if (el.hasAttribute("autocomplete")) return;
+  const form = el.form?.getAttribute("autocomplete");
+  if (form && form !== "off") return;
+  el.setAttribute("autocomplete", "off");
+}
+
 function nextField(el: HTMLInputElement) {
   if (!el.form) return null;
   const list = typeable(el.form);
@@ -28,18 +47,29 @@ function nextField(el: HTMLInputElement) {
  * A field that names its own (enterKeyHint="send" on the chat box) keeps it, and so does Enter
  * there. Boxes of several lines are left alone: Enter starts a new line in them.
  *
- * It also turns off Chrome's autofill strip above the keyboard for fields outside a form (below).
+ * It also turns off Chrome's autofill strip above the keyboard on every field (noAutofill, above).
  */
 export default function KeyboardHints() {
   useEffect(() => {
+    // Fields as they come onto the screen (a sheet opening, a screen drawn), and those already there.
+    const mark = (root: ParentNode) => root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(FIELDS).forEach(noAutofill);
+    mark(document);
+    const watch = new MutationObserver((changes) => {
+      for (const change of changes) {
+        for (const node of change.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(FIELDS)) noAutofill(node as HTMLInputElement | HTMLTextAreaElement);
+          else if (node.firstElementChild) mark(node);
+        }
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+
     const onFocus = (e: FocusEvent) => {
       const el = e.target;
+      if (el instanceof HTMLTextAreaElement) return noAutofill(el);
       if (!(el instanceof HTMLInputElement) || !el.matches(LINE)) return;
-      // Amounts, notes and names are not addresses or cards: without this, Chrome on Android puts
-      // its autofill strip (key, card, pin) over the keyboard, taking a finger's height from the
-      // screen. The app's forms say so themselves; this catches fields outside a form (search
-      // boxes). A field that asks for autofill (login's email and password) says so and is kept.
-      if (!el.hasAttribute("autocomplete") && !el.form?.hasAttribute("autocomplete")) el.setAttribute("autocomplete", "off");
+      noAutofill(el);
       // Set by the screen itself: not ours to change.
       if (el.hasAttribute("enterkeyhint") && el.dataset.autoHint === undefined) return;
       const hint = el.type === "search" ? "search" : nextField(el) ? "next" : "done";
@@ -62,6 +92,7 @@ export default function KeyboardHints() {
     document.addEventListener("focusin", onFocus);
     document.addEventListener("keydown", onKey);
     return () => {
+      watch.disconnect();
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("keydown", onKey);
     };

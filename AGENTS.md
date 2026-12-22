@@ -291,7 +291,8 @@ migration has run, as `queries.ts` does for optional columns.
     and deletes them or moves them to a category in one go (`deleteEntries`, `moveEntries` in
     `entry-actions.ts`, at most 200, one kind per move). Entries still waiting offline stay out of it.
   - A new `<form>` gets `autoComplete="off"`, or Chrome puts its autofill strip (key, card, pin) over
-    the keyboard. Only fields that need autofill (login's email and password) name their own.
+    the keyboard. Newer Chrome looks at the field itself, so `KeyboardHints` also gives every field
+    (inputs and textareas) its own `autocomplete="off"` as it comes onto the screen, before it can have focus. Only fields that need autofill (login's email and password) name their own.
 - **The app never looks like it is loading.** A new or changed expense/income, a deleted
   entry, a new due, a new transfer and every `runOrKeep` change go through the offline queue even
   online, as `live` items: the sheet closes at once and the change is on the screen at once
