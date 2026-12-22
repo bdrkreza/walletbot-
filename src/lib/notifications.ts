@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -66,6 +66,9 @@ export const depositEvent = (date: string, name: string, what: string, count: nu
   kind: "deposit",
   data: { date, name, what, count, total },
 });
+
+/** The week's advice (made on Friday night by /api/cron/reminder): its first line goes in the bell. */
+export const insightEvent = (week: string, line: string): NoticeEvent => ({ key: `insight:${week}`, kind: "insight", data: { week, line } });
 
 /** A login on a phone or browser the account had not been used on (`device` is its row's id). */
 export const loginEvent = (device: string, label: string): NoticeEvent => ({ key: `login:${device}`, kind: "login", data: { label } });
@@ -168,6 +171,13 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         tone: d.what === "installment" ? "amber" : "emerald",
       };
     }
+    case "insight":
+      return {
+        title: t("এ সপ্তাহের পরামর্শ", "This week's advice"),
+        body: str(d.line),
+        href: "/",
+        tone: "emerald",
+      };
     case "login":
       return {
         title: t("নতুন ফোনে লগইন হয়েছে", "Signed in on a new phone"),

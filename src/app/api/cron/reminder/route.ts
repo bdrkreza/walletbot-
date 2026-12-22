@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { billEvent, depositEvent, monthEvent, noticeView, reminderEvent } from "@/lib/notifications";
+import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent } from "@/lib/notifications";
+import { weekOf, type SpendRow } from "@/lib/insights";
+import { makeInsight } from "@/lib/insight-make";
 import { nameIn } from "@/lib/categories";
 import { isPushEndpoint } from "@/lib/push-hosts";
 import { TOMBSTONE_DAYS } from "@/lib/sync-config";
@@ -20,6 +22,11 @@ import { depositEvents, isDepositKind, type Deposit, type DepositEvent, type Pay
 const NOTICE_DAYS = 90;
 /** Pushes sent at the same time. */
 const SEND_AT_ONCE = 20;
+/** Accounts given the week's advice in one night: each may wait seconds on the AI. */
+const INSIGHTS_AT_MOST = 30;
+
+// The AI may answer slowly for the week's advice on Friday night.
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -196,6 +203,69 @@ export async function GET(request: Request) {
         const event = depositEvent(tomorrow, x.name, x.what, x.count, x.total);
         const view = noticeView({ id: "", kind: "deposit", data: event.data, at: "", read: false }, lang);
         const payload = JSON.stringify({ title: view.title, body: view.body, url: "/deposits", tag: "deposits-tomorrow" });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
+
+  // On Friday night, the end of the Saturday-to-Friday week, each account with push gets a few
+  // lines on how the week went, kept for the week that starts tomorrow, so Home shows them from
+  // Saturday morning, and the first one comes as a push. A failure only skips it.
+  if (new Date(`${todayDhaka()}T12:00:00Z`).getUTCDay() === 5) {
+    const day = todayDhaka();
+    const next = new Date(`${day}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const week = weekOf(next.toISOString().slice(0, 10));
+    const from = new Date(`${day}T12:00:00Z`);
+    from.setUTCDate(from.getUTCDate() - 59);
+    const { data: have } = await admin.from("insights").select("user_id").in("user_id", users).eq("week", week);
+    const made = new Set((have ?? []).map((r) => r.user_id as string));
+    const langOf = new Map(subs.map((s) => [s.user_id as string, s.lang === "en" ? ("en" as const) : ("bn" as const)]));
+    const lines = new Map<string, string>();
+    await inBatches(
+      users.filter((u) => !made.has(u)).slice(0, INSIGHTS_AT_MOST),
+      5,
+      async (user_id) => {
+        // The service role sees every account's rows, so each read names the account.
+        const [{ data: txs, error: txError }, { data: settings }] = await Promise.all([
+          admin.from("transactions").select("amount, occurred_on, categories(name)").eq("user_id", user_id).eq("kind", "expense").gte("occurred_on", from.toISOString().slice(0, 10)).lte("occurred_on", day).limit(5000),
+          admin.from("user_settings").select("monthly_budget").eq("user_id", user_id).maybeSingle(),
+        ]);
+        if (txError) return;
+        const rows: SpendRow[] = (txs ?? []).map((r) => {
+          const cat = r.categories as unknown as { name?: string } | { name?: string }[] | null;
+          const name = Array.isArray(cat) ? cat[0]?.name : cat?.name;
+          return { amount: Number(r.amount), date: r.occurred_on as string, category: name ?? "অন্যান্য" };
+        });
+        const budget = settings?.monthly_budget == null ? null : Number(settings.monthly_budget);
+        const lang = langOf.get(user_id) ?? "bn";
+        const insight = await makeInsight(rows, day, budget && budget > 0 ? budget : null, lang, true);
+        if (!insight) return;
+        const { error: e } = await admin
+          .from("insights")
+          .upsert({ user_id, week, lang, lines: insight.lines, facts: insight.facts, by_ai: insight.byAi }, { onConflict: "user_id,week" });
+        if (e) return console.error("keeping the week's advice failed", e.message);
+        lines.set(user_id, insight.lines[0]);
+      },
+    );
+    if (lines.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...lines].map(([user_id, line]) => ({ ...insightEvent(week, line), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving advice notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => lines.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const en = s.lang === "en";
+        const payload = JSON.stringify({ title: en ? "This week's advice" : "এ সপ্তাহের পরামর্শ", body: lines.get(s.user_id), url: "/", tag: "week-advice" });
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
         } catch (e) {
