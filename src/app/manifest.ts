@@ -20,19 +20,14 @@ export default function manifest(): MetadataRoute.Manifest {
     // A shortcut, a share or a link opens in the app already running, as on Android, instead of
     // starting a second window of it.
     launch_handler: { client_mode: ["navigate-existing", "auto"] },
-    // Chrome paints an installed app's bottom navigation bar (the phone's back/home buttons) from
-    // these, and reads only one colour for light and dark alike. Light ones left that bar white
-    // under the dark app; an installed app with black ones has a black bar on the same phone. So:
-    // the colour of the app's bottom bar in dark mode, where the two then read as one. In light mode
-    // a dark button bar under the app is what many Android apps have. The splash screen shows it too,
-    // and the app's own opening screen continues in the same colour (SPLASH).
-    // The status bar is unaffected: each screen sets it through <meta name="theme-color">.
+    // The splash screen's one colour, light and dark theme alike, and the app's own opening screen
+    // continues in it (SPLASH). Light: once the app runs, the phone's button bar follows the app's
+    // theme by itself, while under Android's splash it stays white in light mode, so a dark colour
+    // here only put a dark screen over a white bar. The status bar is set per screen through
+    // <meta name="theme-color"> (lib/status-bar). No dark_background_color: Chrome reads none yet,
+    // and were it to, the splash would go from dark to the light opening screen with a jump.
     background_color: SPLASH,
     theme_color: SPLASH,
-    // The same for a phone in dark mode. Not in the manifest standard (nor in Next's type, hence the
-    // spread), and Chrome doesn't read them yet (chrome://webapks shows "Dark theme color" empty).
-    // When it does, the two above can go back to light (#f4f7f6) and each mode gets its own.
-    ...({ dark_theme_color: SPLASH, dark_background_color: SPLASH } as object),
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

@@ -420,8 +420,8 @@
 }
 
 /* The installed app's opening screen (components/AppSplash): Android's own splash, continued with a
- * turning ring, on the same background: the manifest's one colour (SPLASH in lib/status-bar), dark
- * in both themes, so nothing jumps between the two. Shown only in the installed app; it hides
+ * turning ring, on the same background: the manifest's one colour (SPLASH in lib/status-bar), light
+ * in both themes, so nothing jumps between the two; in the dark theme it fades into the dark app. Shown only in the installed app; it hides
  * itself after 8 s even if the app never starts, so it can't cover it. */
 .app-splash {
   position: fixed;
@@ -430,7 +430,7 @@
   display: none;
   align-items: center;
   justify-content: center;
-  background: #121b18;
+  background: #f4f7f6;
   transition: opacity 0.25s ease-out;
   animation: app-splash-giveup 0s 8s forwards;
 }
