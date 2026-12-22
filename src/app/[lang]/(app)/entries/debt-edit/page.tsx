@@ -14,7 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function EditDebtPage({ searchParams }: { searchParams: Params }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="form" />}>
+      <Suspense fallback={<PageSkeleton variant="debt-form" />}>
         <EditDebt searchParams={searchParams} />
       </Suspense>
     </PageTransition>

@@ -4,12 +4,18 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
 import { missingColumn, missingTable } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import NotesClient, { type Note } from "./NotesClient";
+import NotesClient, { NotesRecall, type Note } from "./NotesClient";
 
 export default function NotesPage() {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="notes" />}>
+      <Suspense
+        fallback={
+          <NotesRecall>
+            <PageSkeleton variant="notes" />
+          </NotesRecall>
+        }
+      >
         <Notes />
       </Suspense>
     </PageTransition>

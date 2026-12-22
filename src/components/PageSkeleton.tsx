@@ -21,11 +21,14 @@ export type SkeletonVariant =
   | "goals"
   | "notes"
   | "recurring"
+  | "bills"
+  | "worth"
   | "search"
   | "split"
   | "year"
   | "zakat"
   | "form"
+  | "debt-form"
   | "chat"
   | "voice";
 
@@ -44,10 +47,19 @@ const WIDTHS = ["w-30", "w-24", "w-35", "w-27.5", "w-22", "w-32", "w-26", "w-36"
 /** The page title: an optional back link above it, an optional line under it. */
 function Title({ back = false, sub = false }: { back?: boolean; sub?: boolean }) {
   return (
-    <div className="space-y-2">
-      {back && <Bone className="h-3 w-14 rounded-md" />}
-      <Bone className="h-5 w-36 rounded-lg" />
-      {sub && <Bone className="h-3 w-52 rounded-md" />}
+    <div>
+      {back && <Line className="mb-3 h-4" bone="h-3 w-14 rounded-md" />}
+      <Line className="h-7" bone="h-5 w-36 rounded-lg" />
+      {sub && <Line className="h-4" bone="h-3 w-52 rounded-md" />}
+    </div>
+  );
+}
+
+/** A bone in a box as tall as the line of text it stands for, so the screen doesn't move when it comes. */
+function Line({ className, bone }: { className: string; bone: string }) {
+  return (
+    <div className={`flex items-center ${className}`}>
+      <Bone className={bone} />
     </div>
   );
 }
@@ -55,12 +67,12 @@ function Title({ back = false, sub = false }: { back?: boolean; sub?: boolean })
 /** Title with something on its right (a button, a switcher, tabs). */
 function TitleRow({ back = false, sub = false, right }: { back?: boolean; sub?: boolean; right: string }) {
   return (
-    <div className="space-y-2">
-      {back && <Bone className="h-3 w-14 rounded-md" />}
+    <div>
+      {back && <Line className="mb-3 h-4" bone="h-3 w-14 rounded-md" />}
       <div className="flex items-center justify-between gap-3">
-        <div className="space-y-2">
-          <Bone className="h-5 w-32 rounded-lg" />
-          {sub && <Bone className="h-3 w-44 rounded-md" />}
+        <div>
+          <Line className="h-7" bone="h-5 w-32 rounded-lg" />
+          {sub && <Line className="h-4" bone="h-3 w-44 rounded-md" />}
         </div>
         <Bone className={`shrink-0 ${right}`} />
       </div>
@@ -95,18 +107,26 @@ function ListCard({ n, ...row }: { n: number } & Omit<Parameters<typeof Row>[0],
 }
 
 /** A grid of round icons with a label under each, as the home and category screens show. */
-function IconGrid({ n, cols = 4, icon = "h-13 w-13 rounded-full" }: { n: number; cols?: 3 | 4; icon?: string }) {
+function IconGrid({ n, cols = 4, icon = "h-13 w-13 rounded-full", value = false }: { n: number; cols?: 3 | 4; icon?: string; value?: boolean }) {
   return (
-    <div className={`grid gap-y-3.5 ${cols === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
+    <div className={`grid gap-y-3 ${cols === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
       {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="flex flex-col items-center gap-2">
-          <Bone className={icon} />
-          <Bone className="h-2.25 w-11 rounded-md" />
+        <div key={i} className="flex flex-col items-center gap-1.5 py-1">
+          <Bone className={`m-0.5 ${icon}`} />
+          <Bone className="my-0.5 h-2.5 w-11 rounded-md" />
+          {value && <Bone className="-mt-0.5 h-2.5 w-10 rounded-md" />}
         </div>
       ))}
     </div>
   );
 }
+
+/** The "show more" toggle under a grid. */
+const Fold = () => (
+  <div className="mt-1 flex justify-center py-2">
+    <Bone className="h-3 w-16 rounded-md" />
+  </div>
+);
 
 /** A card's small heading. */
 const Heading = () => <Bone className="h-3 w-24 rounded-md" />;
@@ -154,7 +174,7 @@ function ProgressCard({ i, tall = false }: { i: number; tall?: boolean }) {
 function Field({ tall = false }: { tall?: boolean }) {
   return (
     <div className="space-y-1.5">
-      <Bone className="h-3 w-20 rounded-md" />
+      <Bone className="my-1 h-3 w-20 rounded-md" />
       <Bone className={`${tall ? "h-14" : "h-12"} rounded-2xl`} />
     </div>
   );
@@ -164,17 +184,31 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
   home: () => (
     <div className="space-y-4 px-4 pt-3.5">
       <Bone className="h-44 rounded-3xl" />
-      <div className={`${CARD} px-2 pb-4 pt-4`}>
+      <div className={`${CARD} px-2 pb-1 pt-4`}>
         <IconGrid n={4} />
+        <Fold />
       </div>
-      <div className={`${CARD} space-y-3 px-3 pb-4 pt-3.5`}>
-        <Heading />
-        <IconGrid n={4} />
+      <div className={`${CARD} space-y-3 px-2 pb-3 pt-3.5`}>
+        <div className="px-2">
+          <Heading />
+        </div>
+        <IconGrid n={4} value />
       </div>
-      <Bone className="h-15 rounded-2xl" />
-      <div className={`${CARD} space-y-3 px-3 pb-4 pt-3.5`}>
-        <Heading />
-        <IconGrid n={8} />
+      <Bone className="h-16 rounded-2xl" />
+      <div className={`${CARD} space-y-3 px-2 pb-1 pt-3.5`}>
+        <div className="px-2">
+          <Heading />
+        </div>
+        <IconGrid n={8} value />
+        <Fold />
+      </div>
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <Bone className="h-4 w-36 rounded-md" />
+          <Bone className="h-7 w-32 rounded-xl" />
+        </div>
+        <Bone className="h-8.5 rounded-xl" />
+        <ListCard n={3} />
       </div>
     </div>
   ),
@@ -210,24 +244,51 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
 
   budget: () => (
     <div className="space-y-4 px-4 pt-4">
-      <TitleRow sub right="h-9 w-24 rounded-xl" />
-      <div className="rounded-2xl bg-white">
+      <TitleRow sub right="h-8 w-28 rounded-xl" />
+      <div className="card-shadow rounded-2xl border border-slate-900/6 bg-white">
         <Row i={0} icon="h-9 w-9 rounded-xl" value={false} className="px-4 py-3" />
       </div>
-      <div className="card-shadow flex items-center gap-4 rounded-2xl border border-slate-900/6 bg-white p-4">
-        <Bone className="h-32 w-32 shrink-0 rounded-full" />
-        <div className="flex flex-1 flex-col gap-3">
-          <Bone className="h-3 w-16 rounded-md" />
-          <Bone className="h-5 w-24 rounded-md" />
-          <Bone className="h-3 w-16 rounded-md" />
-          <Bone className="h-5 w-20 rounded-md" />
+      <div className="card-shadow rounded-2xl border border-slate-900/6 bg-white p-4">
+        <div className="flex items-center gap-4">
+          <Bone className="h-32 w-32 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-3">
+            <Bone className="h-3 w-16 rounded-md" />
+            <Bone className="h-5 w-24 rounded-md" />
+            <Bone className="h-3 w-16 rounded-md" />
+            <Bone className="h-5 w-20 rounded-md" />
+          </div>
+        </div>
+        <div className="mt-3 flex justify-between border-t border-slate-100 pt-2.5">
+          <Bone className="h-3 w-40 rounded-md" />
+          <Bone className="h-3 w-20 rounded-md" />
         </div>
       </div>
-      <div className="card-shadow space-y-4 rounded-2xl border border-slate-900/6 bg-white px-2 pb-4 pt-3.5">
-        <div className="px-2">
+      <div className="card-shadow rounded-2xl border border-slate-900/6 bg-white px-2 pb-4 pt-3.5">
+        <div className="px-2 pb-3">
           <Heading />
         </div>
-        <IconGrid n={6} cols={3} icon="h-20 w-20 rounded-full" />
+        <div className="grid grid-cols-3 gap-y-4">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="flex flex-col items-center gap-1 py-1.5">
+              <Bone className="h-20 w-20 rounded-full" />
+              <Bone className="mt-0.5 h-3 w-14 rounded-md" />
+              <Bone className="h-2.5 w-16 rounded-md" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex justify-center gap-3.5">
+          {[0, 1, 2].map((i) => (
+            <Bone key={i} className="h-3 w-16 rounded-md" />
+          ))}
+        </div>
+      </div>
+      <div className="card-shadow flex items-center gap-3 rounded-2xl border border-slate-900/6 bg-white p-3.5">
+        <Bone className="h-10 w-10 shrink-0 rounded-2xl" />
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Bone className="h-3 w-24 rounded-md" />
+          <Bone className="h-2.5 w-44 rounded-md" />
+        </div>
+        <Bone className="h-8 w-20 shrink-0 rounded-xl" />
       </div>
     </div>
   ),
@@ -238,11 +299,16 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
       <div className={`${CARD} space-y-3 p-3.5`}>
         <Bone className="h-6 w-32 rounded-lg" />
         <div className="grid grid-cols-7 gap-1">
+          {Array.from({ length: 7 }, (_, i) => (
+            <div key={`w${i}`} className="flex justify-center pb-1">
+              <Bone className="h-2.5 w-5 rounded-sm" />
+            </div>
+          ))}
           {Array.from({ length: 35 }, (_, i) => (
             <Bone key={i} className="aspect-square rounded-lg" />
           ))}
         </div>
-        <Bone className="h-3 w-56 rounded-md" />
+        <Bone className="ml-auto h-3 w-56 rounded-md" />
       </div>
     </div>
   ),
@@ -252,10 +318,14 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
       <TitleRow sub right="h-8.5 w-36 rounded-xl" />
       <Bone className="h-11.5 rounded-2xl" />
       <div className={`${CARD} space-y-5 px-3 pb-4 pt-4`}>
-        {[8, 8].map((n, i) => (
-          <div key={i} className="space-y-3">
-            <Heading />
-            <IconGrid n={n} />
+        {[4, 2, 3, 4].map((n, i) => (
+          <div key={i}>
+            <div className="mb-2 flex items-center gap-2">
+              <Bone className="h-3 w-20 rounded-md" />
+              <div className="h-px flex-1 bg-slate-200/80" />
+              <Bone className="h-5 w-6 rounded-full" />
+            </div>
+            <IconGrid n={n} value />
           </div>
         ))}
       </div>
@@ -286,20 +356,29 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
         ))}
       </div>
       <Tiles n={3} className="h-15 rounded-2xl" />
-      <ListCard n={4} icon="" className="px-4 py-3" />
+      <Bone className="mx-0.5 mt-1 h-4 w-28 rounded-md" />
+      <div className="space-y-1.5">
+        <div className="flex justify-between px-0.5">
+          <Bone className="h-3 w-16 rounded-md" />
+          <Bone className="h-3 w-14 rounded-md" />
+        </div>
+        <ListCard n={4} icon="" className="px-3.5 py-3" />
+      </div>
     </div>
   ),
 
   dashboard: () => (
     <div className="space-y-3 px-4 pt-4">
-      <Title sub />
-      <Tiles n={2} className="h-10 rounded-2xl" />
-      <div className="flex flex-wrap gap-2">
-        {["w-16", "w-20", "w-18", "w-24", "w-28"].map((w) => (
-          <Bone key={w} className={`h-10 rounded-full ${w}`} />
-        ))}
+      <TitleRow sub right="h-10 w-22 rounded-xl" />
+      <div className="flex gap-2">
+        <Segment n={4} className="h-11 flex-1 rounded-2xl" />
+        <Bone className="h-11 w-11 shrink-0 rounded-2xl" />
       </div>
-      <Bone className="h-18 rounded-2xl" />
+      <div className="flex h-5 items-center justify-between">
+        <Bone className="h-3.5 w-28 rounded-md" />
+        <Bone className="h-3 w-12 rounded-md" />
+      </div>
+      <Bone className="h-12 rounded-2xl" />
       <Segment n={2} className="h-12 rounded-2xl" />
       <div className={`${CARD} space-y-3 p-4`}>
         <div className="flex justify-center">
@@ -316,13 +395,20 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
 
   dues: () => (
     <div className="space-y-4 px-4 pt-3">
-      <TitleRow back sub right="h-9 w-32 rounded-xl" />
-      <Tiles n={2} className="h-22 rounded-2xl" />
+      <TitleRow back right="h-8 w-46 rounded-xl" />
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-2 ring-1 ring-slate-200">
+        <Bone className="h-12.5 rounded-xl" />
+        <Bone className="h-12.5 rounded-xl" />
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <Bone className="h-3 w-20 rounded-md" />
+        <Segment n={2} className="h-9 w-38" />
+      </div>
       <Segment n={3} />
-      <div className="space-y-2.5">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="card-shadow rounded-2xl bg-white p-1">
-            <Row i={i} lines={3} />
+      <div className="space-y-2">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="card-shadow rounded-2xl border border-slate-900/6 bg-white">
+            <Row i={i} icon="h-9 w-9 rounded-xl" className="py-2 pl-3 pr-3" />
           </div>
         ))}
       </div>
@@ -343,7 +429,27 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
     <div className="space-y-4 px-4 pt-3">
       <Title back sub />
       {[0, 1, 2].map((i) => (
-        <ProgressCard key={i} i={i} tall />
+        <div key={i} className={`${CARD} space-y-3 p-4`}>
+          <Row i={i} icon="h-11 w-11 rounded-2xl" lines={3} className="" />
+          <Bone className="h-2.5 rounded-full" />
+          <div className="space-y-1.5">
+            <Bone className="h-2.5 w-44 rounded-md" />
+            <Bone className="h-2.5 w-52 rounded-md" />
+          </div>
+          <div className="space-y-2">
+            {[0, 1, 2].map((j) => (
+              <div key={j} className="flex justify-between">
+                <Bone className={`h-2.5 rounded-md ${WIDTHS[j + 2]}`} />
+                <Bone className="h-2.5 w-12 rounded-md" />
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Bone className="h-8 w-32 rounded-xl" />
+            <Bone className="ml-auto h-8 w-8 rounded-xl" />
+            <Bone className="h-8 w-8 rounded-xl" />
+          </div>
+        </div>
       ))}
     </div>
   ),
@@ -360,11 +466,46 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
 
   notes: () => (
     <div className="space-y-3.5 px-4 pt-3">
+      <TitleRow sub right="h-10 w-10 rounded-xl" />
+      <div className="-mx-4 grid h-11 grid-cols-2 items-center border-b border-slate-200 px-4">
+        <Bone className="mx-auto h-3.5 w-10 rounded-md" />
+        <Bone className="mx-auto h-3.5 w-14 rounded-md" />
+      </div>
+      <div className="space-y-1.5">
+        {Array.from({ length: 8 }, (_, i) => (
+          <Bone key={i} className="h-12.5 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  ),
+
+  // Two totals in one card, then the days ahead in groups, each with its heading and sum.
+  bills: () => (
+    <div className="space-y-4 px-4 pt-3">
       <Title back sub />
-      <Bone className="h-10.5 rounded-xl" />
-      {[0, 1, 2, 3, 4].map((i) => (
-        <Bone key={i} className="h-18 rounded-2xl" />
+      <Bone className="h-19 rounded-3xl" />
+      {[2, 3].map((n, g) => (
+        <div key={g} className="space-y-1.5">
+          <div className="flex justify-between px-1">
+            <Bone className="h-2.5 w-20 rounded-md" />
+            <Bone className="h-2.5 w-14 rounded-md" />
+          </div>
+          <ListCard n={n} className="px-3.5 py-2.5" />
+        </div>
       ))}
+    </div>
+  ),
+
+  // The total, the four lines it is made of, then the assets written down.
+  worth: () => (
+    <div className="space-y-4 px-4 pt-3">
+      <TitleRow back right="h-11 w-24 rounded-xl" />
+      <Bone className="h-21 rounded-2xl" />
+      <ListCard n={4} icon="h-8 w-8 rounded-xl" lines={2} className="px-3.5 py-2.5" />
+      <div className="space-y-2">
+        <Bone className="h-3 w-24 rounded-md" />
+        <ListCard n={3} className="px-3.5 py-2.5" />
+      </div>
     </div>
   ),
 
@@ -372,19 +513,22 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
     <div className="space-y-4 px-4 pt-3">
       <Title back sub />
       <Tiles n={2} className="h-19 rounded-2xl" />
-      <ListCard n={6} lines={3} />
+      <ListCard n={6} lines={3} className="px-3.5 py-4" />
     </div>
   ),
 
   search: () => (
     <div className="space-y-3.5 px-4 pt-3">
-      <TitleRow back right="h-9 w-16 rounded-xl" />
+      <TitleRow back right="h-9 w-28 rounded-xl" />
+      <Bone className="h-10.5 rounded-xl" />
+      <Segment n={4} className="h-11 rounded-2xl" />
       <div className="flex gap-2">
-        <Bone className="h-10.5 flex-1 rounded-xl" />
-        <Bone className="h-10.5 w-11 rounded-xl" />
+        <Bone className="h-10 w-10 rounded-xl" />
+        <Bone className="h-10 flex-1 rounded-xl" />
+        <Bone className="h-10 w-10 rounded-xl" />
       </div>
       <div className="flex gap-1.5 overflow-hidden">
-        {["w-14", "w-16", "w-14", "w-18", "w-16", "w-14"].map((w, i) => (
+        {["w-20", "w-16", "w-14", "w-18", "w-16"].map((w, i) => (
           <Bone key={i} className={`h-7 shrink-0 rounded-full ${w}`} />
         ))}
       </div>
@@ -400,23 +544,45 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
 
   split: () => (
     <div className="space-y-4 px-4 pt-3">
-      <Title back />
-      <div className="space-y-1.5">
-        {["w-full", "w-full", "w-2/3"].map((w, i) => (
-          <Bone key={i} className={`h-3 rounded-md ${w}`} />
-        ))}
+      <div>
+        <Title back />
+        <div className="mt-1 space-y-1.5">
+          {["w-full", "w-full", "w-2/3"].map((w, i) => (
+            <Bone key={i} className={`h-3 rounded-md ${w}`} />
+          ))}
+        </div>
       </div>
       <div className="flex justify-center py-1">
-        <Bone className="h-14 w-44 rounded-2xl" />
+        <Bone className="h-12 w-44 rounded-2xl" />
       </div>
-      <ListCard n={4} icon="" className="px-4 py-3.5" />
+      <div className={`${CARD} divide-y divide-slate-100 overflow-hidden`}>
+        {["w-32", "w-28", "w-24", "w-28"].map((w, i) => (
+          <div key={i} className="flex items-center justify-between gap-3 px-4 py-3.5">
+            <Bone className="my-0.5 h-4 w-14 rounded-md" />
+            <Bone className={`my-0.5 h-4 rounded-md ${w}`} />
+          </div>
+        ))}
+      </div>
       <div className={`${CARD} space-y-3 p-4`}>
-        <Heading />
+        <div className="flex items-center justify-between">
+          <Heading />
+          <Bone className="h-8 w-32 rounded-xl" />
+        </div>
         <div className="flex gap-2">
           <Bone className="h-10.5 flex-1 rounded-xl" />
           <Bone className="h-10.5 w-11 rounded-xl" />
+          <Bone className="h-10.5 w-10 rounded-xl" />
+        </div>
+        <div className="flex items-center justify-between">
+          <Bone className="h-3 w-32 rounded-md" />
+          <Bone className="h-8 w-24 rounded-xl" />
+        </div>
+        <div className="flex items-center justify-between py-2.5">
+          <Bone className="h-4 w-40 rounded-md" />
+          <Bone className="h-4 w-16 rounded-md" />
         </div>
       </div>
+      <Bone className="h-12 rounded-2xl" />
     </div>
   ),
 
@@ -427,38 +593,54 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
       <Bone className="mx-1 h-3 w-48 rounded-md" />
       <div className={`${CARD} space-y-3 p-4`}>
         <Heading />
-        <div className="flex h-52 items-end gap-1.5">
+        <div className="flex h-44 items-end gap-1.5">
           {["h-1/2", "h-2/3", "h-2/5", "h-3/4", "h-1/2", "h-4/5", "h-3/5", "h-2/3", "h-1/3", "h-3/4", "h-1/2", "h-3/5"].map((h, i) => (
             <Bone key={i} className={`flex-1 rounded-t-md ${h}`} />
           ))}
         </div>
+        <Bone className="h-3 w-24 rounded-md" />
       </div>
       <Tiles n={2} className="h-18 rounded-2xl" />
+      <div className={`${CARD} space-y-3 p-4`}>
+        <Heading />
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="space-y-1.5">
+            <div className="flex justify-between">
+              <Bone className={`h-3 rounded-md ${WIDTHS[i]}`} />
+              <Bone className="h-3 w-20 rounded-md" />
+            </div>
+            <Bone className="h-2 rounded-full" />
+          </div>
+        ))}
+      </div>
     </div>
   ),
 
   zakat: () => (
     <div className="space-y-3.5 px-4 pt-3">
       <Title back />
-      <Bone className="h-32 rounded-3xl" />
+      <Bone className="h-36 rounded-3xl" />
       <div className={`${CARD} grid grid-cols-2 gap-1.5 p-1.5`}>
         <Bone className="h-10 rounded-2xl" />
         <Bone className="h-10 rounded-2xl" />
       </div>
-      <div className="space-y-2">
-        <Bone className="mx-1 h-2.5 w-24 rounded-md" />
-        <div className={`${CARD} divide-y divide-slate-100 overflow-hidden`}>
-          {Array.from({ length: 7 }, (_, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="space-y-1.5">
-                <Bone className={`h-3 rounded-md ${WIDTHS[i]}`} />
-                <Bone className="h-2.5 w-20 rounded-md" />
+      {[8, 1].map((n, g) => (
+        <div key={g} className="space-y-2">
+          <Bone className="mx-1 h-2.5 w-24 rounded-md" />
+          <div className={`${CARD} divide-y divide-slate-100 overflow-hidden`}>
+            {Array.from({ length: n }, (_, i) => (
+              <div key={i} className="flex items-center justify-between gap-3 px-4 py-3.5">
+                <div className="space-y-2">
+                  <Bone className={`h-3.5 rounded-md ${WIDTHS[i]}`} />
+                  <Bone className="h-2.5 w-24 rounded-md" />
+                </div>
+                <Bone className="h-8 w-32 rounded-lg" />
               </div>
-              <Bone className="h-8 w-32 rounded-lg" />
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      ))}
+      <Bone className="h-24 rounded-2xl" />
     </div>
   ),
 
@@ -480,10 +662,28 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
       </div>
     </div>
   ),
+  // The due form: no labels, the fields close together (entries/debt-edit, EditDebtForm).
+  "debt-form": () => (
+    <div className="flex flex-col gap-5 px-5 py-5">
+      <Bone className="h-7 w-40 rounded-lg" />
+      <div className="flex flex-col gap-2.5">
+        <Segment n={2} className="h-13 rounded-2xl" />
+        <Tiles n={2} className="h-14 rounded-2xl" />
+        <Bone className="h-14 rounded-2xl" />
+        <Tiles n={2} className="h-14 rounded-2xl" />
+        <Segment n={5} className="h-13 rounded-2xl" />
+        <div className="grid grid-cols-2 gap-2">
+          <Bone className="h-12 rounded-full" />
+          <Bone className="h-12 rounded-full" />
+        </div>
+      </div>
+    </div>
+  ),
+
 
   // AI chat: two round buttons around the title, a few messages, the box to type in.
   chat: () => (
-    <div className="flex h-full flex-col bg-shell">
+    <div className="flex h-full flex-col bg-shell pt-[env(safe-area-inset-top)]">
       <div className="flex shrink-0 items-center gap-1.5 px-4 pb-3 pt-4">
         <Bone className="h-11 w-11 shrink-0 rounded-full" />
         <div className="flex flex-1 flex-col items-center gap-1.5">
@@ -506,11 +706,13 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
           </div>
         </div>
         <div className="shrink-0 px-4 pb-9 pt-1">
-          <div className="card-shadow flex flex-col gap-3 rounded-2xl border border-line bg-card px-3 pb-3 pt-3.5">
-            <Bone className="mx-1.5 h-4 w-40 rounded-md" />
-            <div className="flex justify-between">
-              <Bone className="h-10 w-10 rounded-full" />
-              <Bone className="h-10 w-10 rounded-full" />
+          <div className="card-shadow flex flex-col gap-2.5 rounded-2xl border border-line bg-card px-3 pb-3 pt-3.5">
+            <Bone className="mx-1.5 my-1.5 h-4 w-40 rounded-md" />
+            <div className="flex items-center gap-2">
+              <Bone className="h-11 w-11 rounded-full" />
+              <div className="flex-1" />
+              <Bone className="h-11 w-11 rounded-full" />
+              <Bone className="h-12 w-12 rounded-full" />
             </div>
           </div>
         </div>
@@ -520,27 +722,38 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
 
   // Voice: back button and title, today's entries, then the big mic between two small buttons.
   voice: () => (
-    <div className="flex h-full flex-col bg-ai">
+    <div className="flex h-full flex-col bg-ai pt-[env(safe-area-inset-top)]">
       <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4">
         <Bone className="h-11 w-11 shrink-0 rounded-full" />
         <div className="flex flex-1 flex-col gap-1.5">
           <Bone className="h-3 w-24 rounded-md" />
           <Bone className="h-5 w-36 rounded-lg" />
         </div>
-        <Bone className="h-11 w-11 shrink-0 rounded-full" />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col justify-end px-4">
-        <div className="divide-y divide-slate-100 rounded-[22px] border border-line bg-white px-4">
+      <div className="flex min-h-0 flex-1 flex-col px-4">
+        <div className="shrink-0 divide-y divide-slate-100 rounded-[22px] border border-line bg-white px-4">
           {[0, 1, 2].map((i) => (
-            <Row key={i} i={i} icon="h-2.5 w-2.5 rounded-full" className="py-3.5" />
+            <Row key={i} i={i} icon="h-2.5 w-2.5 rounded-full" className="py-5" />
           ))}
         </div>
+        <div className="flex justify-between px-1 pt-3">
+          <Bone className="h-3.5 w-24 rounded-md" />
+          <Bone className="h-3.5 w-16 rounded-md" />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 py-3">
+          <Bone className="h-16 w-56 rounded-[18px]" />
+          <Bone className="h-7.5 w-12 rounded-md" />
+        </div>
       </div>
-      <div className="grid shrink-0 grid-cols-3 items-end px-6 pb-6 pt-6">
-        {["h-12 w-12", "h-23.5 w-23.5", "h-12 w-12"].map((size, i) => (
-          <div key={i} className="flex flex-col items-center gap-2">
+      <div className="grid shrink-0 grid-cols-3 items-end px-6 pb-6 pt-2">
+        {[
+          ["h-14 w-14", "gap-1.5"],
+          ["h-29.5 w-29.5", "gap-2"],
+          ["h-14 w-14", "gap-1.5"],
+        ].map(([size, gap], i) => (
+          <div key={i} className={`flex flex-col items-center ${gap}`}>
             <Bone className={`rounded-full ${size}`} />
-            <Bone className="h-2.5 w-14 rounded-md" />
+            <Bone className="h-3 w-14 rounded-md" />
           </div>
         ))}
       </div>

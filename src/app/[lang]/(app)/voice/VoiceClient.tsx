@@ -19,6 +19,7 @@ import { useSpeech } from "@/lib/useSpeech";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { cancelChatMessage } from "../chat-actions";
 import { undoSaved, type SettledStep } from "../entry-actions";
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 
 const bnTaka = (n: number, lang: Lang) => `৳ ${num(Math.round(Math.abs(n)), lang)}`;
 
@@ -55,7 +56,7 @@ interface SavedIds {
   settled?: SettledStep[];
 }
 
-export default function VoiceClient({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow[] }) {
+function VoiceView({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow[] }) {
   const router = useRouter();
   const catalog = useCatalog();
   const t = useT();
@@ -483,4 +484,15 @@ function EntryEditor({
       </div>
     </div>
   );
+}
+
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function VoiceClient(props: import("react").ComponentProps<typeof VoiceView>) {
+  useRememberScreen("voice", props);
+  return <VoiceView {...props} />;
+}
+
+/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
+export function VoiceRecall({ children }: { children: import("react").ReactNode }) {
+  return <Recall screen="voice" fallback={children} view={(props: import("react").ComponentProps<typeof VoiceView>) => <VoiceView {...props} />} />;
 }
