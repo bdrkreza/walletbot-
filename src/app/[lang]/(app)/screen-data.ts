@@ -46,6 +46,8 @@ import type SplitClient from "./split/SplitClient";
 import type VoiceClient from "./voice/VoiceClient";
 import type WorthClient from "./worth/WorthClient";
 import type ZakatClient from "./zakat/ZakatClient";
+import type PricesClient from "./prices/PricesClient";
+import type { Purchase } from "@/lib/prices";
 import type { Asset } from "./worth/WorthClient";
 import type YearClient from "./year/YearClient";
 
@@ -373,6 +375,26 @@ export async function zakatData(supabase: Db): Promise<Props<typeof ZakatClient>
   return { cash, owedToMe, iOwe };
 }
 
+/**
+ * The price book (/prices): every thing bought with a quantity, with its entry's amount and day,
+ * the last two years. `ready` is false while the table's migration hasn't run (nothing to show).
+ */
+export async function pricesData(supabase: Db): Promise<Props<typeof PricesClient>> {
+  const since = shiftMonth(currentMonth(), -24) + "-01";
+  const { data, error } = await supabase
+    .from("price_notes")
+    .select("item, qty, unit, transactions!inner(amount, occurred_on, note)")
+    .gte("transactions.occurred_on", since)
+    .limit(3000);
+  if (error) return { purchases: [], ready: !/price_notes/.test(error.message) };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const purchases: Purchase[] = (data ?? []).flatMap((r: any) => {
+    const tx = Array.isArray(r.transactions) ? r.transactions[0] : r.transactions;
+    return tx ? [{ item: r.item, qty: Number(r.qty), unit: r.unit, amount: Number(tx.amount), date: tx.occurred_on, note: tx.note ?? null }] : [];
+  });
+  return { purchases, ready: true };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -392,6 +414,7 @@ export const WARM_SCREENS = {
   voice: (db: Db, lang: Lang) => voiceData(db, lang),
   split: (db: Db) => splitData(db),
   zakat: (db: Db) => zakatData(db),
+  prices: (db: Db) => pricesData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

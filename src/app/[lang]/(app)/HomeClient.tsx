@@ -19,6 +19,7 @@ import {
   EyeOff,
   FileText,
   HandCoins,
+  ShoppingBasket,
   Landmark,
   LayoutGrid,
   MessageCircle,
@@ -114,6 +115,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("কিস্তি", "EMI"), icon: Landmark, tone: "bg-sky-50 text-sky-700", href: "/emi" },
   { label: t("রিপোর্ট", "Report"), icon: FileText, tone: "bg-rose-50 text-rose-600", href: "/report" },
   { label: t("যাকাত", "Zakat"), icon: HandCoins, tone: "bg-emerald-50 text-emerald-700", href: "/zakat" },
+  { label: t("বাজারদর", "Prices"), icon: ShoppingBasket, tone: "bg-lime-50 text-lime-700", href: "/prices" },
 ];
 
 /** How long a tap shows the main balance. */

@@ -9,6 +9,7 @@ import { nameIn, type Catalog } from "@/lib/categories";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { bn as num } from "@/lib/format";
+import { quantityLine } from "@/lib/prices";
 import type { Lang, T } from "@/lib/i18n";
 import { parseAmountInput } from "@/lib/budget";
 import { ENTRY_TYPES, type EntryType } from "@/lib/entry-types";
@@ -249,6 +250,10 @@ function VoiceView({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow
                         <p className="truncate text-[12px] text-[#5B6B63]">
                           {TYPE_LABEL(t)[e.type]}
                           {e.note ? ` · ${e.note}` : ""}
+                          {(() => {
+                            const q = quantityLine(e, t, (n) => num(n, lang), (n) => `৳ ${num(n, lang)}`);
+                            return q ? ` · ${q}` : "";
+                          })()}
                           {e.wallet ? ` · ${walletLabel(walletMeta(e.wallet), lang)}` : isDebt(e.type) ? ` · ${t("ওয়ালেটে নয়", "No wallet")}` : ""}
                         </p>
                       </div>

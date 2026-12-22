@@ -7,6 +7,7 @@ import { lowBalanceWarnings } from "@/lib/low-balance";
 import { ENTRY_TYPES } from "@/lib/entry-types";
 import type { ParsedEntry } from "@/lib/parse";
 import { planPaybacks } from "@/lib/paybacks";
+import { priceNote } from "@/lib/prices";
 import { tFor } from "@/lib/i18n";
 import { setDebtSettled, settleDebtPart, type SettledStep } from "@/app/[lang]/(app)/entry-actions";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -169,6 +170,16 @@ export async function POST(request: Request) {
       return fail();
     }
     saved.transactions = data.map((r) => r.id as string);
+    // One thing bought by weight or count: noted for the price book (lib/prices.ts), checked again
+    // here. The entry is saved either way; a note that fails (the migration not run yet) is only logged.
+    const notes = txEntries.flatMap((e, i) => {
+      const p = e.type === "expense" ? priceNote(e.item, e.qty, e.unit) : null;
+      return p && saved.transactions[i] ? [{ transaction_id: saved.transactions[i], ...p }] : [];
+    });
+    if (notes.length) {
+      const { error: noteError } = await supabase.from("price_notes").insert(notes);
+      if (noteError) console.error("price notes not saved", noteError.message);
+    }
   }
 
   // Then the dues money came back on (or was paid back on), as the dues screen settles them.

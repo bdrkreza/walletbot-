@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { ALL_CATEGORIES, BASE_CATALOG, type Catalog } from "./categories";
 import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
 import { tFor, type Lang } from "./i18n";
+import { isUnit, priceNote, UNITS, type Unit } from "./prices";
 
 import { ENTRY_TYPES, type EntryType } from "./entry-types";
 export { ENTRY_TYPES, isPayback, type EntryType } from "./entry-types";
@@ -17,6 +18,13 @@ export interface ParsedEntry {
   date: string; // YYYY-MM-DD
   /** Where the money went from / came into. Older saved cards may not have it. */
   wallet?: WalletId;
+  /**
+   * One thing bought by weight or count, for the price book (lib/prices.ts): its name, how much,
+   * and in what. Empty ("", 0, "") for anything else; older saved cards do not have them.
+   */
+  item?: string;
+  qty?: number;
+  unit?: Unit | "";
 }
 
 /** A question about the user's own money, answered from their records (lib/chat-answer.ts). */
@@ -123,6 +131,9 @@ ${CATEGORY_LIST}
   When the user names what they bought or paid for, the note lists those things in their own words, not a general word for them
   (e.g. "পাঙ্গাশ মাছ, কচু শাক, ভাত ৮০ টাকা" -> note "পাঙ্গাশ মাছ, কচু শাক, ভাত", not "খাবার"). Fix spelling, keep it under 80 characters.
   Several things with one amount for all of them are one entry for that amount, not one entry each.
+- item, qty, unit: for an expense that is one thing bought by weight or count with its own amount ("চাল ৫ কেজি ৪২০", "ডিম ২ হালি ১০০", "সয়াবিন তেল ২ লিটার ৩৮০", "৫০০ গ্রাম রসুন ৮০"):
+  item is the thing's plain Bangla name (চাল, মসুর ডাল, আলু, পেঁয়াজ, সয়াবিন তেল, ডিম, মুরগি, গরুর মাংস), qty the quantity, unit "kg", "g", "l", "ml", "pc", "dozen" or "hali" (হালি, 4).
+  Otherwise, and for several things with one amount, item "", qty 0, unit "".
   Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
   A <dues> block, when there is one, lists the user's open dues: when the message is about one of those people, write the name exactly as it is there.
@@ -172,8 +183,11 @@ const SCHEMA = {
           person: { type: ["string", "null"] },
           date: { type: "string" },
           wallet: { type: "string", enum: [...WALLET_IDS, "none"] },
+          item: { type: "string" },
+          qty: { type: "number" },
+          unit: { type: "string", enum: ["", ...Object.keys(UNITS)] },
         },
-        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet"],
+        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet", "item", "qty", "unit"],
         additionalProperties: false,
       },
     },
@@ -271,6 +285,11 @@ function clean(raw: string, catalog: Catalog): ParseResult {
         // A debt with no wallet ("none") was only written down: it moves no wallet's money.
         wallet: isWallet(e.wallet) ? e.wallet : e.type.startsWith("debt_") ? undefined : "cash",
         subcategory: catalog.validSub(e.category, e.subcategory),
+        // Kept only for one thing bought with a quantity that makes sense (lib/prices.ts).
+        ...(() => {
+          const p = e.type === "expense" ? priceNote(e.item, e.qty, e.unit) : null;
+          return p && isUnit(e.unit) ? { item: p.item, qty: e.qty, unit: e.unit } : { item: "", qty: 0, unit: "" as const };
+        })(),
       })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
     // Short, distinct, at most three: they are buttons, and each one sends a message.

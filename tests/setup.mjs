@@ -1,8 +1,12 @@
 // Lets `node --test` load the app's TypeScript as Next does: "@/x" is src/x, and an import
-// without an extension is the .ts or .tsx file of that name. Node strips the types itself.
-import { existsSync } from "node:fs";
-import { registerHooks } from "node:module";
+// without an extension is the .ts or .tsx file of that name. The project's TypeScript turns each
+// file into JavaScript (Node's own type stripping can't take everything the app uses, such as
+// parameter properties in lib/parse.ts).
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
 
+const ts = createRequire(import.meta.url)("typescript");
 const src = new URL("../src/", import.meta.url);
 
 registerHooks({
@@ -20,9 +24,13 @@ registerHooks({
     }
     return next(spec, context);
   },
-  // The app's files are ES modules: said here, so Node doesn't try them as CommonJS first and warn.
   load(url, context, next) {
-    if (url.startsWith("file:") && /\.tsx?$/.test(url)) return next(url, { ...context, format: "module-typescript" });
-    return next(url, context);
+    if (!url.startsWith("file:") || !/\.tsx?$/.test(url)) return next(url, context);
+    const file = fileURLToPath(url);
+    const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+      fileName: file,
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    });
+    return { format: "module", source: outputText, shortCircuit: true };
   },
 });
