@@ -45,7 +45,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   // Most screens open with the header at the top; THEME_SCRIPT and StatusBarColor set the rest.
-  themeColor: BARS.header[0],
+  // Two tags, one per phone mode, as installed apps whose navigation bar follows the phone's
+  // light or dark mode have them. The scripts give both the same colour: the app's own theme may
+  // differ from the phone's, and the status bar follows the app.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: BARS.header[0] },
+    { media: "(prefers-color-scheme: dark)", color: BARS.header[1] },
+  ],
   // The on-screen keyboard shrinks the page instead of covering it, so a text box at the bottom
   // (the AI chat's) sits right above the keyboard. Chrome on Android; Safari ignores it.
   interactiveWidget: "resizes-content",

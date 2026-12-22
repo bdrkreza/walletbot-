@@ -14,7 +14,7 @@ const isDark = (theme: string | null) =>
  * colour of the screen's top edge in that theme (lib/status-bar); in the installed app it starts
  * with the opening screen's colour, which components/AppSplash holds until it fades.
  */
-export const THEME_SCRIPT = `(function(){try{${BAR_SCRIPT}var k=${JSON.stringify(THEME_KEY)},d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)");function a(f){var t=localStorage.getItem(k);var on=t==="dark"||(t==="system"&&m.matches);d.classList.toggle("dark",on);var c=document.querySelector('meta[name="theme-color"]');if(c)c.setAttribute("content",f===1&&matchMedia("(display-mode: standalone)").matches?${JSON.stringify(SPLASH)}:b(on))}a(1);m.addEventListener("change",a);window.addEventListener("storage",function(e){if(e.key===k)a()})}catch(e){}})()`;
+export const THEME_SCRIPT = `(function(){try{${BAR_SCRIPT}var k=${JSON.stringify(THEME_KEY)},d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)");function a(f){var t=localStorage.getItem(k);var on=t==="dark"||(t==="system"&&m.matches);d.classList.toggle("dark",on);var v=f===1&&matchMedia("(display-mode: standalone)").matches?${JSON.stringify(SPLASH)}:b(on);document.querySelectorAll('meta[name="theme-color"]').forEach(function(c){c.setAttribute("content",v)})}a(1);m.addEventListener("change",a);window.addEventListener("storage",function(e){if(e.key===k)a()})}catch(e){}})()`;
 
 export function getTheme(): Theme {
   try {
