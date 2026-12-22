@@ -250,10 +250,36 @@ async function keepAssets(html) {
 async function keepPage(key, res) {
   try {
     const html = await res.text();
-    if (await keepAssets(html)) await (await caches.open(PAGES)).put(key, stamped(html, res));
+    if (!(await keepAssets(html))) return;
+    const cache = await caches.open(PAGES);
+    const before = await cache.match(key);
+    await cache.put(key, stamped(html, res));
+    const was = before && buildOf(await before.text());
+    const now = buildOf(html);
+    if (was && now && was !== now) await newBuild(key);
   } catch {
     // Not kept this time: the one kept before stays.
   }
+}
+
+/** The build a page is from, as Next writes it into the page ("b":"…"); null when it can't be told. */
+function buildOf(html) {
+  const found = html.match(/\\?"b\\?":\\?"([A-Za-z0-9_-]{6,})\\?"/);
+  return found ? found[1] : null;
+}
+
+/**
+ * A new version is out: every other kept page is of the old one, and opening one would show the
+ * old app and then load again, maybe more than once, as each page found the server newer. They go,
+ * and all are kept anew in the background (the login page stays: it is shown when signed out).
+ */
+async function newBuild(except) {
+  const cache = await caches.open(PAGES);
+  for (const req of await cache.keys()) {
+    if (req.url !== except && new URL(req.url).pathname !== "/login") await cache.delete(req);
+  }
+  await setMeta({ full: 0, core: 0 });
+  warmOnce({ full: true }).catch(() => {});
 }
 
 /** When the pages were last all kept (full), the core ones kept (core), and something saved (dirty). */
@@ -338,7 +364,8 @@ self.addEventListener("message", (event) => {
   if (data.type === "warm") {
     event.waitUntil(warmOnce({ full: !!data.full, core: !!data.core }));
   } else if (data.type === "forget") {
-    event.waitUntil(forget());
+    // Answered when done, for whoever waits on it (the update button, lib: UpdateNotice).
+    event.waitUntil(forget().finally(() => event.ports[0]?.postMessage("done")));
   } else if (data.type === "fresh?" && event.source) {
     // A page asks, once it is listening, whether it opened on a kept copy and the fresh one is in.
     const state = staleClients.get(event.source.id);
@@ -396,6 +423,9 @@ async function signedOut() {
 async function networkFirst(req, event) {
   const url = new URL(req.url);
   const key = url.origin + url.pathname;
+  // The fresh page being kept: the app is told it is in only once it is, so a reload Next makes
+  // then (as after a deploy) opens the new page and not the old copy again.
+  let keeping = Promise.resolve();
   const fresh = (async () => {
     const res = await fetch(req);
     const final = new URL(res.url);
@@ -405,7 +435,8 @@ async function networkFirst(req, event) {
       if (res.ok && !final.search) event.waitUntil(keepPage(url.origin + "/login", res.clone()));
     } else if (res.ok && !res.redirected && !url.search) {
       // Kept behind the page's answer, never holding it up: its files have to come first.
-      event.waitUntil(keepPage(key, res.clone()));
+      keeping = keepPage(key, res.clone());
+      event.waitUntil(keeping);
     }
     return res;
   })();
@@ -421,7 +452,8 @@ async function networkFirst(req, event) {
       if (url.pathname !== "/login") staleClients.set(id, false);
       event.waitUntil(
         fresh.then(
-          () => {
+          async () => {
+            await keeping;
             if (!staleClients.has(id)) return;
             staleClients.set(id, true);
             // Forget it after a while, so the list doesn't grow over a long day.

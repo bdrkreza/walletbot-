@@ -344,7 +344,10 @@ migration has run, as `queries.ts` does for optional columns.
   worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes. A page is kept only once its
   scripts and styles are (`keepPage`): each deploy names them anew, and a kept page without its
-  styles keeps Android's splash up until they come over the network. `public/sw.js` opens the same
+  styles keeps Android's splash up until they come over the network. A page kept from a newer build (`buildOf`, the
+  page's `"b"`) drops every other kept page and keeps them anew (`newBuild`), and the app hears a fresh page
+  is in only once it is kept, so a deploy never loads the old app again and again; the update button
+  has the worker forget the kept pages before it reloads. `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.
 - Security: RLS on every table; the service role only in server code after an explicit check;
   AI endpoints check the allowlist and `guardAi`; length limits on text columns; CSV export

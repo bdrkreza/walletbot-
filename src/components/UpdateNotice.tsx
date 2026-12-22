@@ -30,6 +30,18 @@ async function newerBuild(): Promise<string | null> {
   }
 }
 
+/** Asks the service worker to drop the pages it keeps, and waits until it has (a moment at most). */
+function forgetKeptPages(): Promise<void> {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return Promise.resolve();
+  return new Promise((done) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => done();
+    worker.postMessage({ type: "forget" }, [channel.port2]);
+    setTimeout(done, 2000);
+  });
+}
+
 /**
  * When a new version is deployed while the app is open (an installed app can stay open for days),
  * says so and offers to load it; after "Later", not again for that version. Production only: in development every reload is a "new build".
@@ -83,6 +95,10 @@ export default function UpdateNotice({ className = "" }: { className?: string })
     } catch {
       // No service worker, or it couldn't be fetched: the reload still brings the new pages.
     }
+    // The pages kept for offline use are of the old version: the reload would show one of them,
+    // then load again (and again) as it found the server newer. Gone first, the reload brings the
+    // new app in one go; they are kept anew in the background.
+    await forgetKeptPages();
     window.location.reload();
   };
 
