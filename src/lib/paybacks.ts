@@ -75,3 +75,19 @@ export function planPaybacks(open: DebtRow[], entries: ParsedEntry[], t: T): { s
   }
   return { steps };
 }
+
+/**
+ * Someone owes me and I owe them too: the two sides set against each other (`offsetDues`). As much
+ * as the smaller side is settled on both, oldest first, as two paybacks of that amount would; `left`
+ * is where it leaves us (above 0: they still owe me; below 0: I still owe them). `open` is the
+ * person's open dues, all under the one name.
+ */
+export function planOffset(open: DebtRow[], name: string, t: T): { amount: number; left: number; steps: PaybackStep[] } | { error: string } {
+  const sum = (dir: "lent" | "borrowed") => open.filter((d) => d.direction === dir).reduce((s, d) => s + cents(d.amount), 0);
+  const amount = Math.min(sum("lent"), sum("borrowed")) / 100;
+  if (amount <= 0) return { error: t(`${name}-এর সাথে দুদিকে খোলা হিসাব নেই: কাটাকাটির কিছু নেই।`, `Nothing is open both ways with ${name}: nothing to set off.`) };
+  const side = (type: "debt_back" | "debt_repaid"): ParsedEntry => ({ type, amount, person: name, category: "ধার", note: "", date: "" });
+  const plan = planPaybacks(open, [side("debt_back"), side("debt_repaid")], t);
+  if ("error" in plan) return plan;
+  return { amount, left: (sum("lent") - sum("borrowed")) / 100, steps: plan.steps };
+}
