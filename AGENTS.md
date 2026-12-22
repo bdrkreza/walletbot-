@@ -190,7 +190,9 @@ Next / Done / Search and Next moves on), `StatusBarColor.tsx`, `PullToRefresh.ts
 `ScrollMemory.tsx` (a screen comes back scrolled where it was left), `PrivacyBlur.tsx` (the app is
 blurred while away, so recent apps shows no balances). `BottomNav` moves between tabs
 with `replace`, so back from any tab goes to Home and back from Home leaves the app; tapping the
-open tab scrolls it to the top.
+open tab scrolls it to the top. The tapped button lights and breathes while its screen is on the way (`NavPending`, `useLinkStatus`),
+and `WarmScreens` prefetches every main screen's shell (`AHEAD`) a moment after the app opens, so a tap switches at
+once even on a slow network: a new main screen goes in that list.
 Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
 sideways to edit or delete; `onLongPress` opens the row's menu on press and hold or right-click), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
 `ContactButton.tsx` (names from the phone's contacts). The calendar and the year page turn their period by a sideways swipe

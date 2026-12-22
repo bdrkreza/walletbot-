@@ -1,10 +1,17 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { notKept, rememberHanded } from "@/lib/remembered-screens";
 
 /** The screens /api/warm can hand over (its list is WARM_SCREENS, app/[lang]/(app)/screen-data). */
 const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories", "chat", "voice", "split", "zakat"] as const;
+/**
+ * Screens fetched ahead (their shell: the frame and the kept view's place) on every app open,
+ * whether or not a button to them is on screen, so tapping one switches at once even on a slow
+ * network. The ones the bottom bar shows are fetched by their links already; these are the rest.
+ */
+const AHEAD = ["/", "/chat", "/voice", "/dashboard", "/budget", "/account", "/balance", "/dues", "/calendar", "/year", "/goals", "/search", "/notes", "/emi", "/split", "/recurring", "/categories", "/events", "/zakat", "/bills", "/worth"];
 /** Once per visit and account: the screens are kept from then on, as each is shown. */
 const ASKED_KEY = "walletbot:warmed";
 
@@ -14,6 +21,21 @@ const ASKED_KEY = "walletbot:warmed";
  * to one opens at once on its figures (lib/remembered-screens) instead of a loading shape.
  */
 export default function WarmScreens() {
+  const router = useRouter();
+  useEffect(() => {
+    // A little after opening, when idle, one at a time as the browser finds room.
+    const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 1));
+    const timer = window.setTimeout(
+      () =>
+        idle(() => {
+          if (!navigator.onLine) return;
+          for (const href of AHEAD) router.prefetch(href);
+        }),
+      2500,
+    );
+    return () => window.clearTimeout(timer);
+  }, [router]);
+
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
