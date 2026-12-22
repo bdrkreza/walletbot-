@@ -13,6 +13,7 @@ import { isWallet } from "@/lib/wallets";
 import { bn, money } from "@/lib/format";
 import { nameIn } from "@/lib/categories";
 import { conflictWith } from "@/lib/offline-conflict";
+import { priceNote } from "@/lib/prices";
 
 export interface ActionResult {
   ok: boolean;
@@ -62,6 +63,13 @@ export interface EntryInput {
    * on another phone is never undone by an older one arriving after it.
    */
   base?: string;
+  /**
+   * A new expense that is one thing bought with a quantity (from the shopping list): noted for the
+   * price book (lib/prices), against the entry's id, so only with `clientId`.
+   */
+  item?: string;
+  qty?: number;
+  unit?: string;
 }
 
 /** A `base` time as sent by a phone, or null for anything else. */
@@ -178,8 +186,14 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
   }
 
   const { error } = await writeTx({ ...row, ...newId(input.clientId), source: "text" }, (v) => supabase.from("transactions").insert(v));
-  if (alreadySaved(error)) return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved") };
-  if (error) return failed(t);
+  if (error && !alreadySaved(error)) return failed(t);
+  // One thing bought with a quantity: noted for the price book. The entry stands either way.
+  const bought = kind === "expense" && newId(input.clientId).id ? priceNote(input.item, input.qty, input.unit) : null;
+  if (bought) {
+    const { error: noteError } = await supabase.from("price_notes").upsert({ transaction_id: input.clientId, ...bought }, { onConflict: "transaction_id", ignoreDuplicates: true });
+    if (noteError) console.error("price note not saved", noteError.message);
+  }
+  if (error) return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved") };
   refreshAll();
   return { ok: true, message: t("নতুন হিসাব সংরক্ষিত হয়েছে", "Entry saved"), warning: await warn() };
 }

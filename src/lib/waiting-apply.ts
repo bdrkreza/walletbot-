@@ -11,6 +11,9 @@ import type { AssetInput } from "@/app/[lang]/(app)/worth/actions";
 import type { DepositInput } from "@/app/[lang]/(app)/deposits/actions";
 import type { ChallengeInput } from "@/app/[lang]/(app)/challenges/actions";
 import { isChallengeKind, type Challenge } from "./challenges";
+import type { ShoppingInput } from "@/app/[lang]/(app)/shopping/actions";
+import { isUnit } from "./prices";
+import type { ShoppingItem } from "./shopping";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth } from "./format";
 import type { Installment } from "./installments";
@@ -264,6 +267,42 @@ export function applyChallenges<P extends { challenges: Challenge[] }>(p: P, ite
     };
   }
   if ((a = argsOf(item, "deleteChallenge"))) return { ...p, challenges: without(p.challenges, a[0]) };
+  return p;
+}
+
+/** A thing added to the shopping list, changed, ticked, deleted or cleared on this phone (/shopping). */
+export function applyShopping<P extends { items: ShoppingItem[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveShoppingItem");
+  if (a) {
+    const x = a[0] as ShoppingInput;
+    const id = keyOf(x);
+    if (!id || !x.name) return p;
+    const qty = x.qty == null ? null : Number(x.qty);
+    return {
+      ...p,
+      items: upsert(p.items, id, (old) => ({
+        id,
+        name: x.name,
+        qty,
+        unit: qty !== null && isUnit(x.unit) ? x.unit : null,
+        done: old?.done ?? false,
+        amount: old?.amount ?? null,
+        tx: old?.tx ?? null,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "setBought"))) {
+    const [id, done, amount, tx] = a as [string, boolean, number | null, string | null];
+    return {
+      ...p,
+      items: upsert(p.items, id, (old) => (old ? { ...old, done, amount: done ? (amount ?? null) : null, tx: done ? (tx ?? null) : null } : null)),
+    };
+  }
+  if ((a = argsOf(item, "deleteShoppingItem"))) return { ...p, items: without(p.items, a[0]) };
+  if ((a = argsOf(item, "clearBought"))) {
+    const ids = new Set(a[0] as string[]);
+    return p.items.some((i) => i.done && ids.has(i.id)) ? { ...p, items: p.items.filter((i) => !(i.done && ids.has(i.id))) } : p;
+  }
   return p;
 }
 

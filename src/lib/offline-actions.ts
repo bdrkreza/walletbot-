@@ -7,10 +7,11 @@ import { setWalletBalances } from "@/app/[lang]/(app)/wallet-actions";
 import { deleteAsset, saveAsset } from "@/app/[lang]/(app)/worth/actions";
 import { deleteDeposit, saveDeposit } from "@/app/[lang]/(app)/deposits/actions";
 import { deleteChallenge, markWeek, saveChallenge } from "@/app/[lang]/(app)/challenges/actions";
+import { clearBought, deleteShoppingItem, saveShoppingItem, setBought } from "@/app/[lang]/(app)/shopping/actions";
 
 /**
  * The changes on the other screens (budgets, salary, wallets' balances, repeating entries, goals,
- * installments, occasions, assets, savings schemes, challenges) that can be made without a connection: kept on the phone as
+ * installments, occasions, assets, savings schemes, challenges, the shopping list) that can be made without a connection: kept on the phone as
  * an "action" item (lib/offline-queue) with the action's name and what it was given, and made once
  * back online, by the app (components/OfflineSync) or the service worker (/api/offline-sync). Each
  * checks what it is given again, as always.
@@ -43,12 +44,16 @@ export const OFFLINE_ACTIONS = {
   saveChallenge,
   markWeek,
   deleteChallenge,
+  saveShoppingItem,
+  setBought,
+  deleteShoppingItem,
+  clearBought,
 };
 
 export type OfflineActionName = keyof typeof OFFLINE_ACTIONS;
 
 /** Those that add something new: their first argument gets the phone-made id. */
-export const CREATES: ReadonlySet<OfflineActionName> = new Set(["saveRecurring", "saveGoal", "saveInstallment", "saveEvent", "saveAsset", "saveDeposit", "saveChallenge"]);
+export const CREATES: ReadonlySet<OfflineActionName> = new Set(["saveRecurring", "saveGoal", "saveInstallment", "saveEvent", "saveAsset", "saveDeposit", "saveChallenge", "saveShoppingItem"]);
 
 /** The action of that name, or null for anything else (a name from the phone is checked). */
 export function offlineAction(name: unknown): ((...args: unknown[]) => Promise<{ ok: boolean; message: string; retry?: boolean; conflict?: boolean }>) | null {
