@@ -50,6 +50,9 @@ import type PricesClient from "./prices/PricesClient";
 import type DepositsClient from "./deposits/DepositsClient";
 import { catOf } from "@/lib/category-stats";
 import type ChallengesClient from "./challenges/ChallengesClient";
+import type ShoppingClient from "./shopping/ShoppingClient";
+import { unitPrices, type ShoppingItem } from "@/lib/shopping";
+import { isUnit } from "@/lib/prices";
 import { isChallengeKind, type Challenge, type DaySpend } from "@/lib/challenges";
 import { isDepositKind, type Deposit, type Payout } from "@/lib/deposits";
 import type { Purchase } from "@/lib/prices";
@@ -476,6 +479,28 @@ export async function challengesData(supabase: Db): Promise<Props<typeof Challen
   return { challenges, spend: [...sums.values()], since: (first.data?.occurred_on as string | undefined) ?? null, today, missing: !!listed.error };
 }
 
+/**
+ * The shopping list (/shopping): its things, oldest first, and what a unit of each thing bought
+ * before last cost, for the estimates. `missing` while the table's migration hasn't run.
+ */
+export async function shoppingData(supabase: Db): Promise<Props<typeof ShoppingClient>> {
+  const [listed, book] = await Promise.all([
+    supabase.from("shopping_items").select("id, name, qty, unit, done, amount, tx").order("created_at").limit(500),
+    pricesData(supabase),
+  ]);
+  if (listed.error && !missingTable(listed.error)) throw new Error(listed.error.message);
+  const items: ShoppingItem[] = (listed.data ?? []).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    qty: r.qty === null ? null : Number(r.qty),
+    unit: isUnit(r.unit) ? r.unit : null,
+    done: !!r.done,
+    amount: r.amount === null ? null : Number(r.amount),
+    tx: (r.tx as string | null) ?? null,
+  }));
+  return { items, prices: unitPrices(book.purchases), today: todayDhaka(), missing: !!listed.error };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -498,6 +523,7 @@ export const WARM_SCREENS = {
   prices: (db: Db) => pricesData(db),
   deposits: (db: Db) => depositsData(db),
   challenges: (db: Db) => challengesData(db),
+  shopping: (db: Db) => shoppingData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;
