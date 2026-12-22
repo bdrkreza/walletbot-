@@ -29,8 +29,11 @@ export type Bar = keyof typeof BARS;
  * The installed app's opening screen, light theme or dark: Android's own splash, which takes the
  * manifest's one colour (app/manifest.ts), and the app's that follows it in the same place
  * (components/AppSplash, .app-splash in globals.css). The status bar wears it while that shows.
+ * Light, the app's background: under Android's splash the phone's button bar stays white in light
+ * mode whatever colour this is, so a dark one only put a dark screen over a white bar. In the dark
+ * theme the splash fades into the dark app instead.
  */
-export const SPLASH = "#121b18";
+export const SPLASH = "#f4f7f6";
 
 /** Screens whose top is not the header. Every other screen has it. */
 export const PATH_BARS: Record<string, Bar> = {
