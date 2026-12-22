@@ -35,7 +35,7 @@ Features (route → what it does):
 
 | Route | Feature |
 | --- | --- |
-| `/` | Home: month's entries grouped by category, wallet balances, dues reminders, unusual spending, quick actions, add-entry sheet (`/?add=expense` / `/?add=income`) |
+| `/` | Home: month's entries grouped by category, wallet balances, dues reminders, unusual spending, the week's advice (`InsightCard`: a few lines on how the week went, worked out by `lib/insights.ts` and worded by the AI, `lib/insight-make.ts`; asked of `/api/insights` once a week when none is kept, made on Friday night by the cron with a push), quick actions, add-entry sheet (`/?add=expense` / `/?add=income`) |
 | `/chat`, `/voice` | AI chat (type, voice, receipt photo, shared SMS via `share_target`); voice-only screen |
 | `/dashboard`, `/calendar`, `/year` | Analytics, a calendar of spending, the year at a glance |
 | `/budget`, `/events` | Monthly and category budgets; budgets for occasions (Eid, a wedding, a trip) |
@@ -81,7 +81,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`) and savings schemes (`deposits.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`) and the week's advice (`insights.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -100,6 +100,7 @@ src/
       push/                   save or remove this phone's push subscription
       cron/reminder/          nightly push (nothing written today; repeating expenses due tomorrow; the month's summary on its last night); needs CRON_SECRET, uses the service role
       version/                deployed build, for the update notice
+      insights/               this week's advice, made once and kept (AI through `guardAi`, else the figures alone)
       warm/                   the main screens' figures, handed over once after login (WarmScreens)
       offline-sync/           entries saved offline, sent by the service worker (Background Sync)
     auth/                     callback (OAuth), confirm (email links), signout
@@ -221,6 +222,7 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 - `user_settings` (monthly budget, salary), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`), `installments`, `event_budgets`.
 - `price_notes` (one per entry that is one thing bought with a quantity: `item`, `qty` and `unit` in a base unit,
   kg, l or pc; the price is the entry's amount over `qty`, read with the entry, so it follows edits and goes with deletes).
+- `insights` (the week's advice: one per account per week, `week` its Saturday; `lines`, the figures it was made from in `facts`, `by_ai`).
 - `transactions.receipt_path`: where the receipt's photo is in the private storage bucket `receipts` (`<user id>/<entry id>.jpg`; own folder only).
 - `deleted_rows` (notes of deleted `transactions` and `categories`, for the phone's copy; read only).
   `transactions.updated_at` and `categories.updated_at` are kept by triggers, never set by the app.

@@ -78,6 +78,7 @@ import { deleteEntries, moveEntries } from "./entry-actions";
 import { useScrollShrink } from "@/lib/use-scroll-shrink";
 import { useLocalEntries } from "@/lib/use-local-entries";
 import WaitingBadge from "@/components/WaitingBadge";
+import InsightCard from "@/components/InsightCard";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyHome } from "@/lib/waiting-apply";
@@ -149,6 +150,7 @@ function HomeView({
   unusual,
   lastMonth = null,
   budget = null,
+  insight = null,
   month,
 }: {
   rows: TxRow[];
@@ -167,6 +169,8 @@ function HomeView({
   lastMonth?: MonthSummary | null;
   /** The month's budget, when one is set (current month only). */
   budget?: number | null;
+  /** This week's advice (current month only); `lines` null when not made yet, so the card asks for it. */
+  insight?: { week: string; lines: string[] | null } | null;
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
 }) {
@@ -654,6 +658,8 @@ function HomeView({
           <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-emerald-500" />
         </Link>
       )}
+
+      <InsightCard insight={insight} />
 
       {/* Categories spent far more than usual this week */}
       {unusual.length > 0 && (

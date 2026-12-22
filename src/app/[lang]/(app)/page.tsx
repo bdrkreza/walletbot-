@@ -7,6 +7,8 @@ import { currentMonth, isMonth, monthRange, shiftMonth, todayDhaka } from "@/lib
 import { monthSummary, SUMMARY_DAYS } from "@/lib/month-summary";
 import { getOpenDebts, getSettings, getTransactions, getTransactionsBetween, getTransfersBetween, getWalletTotals, NO_WALLET_STATE } from "@/lib/queries";
 import { UNUSUAL_DAYS, unusualSpending } from "@/lib/unusual";
+import { weekOf } from "@/lib/insights";
+import { getLang } from "@/lib/i18n-server";
 import HomeClient, { HomeRecall } from "./HomeClient";
 
 type Params = Promise<{ m?: string }>;
@@ -40,7 +42,7 @@ async function Home({ searchParams }: { searchParams: Params }) {
   const today = todayDhaka();
   // In a new month's first days, the month just ended is summed up (with the one before it, to compare).
   const last = thisMonth && Number(today.slice(8)) <= SUMMARY_DAYS ? shiftMonth(month, -1) : null;
-  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings] = await Promise.all([
+  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings, insight, lang] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),
     getTransfersBetween(supabase, ...monthRange(month)),
@@ -52,6 +54,16 @@ async function Home({ searchParams }: { searchParams: Params }) {
     last ? getTransactions(supabase, shiftMonth(last, -1)) : [],
     // The month's budget, for what can still be spent today.
     thisMonth ? getSettings(supabase) : null,
+    // This week's advice, when it has been made (else Home asks for it: /api/insights).
+    thisMonth
+      ? supabase
+          .from("insights")
+          .select("week, lang, lines")
+          .eq("week", weekOf(today))
+          .maybeSingle()
+          .then(({ data }) => data as { week: string; lang: string; lines: string[] } | null)
+      : null,
+    getLang(),
   ]);
   const unusual = unusualSpending(recent, today);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
@@ -75,6 +87,7 @@ async function Home({ searchParams }: { searchParams: Params }) {
       unusual={unusual}
       lastMonth={last ? monthSummary(last, lastRows, beforeRows) : null}
       budget={settings?.monthlyBudget ?? null}
+      insight={thisMonth ? (insight && insight.lang === lang ? { week: insight.week, lines: insight.lines } : { week: weekOf(today), lines: null }) : null}
       month={thisMonth ? null : month}
     />
   );
