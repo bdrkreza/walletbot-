@@ -21,13 +21,15 @@ export default function manifest(): MetadataRoute.Manifest {
     // starting a second window of it.
     launch_handler: { client_mode: ["navigate-existing", "auto"] },
     // The splash screen's one colour, light and dark theme alike, and the app's own opening screen
-    // continues in it (SPLASH). Light: once the app runs, the phone's button bar follows the app's
-    // theme by itself, while under Android's splash it stays white in light mode, so a dark colour
-    // here only put a dark screen over a white bar. The status bar is set per screen through
-    // <meta name="theme-color"> (lib/status-bar). No dark_background_color: Chrome reads none yet,
-    // and were it to, the splash would go from dark to the light opening screen with a jump.
+    // continues in it (SPLASH). Light: under Android's splash the phone's button bar stays white in
+    // light mode, so a dark colour here only put a dark screen over a white bar.
+    // No theme_color: Chrome paints the installed app's button bar from it, one colour for both
+    // themes (chrome://webapks; two <meta name="theme-color"> per phone mode changed nothing, 0.36.3),
+    // so a light one left a white bar under the dark theme and a dark one a black bar under the light.
+    // Without it the bar is left to the phone's own light or dark mode. The status bar is set per
+    // screen through <meta name="theme-color"> (lib/status-bar). No dark_background_color: Chrome
+    // reads none yet, and were it to, the splash would go from dark to the light opening screen.
     background_color: SPLASH,
-    theme_color: SPLASH,
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
