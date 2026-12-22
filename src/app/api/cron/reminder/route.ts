@@ -7,6 +7,7 @@ import { billEvent, monthEvent, reminderEvent } from "@/lib/notifications";
 import { nameIn } from "@/lib/categories";
 import { isPushEndpoint } from "@/lib/push-hosts";
 import { TOMBSTONE_DAYS } from "@/lib/sync-config";
+import { AI_TIMING_DAYS } from "@/lib/ai-timing";
 
 /**
  * The nightly reminder (Vercel Cron, 22:00 Dhaka): a push to every phone whose owner has written
@@ -52,6 +53,13 @@ export async function GET(request: Request) {
     .delete()
     .lt("deleted_at", new Date(Date.now() - TOMBSTONE_DAYS * 86_400_000).toISOString())
     .then(({ error: e }) => e && console.error("clearing old deleted-row notes failed", e.message));
+
+  // The AI chat's answer times (Account → AI-র গতি): a month is enough to see how it goes.
+  await admin
+    .from("ai_timings")
+    .delete()
+    .lt("at", new Date(Date.now() - AI_TIMING_DAYS * 86_400_000).toISOString())
+    .then(({ error: e }) => e && console.error("clearing old AI timings failed", e.message));
 
   const { data: all, error } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth, lang");
   if (error) return NextResponse.json({ error: "could not read subscriptions" }, { status: 500 });

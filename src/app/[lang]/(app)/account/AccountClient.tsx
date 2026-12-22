@@ -79,6 +79,7 @@ import { signOutOtherDevices } from "../device-actions";
 import { deviceKey, type DeviceInfo } from "@/lib/devices";
 import { noticeTime } from "@/lib/notifications";
 import { setLanguage, updateName } from "./actions";
+import AiSpeedSection from "./AiSpeed";
 import { removeRecoveryEmail, sendRecoveryCode, verifyRecoveryCode } from "./recovery-actions";
 import type { Lang } from "@/lib/i18n";
 import { focusOnOpen } from "@/lib/focus";
@@ -338,6 +339,8 @@ function AccountView({
       <NavSettings />
 
       <LanguagePicker />
+
+      <AiSpeedSection />
 
       <form autoComplete="off"
         action="/auth/signout"
