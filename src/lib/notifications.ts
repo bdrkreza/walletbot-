@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight" | "warranty";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -65,6 +65,16 @@ export const depositEvent = (date: string, name: string, what: string, count: nu
   key: `deposit:${date}`,
   kind: "deposit",
   data: { date, name, what, count, total },
+});
+
+/**
+ * Warranties running out (made by /api/cron/reminder): "month" a month before, "tomorrow" the
+ * night before. `name` is the first one's; once per account per night.
+ */
+export const warrantyEvent = (date: string, name: string, stage: "month" | "tomorrow", count: number): NoticeEvent => ({
+  key: `warranty:${date}`,
+  kind: "warranty",
+  data: { name, stage, count },
 });
 
 /** The week's advice (made on Friday night by /api/cron/reminder): its first line goes in the bell. */
@@ -178,6 +188,16 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         href: "/",
         tone: "emerald",
       };
+    case "warranty": {
+      const more = num(d.count) - 1;
+      const name = `${str(d.name)}${more > 0 ? t(` ও আরো ${bn(more, lang)}টি`, ` and ${more} more`) : ""}`;
+      return {
+        title: d.stage === "tomorrow" ? t(`${name}: ওয়ারেন্টি কাল শেষ`, `${name}: warranty ends tomorrow`) : t(`${name}: ওয়ারেন্টি এক মাস পরে শেষ`, `${name}: warranty ends in a month`),
+        body: t("কোনো সমস্যা থাকলে ওয়ারেন্টি থাকতেই সারিয়ে নিন", "Anything wrong? Get it fixed while it's covered"),
+        href: "/warranty",
+        tone: "amber",
+      };
+    }
     case "login":
       return {
         title: t("নতুন ফোনে লগইন হয়েছে", "Signed in on a new phone"),

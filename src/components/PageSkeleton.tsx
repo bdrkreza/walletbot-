@@ -36,6 +36,7 @@ export type SkeletonVariant =
   | "family"
   | "review"
   | "loan"
+  | "warranty"
   | "form"
   | "debt-form"
   | "chat"
@@ -644,6 +645,28 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
         ))}
       </div>
       <Bone className="h-20 rounded-2xl" />
+    </div>
+  ),
+
+  warranty: () => (
+    <div className="space-y-4 px-4 pt-3">
+      <TitleRow back sub right="h-11 w-24 rounded-xl" />
+      <div className="grid grid-cols-3 gap-2">
+        {[0, 1, 2].map((i) => (
+          <Bone key={i} className="h-16 rounded-2xl" />
+        ))}
+      </div>
+      <div className={`${CARD} divide-y divide-slate-100 overflow-hidden`}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-2 px-4 py-3">
+            <div className="flex justify-between">
+              <Bone className={`h-3.5 rounded-md ${WIDTHS[i]}`} />
+              <Bone className="h-3.5 w-16 rounded-md" />
+            </div>
+            <Bone className="h-1.5 rounded-full" />
+          </div>
+        ))}
+      </div>
     </div>
   ),
 

@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent } from "@/lib/notifications";
+import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent, warrantyEvent } from "@/lib/notifications";
+import { noticeTonight } from "@/lib/warranty";
 import { weekOf, type SpendRow } from "@/lib/insights";
 import { makeInsight } from "@/lib/insight-make";
 import { nameIn } from "@/lib/categories";
@@ -203,6 +204,47 @@ export async function GET(request: Request) {
         const event = depositEvent(tomorrow, x.name, x.what, x.count, x.total);
         const view = noticeView({ id: "", kind: "deposit", data: event.data, at: "", read: false }, lang);
         const payload = JSON.stringify({ title: view.title, body: view.body, url: "/deposits", tag: "deposits-tomorrow" });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
+
+  // A warranty running out: a month before, and the night before, so anything wrong is fixed
+  // while it is covered. Once per account per night; a failure only skips it.
+  {
+    const today = todayDhaka();
+    const { data: rows, error: wError } = await admin.from("warranties").select("user_id, name, bought_on, months").in("user_id", users);
+    if (wError) console.error("reading warranties failed", wError.message);
+    const due = new Map<string, { name: string; stage: "month" | "tomorrow"; count: number }>();
+    for (const r of rows ?? []) {
+      const stage = noticeTonight({ bought: r.bought_on, months: Number(r.months) }, today);
+      if (!stage) continue;
+      const x = due.get(r.user_id);
+      // The one ending tomorrow is named first.
+      if (!x || (stage === "tomorrow" && x.stage === "month")) due.set(r.user_id, { name: r.name, stage, count: (x?.count ?? 0) + 1 });
+      else x.count++;
+    }
+    if (due.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...due].map(([user_id, x]) => ({ ...warrantyEvent(today, x.name, x.stage, x.count), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving warranty notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => due.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const x = due.get(s.user_id)!;
+        const event = warrantyEvent(today, x.name, x.stage, x.count);
+        const view = noticeView({ id: "", kind: "warranty", data: event.data, at: "", read: false }, lang);
+        const payload = JSON.stringify({ title: view.title, body: view.body, url: "/warranty", tag: "warranty" });
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
         } catch (e) {
