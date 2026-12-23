@@ -61,6 +61,8 @@ import type WarrantyClient from "./warranty/WarrantyClient";
 import { isMetal, readRates, zakatMetals, type MetalRates } from "@/lib/gold";
 import type { Warranty } from "@/lib/warranty";
 import type WishlistClient from "./wishlist/WishlistClient";
+import type PowerClient from "./power/PowerClient";
+import type { Reading } from "@/lib/power";
 import type { Wish, WishState } from "@/lib/wishlist";
 import { findRestock, RESTOCK_DAYS, type Restock, type RestockRow } from "@/lib/restock";
 import type { LedgerEntry } from "@/lib/ledger";
@@ -703,6 +705,32 @@ export async function wishlistData(supabase: Db): Promise<Props<typeof WishlistC
   return { wishes, today, missing: !!error };
 }
 
+/**
+ * The electricity bill (/power): the meter readings of the last 400 days, and what was written as
+ * electricity (Bills → Electricity) in each of the last 12 months. `missing` while the readings'
+ * table hasn't been made.
+ */
+export async function powerData(supabase: Db): Promise<Props<typeof PowerClient>> {
+  const today = todayDhaka();
+  const first = shiftMonth(today.slice(0, 7), -11);
+  const [listed, bills] = await Promise.all([
+    supabase.from("meter_readings").select("id, read_on, reading").gte("read_on", addDays(today, -400)).order("read_on"),
+    supabase.from("transactions").select("occurred_on, amount").eq("kind", "expense").eq("subcategory", "electricity").gte("occurred_on", `${first}-01`).lte("occurred_on", today).limit(2000),
+  ]);
+  if (listed.error && !missingTable(listed.error)) throw new Error(listed.error.message);
+  const readings: Reading[] = (listed.data ?? []).map((r) => ({ id: r.id as string, on: r.read_on as string, reading: Number(r.reading) }));
+  const sums = new Map<string, number>();
+  for (const r of bills.data ?? []) {
+    const m = String(r.occurred_on).slice(0, 7);
+    sums.set(m, (sums.get(m) ?? 0) + Number(r.amount));
+  }
+  const spent = Array.from({ length: 12 }, (_, i) => {
+    const month = shiftMonth(first, i);
+    return { month, amount: Math.round(sums.get(month) ?? 0) };
+  });
+  return { readings, spent, today, missing: !!listed.error };
+}
+
 export async function familyData(supabase: Db): Promise<Props<typeof FamilyClient>> {
   const { data: auth } = await supabase.auth.getClaims();
   const me = (auth?.claims?.sub as string | undefined) ?? "";
@@ -766,6 +794,7 @@ export const WARM_SCREENS = {
   family: (db: Db) => familyData(db),
   warranty: (db: Db) => warrantyData(db),
   wishlist: (db: Db) => wishlistData(db),
+  power: (db: Db) => powerData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

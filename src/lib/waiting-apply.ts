@@ -21,6 +21,8 @@ import type { LedgerEntry } from "./ledger";
 import type { WarrantyInput } from "@/app/[lang]/(app)/warranty/actions";
 import type { Warranty } from "./warranty";
 import type { WishInput } from "@/app/[lang]/(app)/wishlist/actions";
+import type { ReadingInput } from "@/app/[lang]/(app)/power/actions";
+import type { Reading } from "./power";
 import type { Wish, WishState } from "./wishlist";
 import { todayDhaka } from "./format";
 import { isMetal, readRates, type Metal, type MetalRates } from "./gold";
@@ -303,6 +305,19 @@ export function applyWarranties<P extends { warranties: Warranty[] }>(p: P, item
     };
   }
   if ((a = argsOf(item, "deleteWarranty"))) return { ...p, warranties: without(p.warranties, a[0]) };
+  return p;
+}
+
+/** A meter reading written or deleted on this phone (/power); one a day, the latest kept. */
+export function applyPower<P extends { readings: Reading[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveReading");
+  if (a) {
+    const x = a[0] as ReadingInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    return { ...p, readings: [...p.readings.filter((r) => r.on !== x.on && r.id !== id), { id, on: x.on, reading: Number(x.reading) }] };
+  }
+  if ((a = argsOf(item, "deleteReading"))) return { ...p, readings: without(p.readings, a[0]) };
   return p;
 }
 

@@ -77,6 +77,8 @@ export function forgetScreens() {
     localStorage.removeItem("walletbot:fx-rates");
     // Bills put away as not repeating: their keys hold the notes written (lib/repeats).
     localStorage.removeItem("walletbot:repeats-hidden");
+    // The electricity screen's load, rent and rates (/power).
+    localStorage.removeItem("walletbot:power");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith(PREFIX)) localStorage.removeItem(key);
