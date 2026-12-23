@@ -32,6 +32,7 @@ const COLUMNS = {
   remittances: "id, sender, currency, fx_amount, rate, incentive, received_on, wallet, tx, created_at",
   warranties: "id, name, bought_on, months, seller, amount, note, tx, created_at",
   price_notes: "transaction_id, item, qty, unit, created_at",
+  wishes: "id, name, amount, note, since, until, state, decided_on, created_at",
   metal_rates: "rates, set_on",
 } as const;
 
@@ -164,6 +165,7 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
     ["event_budgets", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "event_budgets")],
     ["deposits", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "deposits")],
     ["challenges", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "challenges")],
+    ["wishes", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "wishes")],
     // The entry an item, a remittance or a warranty was written with is pointed at under its new id.
     [
       "shopping_items",

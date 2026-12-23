@@ -60,6 +60,8 @@ import type FamilyClient from "./family/FamilyClient";
 import type WarrantyClient from "./warranty/WarrantyClient";
 import { isMetal, readRates, zakatMetals, type MetalRates } from "@/lib/gold";
 import type { Warranty } from "@/lib/warranty";
+import type WishlistClient from "./wishlist/WishlistClient";
+import type { Wish, WishState } from "@/lib/wishlist";
 import type { LedgerEntry } from "@/lib/ledger";
 import type { Remittance } from "@/lib/remittance";
 import { incomeYearOf, rulesFor, schemeInvestment } from "@/lib/tax";
@@ -657,6 +659,24 @@ export async function warrantyData(supabase: Db): Promise<Omit<Props<typeof Warr
   return { warranties, today, missing: !!error };
 }
 
+/** The wish list (/wishlist). `missing` while the table's migration hasn't run. */
+export async function wishlistData(supabase: Db): Promise<Props<typeof WishlistClient>> {
+  const today = todayDhaka();
+  const { data, error } = await supabase.from("wishes").select("id, name, amount, note, since, until, state, decided_on").order("until", { ascending: true });
+  if (error && !missingTable(error)) throw new Error(error.message);
+  const wishes: Wish[] = (data ?? []).map((w) => ({
+    id: w.id as string,
+    name: w.name as string,
+    amount: Number(w.amount),
+    note: (w.note as string | null) ?? null,
+    since: w.since as string,
+    until: w.until as string,
+    state: w.state as WishState,
+    decided: (w.decided_on as string | null) ?? null,
+  }));
+  return { wishes, today, missing: !!error };
+}
+
 export async function familyData(supabase: Db): Promise<Props<typeof FamilyClient>> {
   const { data: auth } = await supabase.auth.getClaims();
   const me = (auth?.claims?.sub as string | undefined) ?? "";
@@ -719,6 +739,7 @@ export const WARM_SCREENS = {
   remittance: (db: Db) => remittanceData(db),
   family: (db: Db) => familyData(db),
   warranty: (db: Db) => warrantyData(db),
+  wishlist: (db: Db) => wishlistData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

@@ -11,10 +11,11 @@ import { clearBought, deleteShoppingItem, saveShoppingItem, setBought } from "@/
 import { deleteRemittance, saveRemittance } from "@/app/[lang]/(app)/remittance/actions";
 import { addLedgerEntry, deleteLedgerEntry } from "@/app/[lang]/(app)/family/actions";
 import { deleteWarranty, saveWarranty } from "@/app/[lang]/(app)/warranty/actions";
+import { decideWish, deleteWish, saveWish } from "@/app/[lang]/(app)/wishlist/actions";
 
 /**
  * The changes on the other screens (budgets, salary, wallets' balances, repeating entries, goals,
- * installments, occasions, assets, savings schemes, challenges, the shopping list, remittances, the shared ledger's entries, warranties) that can be made without a connection: kept on the phone as
+ * installments, occasions, assets, savings schemes, challenges, the shopping list, remittances, the shared ledger's entries, warranties, the wish list) that can be made without a connection: kept on the phone as
  * an "action" item (lib/offline-queue) with the action's name and what it was given, and made once
  * back online, by the app (components/OfflineSync) or the service worker (/api/offline-sync). Each
  * checks what it is given again, as always.
@@ -57,13 +58,16 @@ export const OFFLINE_ACTIONS = {
   deleteLedgerEntry,
   saveWarranty,
   deleteWarranty,
+  saveWish,
+  decideWish,
+  deleteWish,
   saveMetalRates,
 };
 
 export type OfflineActionName = keyof typeof OFFLINE_ACTIONS;
 
 /** Those that add something new: their first argument gets the phone-made id. */
-export const CREATES: ReadonlySet<OfflineActionName> = new Set(["saveRecurring", "saveGoal", "saveInstallment", "saveEvent", "saveAsset", "saveDeposit", "saveChallenge", "saveShoppingItem", "saveRemittance", "addLedgerEntry", "saveWarranty"]);
+export const CREATES: ReadonlySet<OfflineActionName> = new Set(["saveRecurring", "saveGoal", "saveInstallment", "saveEvent", "saveAsset", "saveDeposit", "saveChallenge", "saveShoppingItem", "saveRemittance", "addLedgerEntry", "saveWarranty", "saveWish"]);
 
 /** The action of that name, or null for anything else (a name from the phone is checked). */
 export function offlineAction(name: unknown): ((...args: unknown[]) => Promise<{ ok: boolean; message: string; retry?: boolean; conflict?: boolean }>) | null {

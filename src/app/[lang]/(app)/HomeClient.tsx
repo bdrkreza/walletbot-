@@ -47,6 +47,7 @@ import {
   type LucideIcon,
   CalendarCheck,
   ShieldCheck,
+  Hourglass,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -129,6 +130,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("বাজারদর", "Prices"), icon: ShoppingBasket, tone: "bg-lime-50 text-lime-700", href: "/prices" },
   { label: t("চ্যালেঞ্জ", "Challenges"), icon: Trophy, tone: "bg-amber-50 text-amber-600", href: "/challenges" },
   { label: t("ওয়ারেন্টি", "Warranties"), icon: ShieldCheck, tone: "bg-emerald-50 text-emerald-700", href: "/warranty" },
+  { label: t("ইচ্ছের তালিকা", "Wish list"), icon: Hourglass, tone: "bg-amber-50 text-amber-700", href: "/wishlist" },
 ];
 
 /** How long a tap shows the main balance. */

@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight" | "warranty";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight" | "warranty" | "wish";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -76,6 +76,9 @@ export const warrantyEvent = (date: string, name: string, stage: "month" | "tomo
   kind: "warranty",
   data: { name, stage, count },
 });
+
+/** Wishes whose wait ends tonight (made by /api/cron/reminder); `name` is the first one's. */
+export const wishEvent = (date: string, name: string, count: number): NoticeEvent => ({ key: `wish:${date}`, kind: "wish", data: { name, count } });
 
 /** The week's advice (made on Friday night by /api/cron/reminder): its first line goes in the bell. */
 export const insightEvent = (week: string, line: string): NoticeEvent => ({ key: `insight:${week}`, kind: "insight", data: { week, line } });
@@ -195,6 +198,16 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         title: d.stage === "tomorrow" ? t(`${name}: ওয়ারেন্টি কাল শেষ`, `${name}: warranty ends tomorrow`) : t(`${name}: ওয়ারেন্টি এক মাস পরে শেষ`, `${name}: warranty ends in a month`),
         body: t("কোনো সমস্যা থাকলে ওয়ারেন্টি থাকতেই সারিয়ে নিন", "Anything wrong? Get it fixed while it's covered"),
         href: "/warranty",
+        tone: "amber",
+      };
+    }
+    case "wish": {
+      const more = num(d.count) - 1;
+      const name = `${str(d.name)}${more > 0 ? t(` ও আরো ${bn(more, lang)}টি`, ` and ${more} more`) : ""}`;
+      return {
+        title: t(`${name}: এখনও কিনতে চান?`, `${name}: still want it?`),
+        body: t("ভাবার সময় শেষ। না লাগলে টাকাটা বাঁচল", "The wait is over. If you don't need it, the money is kept"),
+        href: "/wishlist",
         tone: "amber",
       };
     }
