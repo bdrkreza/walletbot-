@@ -4,7 +4,7 @@ import { addToGoal, deleteGoal, saveGoal } from "@/app/[lang]/(app)/goals/action
 import { deleteInstallment, payInstallment, saveInstallment } from "@/app/[lang]/(app)/emi/actions";
 import { deleteRecurring, saveRecurring, setRecurringActive } from "@/app/[lang]/(app)/recurring/actions";
 import { setWalletBalances } from "@/app/[lang]/(app)/wallet-actions";
-import { deleteAsset, saveAsset } from "@/app/[lang]/(app)/worth/actions";
+import { deleteAsset, saveAsset, saveMetalRates } from "@/app/[lang]/(app)/worth/actions";
 import { deleteDeposit, saveDeposit } from "@/app/[lang]/(app)/deposits/actions";
 import { deleteChallenge, markWeek, saveChallenge } from "@/app/[lang]/(app)/challenges/actions";
 import { clearBought, deleteShoppingItem, saveShoppingItem, setBought } from "@/app/[lang]/(app)/shopping/actions";
@@ -57,6 +57,7 @@ export const OFFLINE_ACTIONS = {
   deleteLedgerEntry,
   saveWarranty,
   deleteWarranty,
+  saveMetalRates,
 };
 
 export type OfflineActionName = keyof typeof OFFLINE_ACTIONS;

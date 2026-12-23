@@ -19,7 +19,7 @@ const COLUMNS = {
   transfers: "id, from_wallet, to_wallet, amount, fee, fee_tx_id, note, occurred_on, created_at",
   recurring: "id, kind, amount, category, subcategory, wallet, note, day, last_month, active, created_at",
   goals: "id, name, target, saved, deadline, color, created_at",
-  assets: "id, name, kind, amount, created_at",
+  assets: "id, name, kind, amount, vori, metal, created_at",
   notes: "id, title, body, folder, done_at, deleted_at, created_at, updated_at",
   user_settings: "monthly_budget, salary_amount, salary_day, salary_last_month",
   wallet_balances: "wallet, amount, set_at, low_at",

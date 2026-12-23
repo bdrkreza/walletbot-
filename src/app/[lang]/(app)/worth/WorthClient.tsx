@@ -20,17 +20,26 @@ import { runOrKeep } from "@/lib/offline-run";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyWorth } from "@/lib/waiting-apply";
 import { depositsTotal, type Deposit } from "@/lib/deposits";
+import { metalValue, type Metal, type MetalRates } from "@/lib/gold";
+import MetalRatesCard, { metalName, weightText, WeightFields } from "@/components/MetalRates";
 
 export interface Asset {
   id: string;
   name: string;
   kind: AssetKind;
+  /** As written; a weighed one shows its value at today's rate instead, when there is one. */
   amount: number;
+  /** Gold or silver: the weight in vori and the metal (lib/gold). Optional: a kept screen may lack them. */
+  vori?: number | null;
+  metal?: Metal | null;
 }
+
+/** What an asset is worth now: a weighed one at today's rate for its metal, else as written. */
+const valueOf = (a: Asset, rates: MetalRates) => (a.vori && a.metal ? (metalValue(a.vori, a.metal, rates) ?? a.amount) : a.amount);
 
 const KINDS = (t: T): Record<AssetKind, { label: string; icon: LucideIcon; tile: string }> => ({
   savings: { label: t("সঞ্চয়", "Savings"), icon: Landmark, tile: "bg-emerald-50 text-emerald-700" },
-  gold: { label: t("সোনা", "Gold"), icon: Coins, tile: "bg-amber-50 text-amber-700" },
+  gold: { label: t("সোনা-রুপা", "Gold, silver"), icon: Coins, tile: "bg-amber-50 text-amber-700" },
   property: { label: t("জমি/বাড়ি", "Property"), icon: MapPinned, tile: "bg-indigo-50 text-indigo-600" },
   other: { label: t("অন্যান্য", "Other"), icon: Package, tile: "bg-slate-100 text-slate-600" },
 });
@@ -47,6 +56,8 @@ function WorthView({
   toPay,
   deposits,
   today,
+  rates = {},
+  ratesOn = null,
 }: {
   assets: Asset[];
   missing: boolean;
@@ -57,6 +68,9 @@ function WorthView({
   /** The savings schemes (/deposits): counted at what they are worth today. */
   deposits: Deposit[];
   today: string;
+  /** Today's price of a vori of gold and silver, as last set (lib/gold), and the day it was set. */
+  rates?: MetalRates;
+  ratesOn?: string | null;
 }) {
   const t = useT();
   const lang = useLang();
@@ -66,7 +80,8 @@ function WorthView({
 
   const held = WALLETS.filter((w) => wallets[w.id] !== undefined).map((w) => ({ name: walletLabel(w, lang), amount: wallets[w.id] ?? 0 }));
   const inWallets = held.reduce((s, w) => s + w.amount, 0);
-  const owned = assets.reduce((s, a) => s + a.amount, 0);
+  const owned = assets.reduce((s, a) => s + valueOf(a, rates), 0);
+  const weighed = assets.some((a) => a.vori && a.metal);
   const saved = depositsTotal(deposits, today).now;
   const worth = inWallets + owned + saved + toReceive - toPay;
 
@@ -137,6 +152,9 @@ function WorthView({
         </p>
       )}
 
+      {/* Today's gold and silver price, which every weighed asset is valued at. */}
+      <MetalRatesCard rates={rates} ratesOn={ratesOn} today={today} urge={weighed} />
+
       <section aria-label={t("আপনার সম্পদ", "Your assets")} className="space-y-2">
         <h3 className="px-1 text-xs font-bold text-slate-600">{t("আপনার সম্পদ", "Your assets")}</h3>
         {assets.length === 0 ? (
@@ -159,9 +177,11 @@ function WorthView({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold text-slate-900">{a.name}</span>
-                      <span className="block text-[11px] text-slate-500">{k.label}</span>
+                      <span className="block truncate text-[11px] text-slate-500">
+                        {a.vori && a.metal ? `${weightText(a.vori, lang)} · ${metalName(a.metal, t)}` : k.label}
+                      </span>
                     </span>
-                    <span className="font-num shrink-0 text-sm font-extrabold text-slate-900">{money(a.amount)}</span>
+                    <span className="font-num shrink-0 text-sm font-extrabold text-slate-900">{money(valueOf(a, rates))}</span>
                     <button type="button" onClick={() => setEditing(a)} aria-label={t(`${a.name} এডিট`, `Edit ${a.name}`)} className="flex h-11 w-9 shrink-0 items-center justify-center text-slate-500">
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -180,6 +200,7 @@ function WorthView({
         <AssetSheet
           key={editing === "new" ? "new" : editing.id}
           asset={editing === "new" ? null : editing}
+          rates={rates}
           onClose={() => setEditing(null)}
           onSaved={(m) => {
             setEditing(null);
@@ -191,12 +212,18 @@ function WorthView({
   );
 }
 
-function AssetSheet({ asset, onClose, onSaved }: { asset: Asset | null; onClose: () => void; onSaved: (m: string) => void }) {
+function AssetSheet({ asset, rates, onClose, onSaved }: { asset: Asset | null; rates: MetalRates; onClose: () => void; onSaved: (m: string) => void }) {
   const t = useT();
+  const lang = useLang();
   const kinds = KINDS(t);
   const [name, setName] = useState(asset?.name ?? "");
   const [kind, setKind] = useState<AssetKind>(asset?.kind ?? "savings");
   const [amount, setAmount] = useState(asset ? String(asset.amount) : "");
+  // Gold and silver by weight: valued at today's rate for the metal, when one is set.
+  const [metal, setMetal] = useState<Metal>(asset?.metal ?? "22");
+  const [vori, setVori] = useState<number>(asset?.vori ?? 0);
+  const gold = kind === "gold";
+  const atRate = gold && vori > 0 ? metalValue(vori, metal, rates) : null;
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const box = "flex h-14 min-w-0 flex-col justify-center rounded-2xl border border-line bg-card px-3 focus-within:border-brand";
@@ -207,11 +234,12 @@ function AssetSheet({ asset, onClose, onSaved }: { asset: Asset | null; onClose:
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
-          const value = parseAmountInput(amount);
+          const value = atRate ?? parseAmountInput(amount);
           if (!name.trim()) return setError(t("সম্পদের নাম দিন।", "Name the asset."));
           if (value === null || !Number.isFinite(value) || value < 0) return setError(t("এখনকার দাম দিন।", "Enter what it is worth now."));
+          const weight = gold && vori > 0 ? { vori, metal } : { vori: null, metal: null };
           start(async () => {
-            const res = await runOrKeep("saveAsset", [{ id: asset?.id, name, kind, amount: value }], t, {
+            const res = await runOrKeep("saveAsset", [{ id: asset?.id, name, kind, amount: value, ...weight }], t, {
               label: asset ? t(`সম্পদ বদল · ${name}`, `Asset change · ${name}`) : t(`নতুন সম্পদ · ${name}`, `New asset · ${name}`),
               amount: value,
             });
@@ -242,12 +270,19 @@ function AssetSheet({ asset, onClose, onSaved }: { asset: Asset | null; onClose:
           </label>
           <input {...focusOnOpen(!asset)} id="assetName" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={t("যেমন: সঞ্চয়পত্র, DPS", "e.g. Savings certificate, DPS")} className="w-full min-w-0 bg-transparent font-semibold outline-none" />
         </div>
-        <div className={box}>
-          <label htmlFor="assetAmount" className="text-xs text-muted">
-            {t("এখনকার দাম (৳)", "Worth now (৳)")}
-          </label>
-          <input id="assetAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
-        </div>
+        {gold && <WeightFields metal={metal} onMetal={setMetal} vori={vori} onVori={setVori} />}
+        {atRate !== null ? (
+          <p className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-900">
+            {t(`আজকের দরে ${money(atRate)}`, `${money(atRate)} at today's rate`)} · {weightText(vori, lang)}
+          </p>
+        ) : (
+          <div className={box}>
+            <label htmlFor="assetAmount" className="text-xs text-muted">
+              {gold && vori > 0 ? t(`এখনকার দাম (৳): ${metalName(metal, t)}-এর দর দেওয়া নেই`, `Worth now (৳): no rate for ${metalName(metal, t)}`) : t("এখনকার দাম (৳)", "Worth now (৳)")}
+            </label>
+            <input id="assetAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-xs font-semibold text-rose-600">
             {error}
