@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
 import AppLogo from "@/components/AppLogo";
 import { useLang, useT } from "@/components/LangProvider";
@@ -76,8 +75,7 @@ function BangladeshFlag() {
 const inputClass =
   "min-h-13 w-full rounded-2xl border-[1.5px] border-line bg-white px-4 text-base outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/12";
 
-function LoginCard() {
-  const params = useSearchParams();
+function LoginCard({ error }: { error: string | null }) {
   const router = useRouter();
   const t = useT();
   const lang = useLang();
@@ -87,9 +85,9 @@ function LoginCard() {
     forgetScreens();
   }, []);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(params.get("error") === "auth");
-  const denied = params.get("error") === "denied" && !failed;
-  const resetExpired = params.get("error") === "reset";
+  const [failed, setFailed] = useState(error === "auth");
+  const denied = error === "denied" && !failed;
+  const resetExpired = error === "reset";
   // A password-reset email was asked for (shown instead of the form's error).
   const [resetSent, setResetSent] = useState(false);
   // For a phone number: what the server said (the same whether or not it has a recovery email).
@@ -721,6 +719,21 @@ function VersionNote() {
   );
 }
 
+const noSubscribe = () => () => {};
+
+/**
+ * The login card, drawn into the page itself so it shows the moment the page does (after logging
+ * out, say), never an empty screen of the background's colour while the scripts load: it used to
+ * read the address through useSearchParams, which leaves it out of the page until then. The
+ * address's `error` (a failed Google sign-in, a refused account, an expired reset link) is read
+ * once the page runs; the card starts again with it only when there is one.
+ */
+function LoginCardFor() {
+  const search = useSyncExternalStore(noSubscribe, () => location.search, () => "");
+  const error = new URLSearchParams(search).get("error");
+  return <LoginCard key={error ?? ""} error={error} />;
+}
+
 export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
@@ -730,9 +743,7 @@ export default function LoginPage() {
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
       <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain bg-[#e3f2ec] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         <SilentUpdate />
-        <Suspense>
-          <LoginCard />
-        </Suspense>
+        <LoginCardFor />
         <VersionNote />
       </main>
     </div>
