@@ -36,6 +36,7 @@ const COLUMNS = {
   meter_readings: "id, read_on, reading, created_at",
   trips: "id, name, tag, start_on, end_on, budget, people, dues_on, created_at",
   metal_rates: "rates, set_on",
+  biz_entries: "id, kind, amount, party, credit, note, occurred_on, created_at",
 } as const;
 
 /** Tables of one row per account or per wallet: read in any order, restored only where missing. */
@@ -182,6 +183,7 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
     ["meter_readings", "read_on", (r) => String(r.read_on), (r) => pick(r, "meter_readings")],
     ["wishes", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "wishes")],
     ["trips", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, tripRow],
+    ["biz_entries", "created_at, amount, kind", (r) => `${time(r.created_at)}|${Number(r.amount)}|${r.kind}`, (r) => pick(r, "biz_entries")],
     // The entry an item, a remittance or a warranty was written with is pointed at under its new id.
     [
       "shopping_items",

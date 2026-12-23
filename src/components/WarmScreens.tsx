@@ -6,7 +6,7 @@ import { todayDhaka } from "@/lib/format";
 import { notKept, rememberHanded } from "@/lib/remembered-screens";
 
 /** The screens /api/warm can hand over (its list is WARM_SCREENS, app/[lang]/(app)/screen-data). */
-const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories", "chat", "voice", "split", "zakat", "prices", "deposits", "challenges", "shopping", "tax", "remittance", "family", "warranty", "wishlist", "power", "trip", "shops", "habits"] as const;
+const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories", "chat", "voice", "split", "zakat", "prices", "deposits", "challenges", "shopping", "tax", "remittance", "family", "warranty", "wishlist", "power", "trip", "shops", "habits", "business"] as const;
 /** The year's story, handed over only in the weeks Home offers it (15 December to 15 January): a year of entries is a lot to fetch for nothing. */
 const SEASONAL = "review";
 const storySeason = (today: string) => today.slice(5) >= "12-15" || today.slice(5) <= "01-15";
@@ -15,7 +15,7 @@ const storySeason = (today: string) => today.slice(5) >= "12-15" || today.slice(
  * whether or not a button to them is on screen, so tapping one switches at once even on a slow
  * network. The ones the bottom bar shows are fetched by their links already; these are the rest.
  */
-const AHEAD = ["/", "/chat", "/voice", "/dashboard", "/budget", "/account", "/balance", "/dues", "/calendar", "/year", "/goals", "/search", "/notes", "/emi", "/split", "/recurring", "/categories", "/events", "/zakat", "/bills", "/worth", "/prices", "/deposits", "/challenges", "/shopping", "/tax", "/remittance", "/family", "/warranty", "/wishlist", "/power", "/trip", "/shops", "/habits", "/review", "/emi/compare", "/report"];
+const AHEAD = ["/", "/chat", "/voice", "/dashboard", "/budget", "/account", "/balance", "/dues", "/calendar", "/year", "/goals", "/search", "/notes", "/emi", "/split", "/recurring", "/categories", "/events", "/zakat", "/bills", "/worth", "/prices", "/deposits", "/challenges", "/shopping", "/tax", "/remittance", "/family", "/warranty", "/wishlist", "/power", "/trip", "/shops", "/habits", "/business", "/review", "/emi/compare", "/report"];
 /** How soon after the app opens the screens are fetched ahead, and their figures asked for. */
 const AHEAD_MS = 600;
 const WARM_MS = 1500;
