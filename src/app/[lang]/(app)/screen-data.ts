@@ -56,6 +56,8 @@ import type ShoppingClient from "./shopping/ShoppingClient";
 import type TaxClient from "./tax/TaxClient";
 import type RemittanceClient from "./remittance/RemittanceClient";
 import type FamilyClient from "./family/FamilyClient";
+import type WarrantyClient from "./warranty/WarrantyClient";
+import type { Warranty } from "@/lib/warranty";
 import type { LedgerEntry } from "@/lib/ledger";
 import type { Remittance } from "@/lib/remittance";
 import { incomeYearOf, rulesFor, schemeInvestment } from "@/lib/tax";
@@ -614,6 +616,24 @@ export async function remittanceData(supabase: Db): Promise<Props<typeof Remitta
  * by the names they go by, the owner's live invite codes, and the last year's entries.
  * `missing` while the tables' migration hasn't run.
  */
+/** The warranty book (/warranty). `missing` while the table's migration hasn't run. */
+export async function warrantyData(supabase: Db): Promise<Omit<Props<typeof WarrantyClient>, "prefill">> {
+  const today = todayDhaka();
+  const { data, error } = await supabase.from("warranties").select("id, name, bought_on, months, seller, amount, note, tx").order("bought_on", { ascending: false });
+  if (error && !missingTable(error)) throw new Error(error.message);
+  const warranties: Warranty[] = (data ?? []).map((w) => ({
+    id: w.id as string,
+    name: w.name as string,
+    bought: w.bought_on as string,
+    months: Number(w.months),
+    seller: (w.seller as string | null) ?? null,
+    amount: w.amount === null ? null : Number(w.amount),
+    note: (w.note as string | null) ?? null,
+    tx: (w.tx as string | null) ?? null,
+  }));
+  return { warranties, today, missing: !!error };
+}
+
 export async function familyData(supabase: Db): Promise<Props<typeof FamilyClient>> {
   const { data: auth } = await supabase.auth.getClaims();
   const me = (auth?.claims?.sub as string | undefined) ?? "";
@@ -675,6 +695,7 @@ export const WARM_SCREENS = {
   tax: (db: Db) => taxData(db),
   remittance: (db: Db) => remittanceData(db),
   family: (db: Db) => familyData(db),
+  warranty: (db: Db) => warrantyData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, CalendarCheck, CalendarClock, ChartPie, CheckCheck, ChevronDown, Clock, HandCoins, Lightbulb, MonitorSmartphone, PiggyBank, WalletMinimal, X, type LucideIcon } from "lucide-react";
+import { Bell, BellOff, CalendarCheck, CalendarClock, ChartPie, CheckCheck, ChevronDown, Clock, HandCoins, Lightbulb, MonitorSmartphone, PiggyBank, ShieldCheck, WalletMinimal, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -23,6 +23,7 @@ const KIND_ICON: Record<NoticeKind, LucideIcon> = {
   login: MonitorSmartphone,
   deposit: PiggyBank,
   insight: Lightbulb,
+  warranty: ShieldCheck,
 };
 
 const TONE: Record<NoticeView["tone"], string> = {

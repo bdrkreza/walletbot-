@@ -46,6 +46,7 @@ import {
   Plane,
   type LucideIcon,
   CalendarCheck,
+  ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -127,6 +128,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("বাজারের তালিকা", "Shopping list"), icon: ListChecks, tone: "bg-lime-50 text-lime-700", href: "/shopping" },
   { label: t("বাজারদর", "Prices"), icon: ShoppingBasket, tone: "bg-lime-50 text-lime-700", href: "/prices" },
   { label: t("চ্যালেঞ্জ", "Challenges"), icon: Trophy, tone: "bg-amber-50 text-amber-600", href: "/challenges" },
+  { label: t("ওয়ারেন্টি", "Warranties"), icon: ShieldCheck, tone: "bg-emerald-50 text-emerald-700", href: "/warranty" },
 ];
 
 /** How long a tap shows the main balance. */
@@ -1061,6 +1063,18 @@ function HomeView({
                                     <CopyPlus className="h-4 w-4 text-slate-500" />
                                     {t("আবার যোগ করুন", "Add again")}
                                   </button>
+                                  {/* Something bought with a warranty: kept in the warranty book, filled in from this. */}
+                                  {r.kind === "expense" && (
+                                    <Link
+                                      role="menuitem"
+                                      href={`/warranty?${new URLSearchParams({ name: title.slice(0, 60), on: r.occurred_on, amount: String(r.amount), tx: r.id })}`}
+                                      onClick={() => setMenuFor(null)}
+                                      className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                                    >
+                                      <ShieldCheck className="h-4 w-4 text-slate-500" />
+                                      {t("ওয়ারেন্টি রাখুন", "Keep warranty")}
+                                    </Link>
+                                  )}
                                   {/* Starts picking many, with this one picked (not one still waiting offline). */}
                                   {!queued && (
                                     <button

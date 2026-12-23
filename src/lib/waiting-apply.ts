@@ -18,6 +18,8 @@ import type { RemittanceInput } from "@/app/[lang]/(app)/remittance/actions";
 import type { Remittance } from "./remittance";
 import type { LedgerEntryInput } from "@/app/[lang]/(app)/family/actions";
 import type { LedgerEntry } from "./ledger";
+import type { WarrantyInput } from "@/app/[lang]/(app)/warranty/actions";
+import type { Warranty } from "./warranty";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth } from "./format";
 import type { Installment } from "./installments";
@@ -272,6 +274,31 @@ export function applyChallenges<P extends { challenges: Challenge[] }>(p: P, ite
     };
   }
   if ((a = argsOf(item, "deleteChallenge"))) return { ...p, challenges: without(p.challenges, a[0]) };
+  return p;
+}
+
+/** A warranty kept, changed or deleted on this phone (/warranty). */
+export function applyWarranties<P extends { warranties: Warranty[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveWarranty");
+  if (a) {
+    const x = a[0] as WarrantyInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    return {
+      ...p,
+      warranties: upsert(p.warranties, id, (old) => ({
+        id,
+        name: x.name,
+        bought: x.bought,
+        months: Number(x.months) || 1,
+        seller: x.seller || null,
+        amount: x.amount == null || String(x.amount) === "" ? null : Number(x.amount),
+        note: x.note || null,
+        tx: old?.tx ?? x.tx ?? null,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "deleteWarranty"))) return { ...p, warranties: without(p.warranties, a[0]) };
   return p;
 }
 
