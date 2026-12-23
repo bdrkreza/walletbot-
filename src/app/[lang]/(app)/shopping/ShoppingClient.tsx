@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, Info, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, Info, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -10,7 +10,7 @@ import SwipeRow from "@/components/SwipeRow";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { focusOnOpen } from "@/lib/focus";
-import { bn, money } from "@/lib/format";
+import { bn, money, shortDate } from "@/lib/format";
 import { haptic } from "@/lib/haptic";
 import type { Lang, T } from "@/lib/i18n";
 import { enqueue } from "@/lib/offline-queue";
@@ -21,6 +21,8 @@ import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { shareText } from "@/lib/share";
 import { estimate, listEstimate, listText, parseItem, suggestions, type ShoppingItem, type UnitPrice } from "@/lib/shopping";
 import { applyShopping } from "@/lib/waiting-apply";
+import { noteKey } from "@/lib/repeats";
+import type { Restock } from "@/lib/restock";
 import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
 import type { EntryInput } from "../entry-actions";
 
@@ -38,7 +40,7 @@ const lineOf = (i: ShoppingItem, t: T, lang: Lang) => [i.name, qtyOf(i, t, lang)
  * from the price book. A thing ticked off can be written as an expense (in বাজার, noted in the
  * price book) with what was paid, or just ticked.
  */
-function ShoppingView({ items, prices, today, missing }: { items: ShoppingItem[]; prices: UnitPrice[]; today: string; missing: boolean }) {
+function ShoppingView({ items, prices, restock = [], today, missing }: { items: ShoppingItem[]; prices: UnitPrice[]; restock?: Restock[]; today: string; missing: boolean }) {
   const t = useT();
   const lang = useLang();
   const { toast, confirm } = useAppUI();
@@ -51,6 +53,21 @@ function ShoppingView({ items, prices, today, missing }: { items: ShoppingItem[]
   const sum = listEstimate(items, prices);
   const offer = suggestions(prices, items);
   const spent = bought.reduce((s, i) => s + (i.amount ?? 0), 0);
+  const listed = new Set(left.map((i) => noteKey(i.name)));
+
+  async function addRestock(r: Restock) {
+    const res = await runOrKeep("saveShoppingItem", [{ name: r.name, qty: r.qty, unit: r.unit }], t, { done: "", label: t(`তালিকায় · ${r.name}`, `List · ${r.name}`) });
+    toast(res.ok ? t(`"${r.name}" তালিকায় রাখা হলো`, `"${r.name}" added to the list`) : res.message);
+  }
+
+  const when = (r: Restock) =>
+    r.left < 0
+      ? t(`${bn(-r.left, lang)} দিন পেরিয়েছে`, `${-r.left} days past`)
+      : r.left === 0
+        ? t("আজ লাগবে", "Needed today")
+        : r.left === 1
+          ? t("কাল লাগবে", "Needed tomorrow")
+          : t(`${bn(r.left, lang)} দিন পরে`, `In ${r.left} days`);
 
   async function add(line: string) {
     const p = parseItem(line);
@@ -160,6 +177,40 @@ function ShoppingView({ items, prices, today, missing }: { items: ShoppingItem[]
         <p className="rounded-2xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">
           {t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.")}
         </p>
+      )}
+
+      {restock.length > 0 && (
+        <section className="overflow-hidden rounded-3xl border border-sky-200 bg-sky-50" aria-labelledby="restockTitle">
+          <h3 id="restockTitle" className="flex items-center gap-1.5 px-4 pb-1 pt-3 text-xs font-bold text-sky-800">
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            {t("শীঘ্রই লাগবে", "Needed soon")}
+          </h3>
+          <ul className="divide-y divide-slate-100">
+            {restock.map((r) => {
+              const on = listed.has(noteKey(r.name));
+              return (
+                <li key={r.key} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-slate-900">{r.name}</span>
+                    <span className="block truncate text-[11px] text-slate-600">
+                      {t(`সাধারণত ${bn(r.every, lang)} দিন পর পর · শেষ ${shortDate(r.last, lang)} · `, `Every ${r.every} days or so · last ${shortDate(r.last, lang)} · `)}
+                      <span className="font-num">{money(r.amount)}</span>
+                    </span>
+                    <span className={`block text-[11px] font-bold ${r.left < 0 ? "text-rose-600" : "text-sky-800"}`}>{when(r)}</span>
+                  </span>
+                  {on ? (
+                    <span className="shrink-0 text-[11px] font-semibold text-slate-500">{t("তালিকায় আছে", "On the list")}</span>
+                  ) : (
+                    <button type="button" onClick={() => void addRestock(r)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-white px-3 text-xs font-bold text-sky-800">
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("তালিকায়", "To list")}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       <form

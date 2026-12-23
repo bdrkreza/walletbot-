@@ -9,7 +9,7 @@ import { walletLabel, walletMeta } from "./wallets";
  * made once under its key, with the figures as they were then; the sentence is written here in
  * the reader's language, so switching language changes old notifications too.
  */
-export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight" | "warranty" | "wish";
+export type NoticeKind = "budget" | "due" | "low_balance" | "reminder" | "month" | "bill" | "login" | "deposit" | "insight" | "warranty" | "wish" | "restock";
 
 export interface NoticeEvent {
   /** Names the event: a second insert with the same key is ignored. */
@@ -79,6 +79,9 @@ export const warrantyEvent = (date: string, name: string, stage: "month" | "tomo
 
 /** Wishes whose wait ends tonight (made by /api/cron/reminder); `name` is the first one's. */
 export const wishEvent = (date: string, name: string, count: number): NoticeEvent => ({ key: `wish:${date}`, kind: "wish", data: { name, count } });
+
+/** Things bought again and again that will be needed tomorrow (lib/restock, made by /api/cron/reminder). */
+export const restockEvent = (date: string, name: string, count: number): NoticeEvent => ({ key: `restock:${date}`, kind: "restock", data: { name, count } });
 
 /** The week's advice (made on Friday night by /api/cron/reminder): its first line goes in the bell. */
 export const insightEvent = (week: string, line: string): NoticeEvent => ({ key: `insight:${week}`, kind: "insight", data: { week, line } });
@@ -209,6 +212,16 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
         body: t("ভাবার সময় শেষ। না লাগলে টাকাটা বাঁচল", "The wait is over. If you don't need it, the money is kept"),
         href: "/wishlist",
         tone: "amber",
+      };
+    }
+    case "restock": {
+      const more = num(d.count) - 1;
+      const name = `${str(d.name)}${more > 0 ? t(` ও আরো ${bn(more, lang)}টি`, ` and ${more} more`) : ""}`;
+      return {
+        title: t(`${name}: কাল লাগতে পারে`, `${name}: may be needed tomorrow`),
+        body: t("আগের কেনার হিসাবে আন্দাজ। বাজারের তালিকায় রাখুন", "Going by when you bought it before. Put it on the shopping list"),
+        href: "/shopping",
+        tone: "emerald",
       };
     }
     case "login":
