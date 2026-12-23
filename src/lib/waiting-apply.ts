@@ -20,6 +20,9 @@ import type { LedgerEntryInput } from "@/app/[lang]/(app)/family/actions";
 import type { LedgerEntry } from "./ledger";
 import type { WarrantyInput } from "@/app/[lang]/(app)/warranty/actions";
 import type { Warranty } from "./warranty";
+import type { WishInput } from "@/app/[lang]/(app)/wishlist/actions";
+import type { Wish, WishState } from "./wishlist";
+import { todayDhaka } from "./format";
 import { isMetal, readRates, type Metal, type MetalRates } from "./gold";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth, todayDhaka as currentDay } from "./format";
@@ -300,6 +303,40 @@ export function applyWarranties<P extends { warranties: Warranty[] }>(p: P, item
     };
   }
   if ((a = argsOf(item, "deleteWarranty"))) return { ...p, warranties: without(p.warranties, a[0]) };
+  return p;
+}
+
+/** A wish written, changed, decided or deleted on this phone (/wishlist). */
+export function applyWishes<P extends { wishes: Wish[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveWish");
+  if (a) {
+    const x = a[0] as WishInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    return {
+      ...p,
+      wishes: upsert(p.wishes, id, (old) => ({
+        id,
+        name: x.name,
+        amount: Number(x.amount) || 0,
+        note: x.note || null,
+        since: old?.since ?? todayDhaka(),
+        until: x.until,
+        state: old?.state ?? "waiting",
+        decided: old?.decided ?? null,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "decideWish"))) {
+    const [id, state, until] = a as [string, WishState, string | undefined];
+    return {
+      ...p,
+      wishes: upsert(p.wishes, id, (old) =>
+        old ? { ...old, state, decided: state === "waiting" ? null : todayDhaka(), until: state === "waiting" && until ? until : old.until } : null,
+      ),
+    };
+  }
+  if ((a = argsOf(item, "deleteWish"))) return { ...p, wishes: without(p.wishes, a[0]) };
   return p;
 }
 

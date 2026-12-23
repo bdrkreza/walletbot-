@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent, warrantyEvent } from "@/lib/notifications";
+import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent, warrantyEvent, wishEvent } from "@/lib/notifications";
+import { endsTonight } from "@/lib/wishlist";
 import { noticeTonight } from "@/lib/warranty";
 import { weekOf, type SpendRow } from "@/lib/insights";
 import { makeInsight } from "@/lib/insight-make";
@@ -245,6 +246,45 @@ export async function GET(request: Request) {
         const event = warrantyEvent(today, x.name, x.stage, x.count);
         const view = noticeView({ id: "", kind: "warranty", data: event.data, at: "", read: false }, lang);
         const payload = JSON.stringify({ title: view.title, body: view.body, url: "/warranty", tag: "warranty" });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
+
+  // A wish whose wait ends today: is it still wanted? Once per account per night; a failure only
+  // skips it.
+  {
+    const today = todayDhaka();
+    const { data: rows, error: wError } = await admin.from("wishes").select("user_id, name, until, state").eq("until", today).eq("state", "waiting").in("user_id", users);
+    if (wError && wError.code !== "42P01" && wError.code !== "PGRST205") console.error("reading wishes failed", wError.message);
+    const due = new Map<string, { name: string; count: number }>();
+    for (const r of rows ?? []) {
+      if (!endsTonight({ until: r.until, state: r.state }, today)) continue;
+      const x = due.get(r.user_id);
+      if (x) x.count++;
+      else due.set(r.user_id, { name: r.name, count: 1 });
+    }
+    if (due.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...due].map(([user_id, x]) => ({ ...wishEvent(today, x.name, x.count), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving wish notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => due.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const x = due.get(s.user_id)!;
+        const event = wishEvent(today, x.name, x.count);
+        const view = noticeView({ id: "", kind: "wish", data: event.data, at: "", read: false }, lang);
+        const payload = JSON.stringify({ title: view.title, body: view.body, url: "/wishlist", tag: "wish" });
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
         } catch (e) {
