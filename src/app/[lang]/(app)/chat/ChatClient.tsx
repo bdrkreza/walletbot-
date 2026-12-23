@@ -48,6 +48,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { setLanguage } from "../account/actions";
 import { cancelChatMessage, clearChatHistory } from "../chat-actions";
 import { haptic } from "@/lib/haptic";
+import { isPayback } from "@/lib/entry-types";
 
 export interface ChatContext {
   income: number;
@@ -549,10 +550,19 @@ function ChatView({
   }
 
   async function save(m: Extract<Msg, { kind: "entries" }>) {
-    patch(m.id, { status: "saving" });
+    // A card of plain entries shows as saved at once, and goes to the server behind (kept going
+    // if the screen is left: keepalive). Only money paid back waits for the answer, as it is
+    // checked against the open dues and may be turned away. If the save fails, the card says so
+    // again, and stays waiting in the chat history for next time.
+    const quick = !m.entries.some((e) => isPayback(e.type));
+    if (quick) {
+      haptic("success");
+      patch(m.id, { status: "saved" });
+    } else patch(m.id, { status: "saving" });
     try {
       const res = await fetch("/api/entries", {
         method: "POST",
+        keepalive: true,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           entries: m.entries,
@@ -571,8 +581,10 @@ function ChatView({
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
-      haptic("success");
-      patch(m.id, { status: "saved" });
+      if (!quick) {
+        haptic("success");
+        patch(m.id, { status: "saved" });
+      }
       const data: { warnings?: string[] } = await res.json().catch(() => ({}));
       if (data.warnings?.length) {
         setMsgs((all) => [
