@@ -1159,6 +1159,18 @@ function HomeView({
                                       {t("ওয়ারেন্টি রাখুন", "Keep warranty")}
                                     </Link>
                                   )}
+                                  {/* A bill shared with others: split it, this expense becoming the user's part (once saved). */}
+                                  {r.kind === "expense" && !queued && (
+                                    <Link
+                                      role="menuitem"
+                                      href={`/split?tx=${r.id}`}
+                                      onClick={() => setMenuFor(null)}
+                                      className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                                    >
+                                      <Split className="h-4 w-4 text-slate-500" />
+                                      {t("ভাগ করুন", "Split it")}
+                                    </Link>
+                                  )}
                                   {/* Starts picking many, with this one picked (not one still waiting offline). */}
                                   {!queued && (
                                     <button

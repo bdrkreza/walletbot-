@@ -961,6 +961,27 @@ function ChatView({
                           );
                         })}
                       </ul>
+                      {/* A bill said to be shared ("৪ জনে ভাগ"): split it instead, this card set aside. */}
+                      {!done &&
+                        m.status !== "saving" &&
+                        m.entries
+                          .filter((e) => (e.split ?? 0) >= 2)
+                          .map((e, i) => {
+                            const names = (e.split_names ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+                            const q = new URLSearchParams({ total: String(e.amount), title: e.note.replace(/#\S+/g, "").trim(), n: String(Math.max(0, (e.split ?? 0) - 1 - names.length)) });
+                            if (names.length) q.set("names", names.join(","));
+                            return (
+                              <Link
+                                key={`split-${i}`}
+                                href={`/split?${q}`}
+                                onClick={() => void cancel(m)}
+                                className="mt-2.5 flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-bold text-amber-700"
+                              >
+                                <Split className="h-3.5 w-3.5" aria-hidden="true" />
+                                {t(`${bn(e.split ?? 0, lang)} জনে ভাগ করুন`, `Split it ${e.split} ways`)}
+                              </Link>
+                            );
+                          })}
                       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
                         {done || m.status === "saving" ? (
                           <span

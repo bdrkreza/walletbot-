@@ -46,6 +46,7 @@ import type GoalsClient from "./goals/GoalsClient";
 import type { Goal } from "./goals/GoalsClient";
 import type RecurringClient from "./recurring/RecurringClient";
 import type SplitClient from "./split/SplitClient";
+import type { PastSplit, SplitPrefill } from "./split/SplitClient";
 import type VoiceClient from "./voice/VoiceClient";
 import type WorthClient from "./worth/WorthClient";
 import type ZakatClient from "./zakat/ZakatClient";
@@ -493,12 +494,86 @@ export async function voiceData(supabase: Db, lang: Lang): Promise<Props<typeof 
   return { dateLine: weekdayLine(today, lang), todayRows: rows };
 }
 
-export async function splitData(supabase: Db): Promise<Props<typeof SplitClient>> {
-  // People the user has had dues with, newest first, as one-tap names.
-  const { data } = await supabase.from("debts").select("person").order("created_at", { ascending: false }).limit(200);
+/** How many past splits the split screen lists. */
+const PAST_SPLITS = 30;
+
+/**
+ * Bill split (/split): names to offer, the groups kept, where the user takes payments, and the
+ * last splits with which of their dues are paid back (read from the dues themselves; a due gone
+ * is `null`). Each part is left empty while its migration hasn't run.
+ */
+export async function splitData(supabase: Db): Promise<Omit<Props<typeof SplitClient>, "prefill">> {
+  const [names, groups, settings, past] = await Promise.all([
+    supabase.from("debts").select("person").order("created_at", { ascending: false }).limit(200),
+    supabase.from("split_groups").select("id, name, people").order("created_at"),
+    supabase.from("user_settings").select("pay_note").maybeSingle(),
+    supabase.from("splits").select("id, title, total, occurred_on, people, dues, transfers").order("occurred_on", { ascending: false }).order("created_at", { ascending: false }).limit(PAST_SPLITS),
+  ]);
   // Stand-ins ("বন্ধু ১") from earlier bills are not anyone in particular: not offered.
-  const known = [...new Set((data ?? []).map((d) => String(d.person)))].filter((p) => !isStandIn(p)).slice(0, 10);
-  return { today: todayDhaka(), known };
+  const known = [...new Set((names.data ?? []).map((d) => String(d.person)))].filter((p) => !isStandIn(p)).slice(0, 10);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows = (past.data ?? []) as any[];
+  const ids = rows.flatMap((r) => (Array.isArray(r.dues) ? r.dues : []).map((d: { id?: string }) => d.id).filter(Boolean)) as string[];
+  const state = new Map<string, boolean>();
+  if (ids.length) {
+    const { data } = await supabase.from("debts").select("id, settled").in("id", ids);
+    for (const d of data ?? []) state.set(d.id as string, !!d.settled);
+  }
+  const splits: PastSplit[] = rows.map((r) => ({
+    id: r.id,
+    title: r.title ?? "",
+    total: Number(r.total),
+    date: r.occurred_on,
+    people: (Array.isArray(r.people) ? r.people : []).map((p: { name?: string; me?: boolean; share?: number; paid?: number }) => ({ name: String(p.name ?? ""), me: !!p.me, share: Number(p.share) || 0, paid: Number(p.paid) || 0 })),
+    dues: (Array.isArray(r.dues) ? r.dues : []).map((d: { id?: string; name?: string; direction?: string; amount?: number }) => ({
+      id: d.id ?? null,
+      name: String(d.name ?? ""),
+      direction: d.direction === "borrowed" ? ("borrowed" as const) : ("lent" as const),
+      amount: Number(d.amount) || 0,
+      settled: d.id && state.has(d.id) ? state.get(d.id)! : null,
+    })),
+    transfers: (Array.isArray(r.transfers) ? r.transfers : []).map((x: { from?: string; to?: string; amount?: number }) => ({ from: String(x.from ?? ""), to: String(x.to ?? ""), amount: Number(x.amount) || 0 })),
+  }));
+  return {
+    today: todayDhaka(),
+    known,
+    groups: (groups.data ?? []).map((g) => ({ id: g.id as string, name: g.name as string, people: (Array.isArray(g.people) ? g.people : []).map(String) })),
+    payNote: (settings.data?.pay_note as string | null | undefined) ?? "",
+    splits,
+    ready: !past.error && !groups.error,
+  };
+}
+
+/**
+ * What the split screen starts with when it is opened for an expense written already (Home's
+ * "ভাগ করুন", `?tx=`), or with a bill told to the chat (`?total=&n=&names=&title=`).
+ */
+export async function splitPrefill(supabase: Db, q: Record<string, string | string[] | undefined>): Promise<SplitPrefill | null> {
+  const one = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : "");
+  const tx = one("tx");
+  if (/^[0-9a-f-]{36}$/i.test(tx)) {
+    const { data } = await supabase.from("transactions").select("id, kind, amount, note, occurred_on, wallet, subcategory, categories(name)").eq("id", tx).maybeSingle();
+    if (data && data.kind === "expense") {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const cat = (data as any).categories;
+      return {
+        tx: data.id as string,
+        total: Number(data.amount),
+        title: String(data.note ?? "").replace(/#\S+/g, "").trim().slice(0, 60),
+        date: data.occurred_on as string,
+        category: (Array.isArray(cat) ? cat[0]?.name : cat?.name) ?? null,
+        sub: (data.subcategory as string | null) ?? null,
+        wallet: (data.wallet as string | null) ?? null,
+        count: 0,
+        names: [],
+      };
+    }
+  }
+  const total = Number(one("total"));
+  const names = one("names").split(",").map((n) => n.trim().slice(0, 60)).filter(Boolean).slice(0, 30);
+  const count = Math.min(30, Math.max(0, Math.trunc(Number(one("n")) || 0)));
+  if (!(total > 0) && !names.length && !count) return null;
+  return { tx: null, total: total > 0 && total < 1e9 ? total : 0, title: one("title").slice(0, 60), date: null, category: null, sub: null, wallet: null, count, names };
 }
 
 /** Starting figures from the app: what tracked wallets hold, money owed to the user, and owed by them. */

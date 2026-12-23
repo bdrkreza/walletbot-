@@ -28,6 +28,13 @@ export interface ParsedEntry {
   unit?: Unit | "";
   /** For an expense, the shop or place it was bought at (lib/shops); "" when not said. Older cards do not have it. */
   shop?: string;
+  /**
+   * For an expense shared with others ("৪ জনে ভাগ", "রহিম আর করিমের সাথে ভাগ"): how many share it,
+   * the user included, and the others' names as said; 0 and "" otherwise. The chat then offers
+   * to split it (/split). Older cards do not have them.
+   */
+  split?: number;
+  split_names?: string;
 }
 
 /** A question about the user's own money, answered from their records (lib/chat-answer.ts). */
@@ -140,6 +147,8 @@ ${CATEGORY_LIST}
 - shop: for an expense, the shop, market, restaurant or app it was bought at, when the message names one
   ("স্বপ্ন থেকে চাল ৫০০" -> "স্বপ্ন", "আগোরায় বাজার" -> "আগোরা", "কারওয়ান বাজারে মাছ" -> "কারওয়ান বাজার", "Daraz থেকে জুতা" -> "Daraz", "ফুডপান্ডায় বিরিয়ানি" -> "ফুডপান্ডা"):
   its own name only (no "থেকে", "-এ", "দোকান" added), Bangla names in Bangla script, brands as usually written. Not a person, not a wallet (bKash, নগদ, ব্যাংক). Otherwise "".
+- split, split_names: for an expense the user says is shared or split with others ("রাতের খাবার ১২০০, ৪ জনে ভাগ", "পিজ্জা ৯০০ আমরা ৩ জন", "রহিম আর করিমের সাথে ভাগ করে খেলাম ৬০০"):
+  split is how many share it, the user included (4, 3, 3), and split_names the others' names as said, in Bangla script, separated by commas ("রহিম, করিম"; "" when not named). amount stays the whole bill. Otherwise split 0, split_names "".
   Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
   A <dues> block, when there is one, lists the user's open dues: when the message is about one of those people, write the name exactly as it is there.
@@ -193,8 +202,10 @@ const SCHEMA = {
           qty: { type: "number" },
           unit: { type: "string", enum: ["", ...Object.keys(UNITS)] },
           shop: { type: "string" },
+          split: { type: "number" },
+          split_names: { type: "string" },
         },
-        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet", "item", "qty", "unit", "shop"],
+        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet", "item", "qty", "unit", "shop", "split", "split_names"],
         additionalProperties: false,
       },
     },
@@ -298,6 +309,12 @@ function clean(raw: string, catalog: Catalog): ParseResult {
           return p && isUnit(e.unit) ? { item: p.item, qty: e.qty, unit: e.unit } : { item: "", qty: 0, unit: "" as const };
         })(),
         shop: e.type === "expense" ? cleanShop(e.shop) : "",
+        ...(() => {
+          const n = Math.trunc(Number(e.split));
+          if (e.type !== "expense" || !(n >= 2 && n <= 31)) return { split: 0, split_names: "" };
+          const names = String(e.split_names ?? "").split(/[,،]/).map((x) => x.trim().replace(/\s+/g, " ").slice(0, 60)).filter(Boolean).slice(0, n - 1);
+          return { split: n, split_names: names.join(", ") };
+        })(),
       })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
     // Short, distinct, at most three: they are buttons, and each one sends a message.
@@ -553,6 +570,115 @@ export async function parseReceipt(
   const providers: [string, () => Promise<ParseResult>][] = [];
   if (env.GEMINI_API_KEY) providers.push(["gemini", () => receiptViaGemini(env.GEMINI_API_KEY!, image, type, ctx)]);
   if (env.ANTHROPIC_API_KEY) providers.push(["claude", () => receiptViaClaude(image, type, ctx)]);
+  return firstThatAnswers(providers, "Set GEMINI_API_KEY or ANTHROPIC_API_KEY to read photos", onTiming);
+}
+
+/* ---------- A bill's items, for splitting it (/split) ---------- */
+
+/** A bill read line by line: each line's price (quantity included), and what is added or taken off. */
+export interface BillItems {
+  items: { name: string; price: number }[];
+  /** Taka, as printed on the bill (0 when there is none). */
+  vat: number;
+  service: number;
+  tip: number;
+  discount: number;
+  /** The bill's own total, to check the reading against (0 when not printed). */
+  total: number;
+  shop: string;
+}
+
+const BILL_NOTE = `The photo is a restaurant or shop bill. Read every line item: its name as printed (short, with the quantity if more than one, e.g. "Kacchi x2") and the line's price in taka (quantity times unit price).
+Also read, in taka, the VAT, the service charge, any tip and any discount (0 when there is none), the bill's grand total (0 if not printed), and the shop or restaurant's name ("" if none).
+Do not list VAT, service charge, tip, discount, subtotal or total as items. If no items can be read, return an empty list.`;
+
+const BILL_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: { type: "object", properties: { name: { type: "string" }, price: { type: "number" } }, required: ["name", "price"], additionalProperties: false },
+    },
+    vat: { type: "number" },
+    service: { type: "number" },
+    tip: { type: "number" },
+    discount: { type: "number" },
+    total: { type: "number" },
+    shop: { type: "string" },
+  },
+  required: ["items", "vat", "service", "tip", "discount", "total", "shop"],
+  additionalProperties: false,
+};
+
+const amountOf = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n < 1e9 ? Math.round(n * 100) / 100 : 0;
+};
+
+function cleanBill(raw: string): BillItems {
+  const data = JSON.parse(raw) as Partial<BillItems>;
+  const items = (Array.isArray(data.items) ? data.items : [])
+    .map((it) => ({ name: String(it?.name ?? "").trim().replace(/\s+/g, " ").slice(0, 60), price: amountOf(it?.price) }))
+    .filter((it) => it.name && it.price > 0)
+    .slice(0, 60);
+  return { items, vat: amountOf(data.vat), service: amountOf(data.service), tip: amountOf(data.tip), discount: amountOf(data.discount), total: amountOf(data.total), shop: cleanShop(data.shop) };
+}
+
+/** A bill's items read from its photo (base64, no data: prefix), to split it item by item. */
+export async function parseBillItems(image: string, type: ImageType, onTiming?: (timing: AiTiming) => void): Promise<BillItems> {
+  const env = process.env;
+  const providers: [string, () => Promise<BillItems>][] = [];
+  if (env.GEMINI_API_KEY) {
+    providers.push([
+      "gemini",
+      async () => {
+        const data = await post(
+          `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+          { "x-goog-api-key": env.GEMINI_API_KEY! },
+          {
+            systemInstruction: { parts: [{ text: BILL_NOTE }] },
+            contents: [{ role: "user", parts: [{ inlineData: { mimeType: type, data: image } }, { text: "Read this bill." }] }],
+            generationConfig: { responseMimeType: "application/json", responseJsonSchema: BILL_SCHEMA },
+          },
+        );
+        const parts: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
+        const content = parts.map((p) => p.text ?? "").join("");
+        if (!content) throw new ParseError("failed", "Gemini: empty response");
+        return cleanBill(content);
+      },
+    ]);
+  }
+  if (env.ANTHROPIC_API_KEY) {
+    providers.push([
+      "claude",
+      async () => {
+        const client = new Anthropic();
+        try {
+          const response = await client.messages.create({
+            model: ANTHROPIC_MODEL,
+            max_tokens: 3000,
+            system: BILL_NOTE,
+            output_config: { effort: "low", format: { type: "json_schema", schema: BILL_SCHEMA } },
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "image", source: { type: "base64", media_type: type, data: image } },
+                  { type: "text", text: "Read this bill." },
+                ],
+              },
+            ],
+          });
+          const block = response.content.find((b) => b.type === "text");
+          if (response.stop_reason === "refusal" || !block || block.type !== "text") return { items: [], vat: 0, service: 0, tip: 0, discount: 0, total: 0, shop: "" };
+          return cleanBill(block.text);
+        } catch (error) {
+          if (error instanceof Anthropic.RateLimitError) throw claudeLimited(error);
+          throw error;
+        }
+      },
+    ]);
+  }
   return firstThatAnswers(providers, "Set GEMINI_API_KEY or ANTHROPIC_API_KEY to read photos", onTiming);
 }
 
