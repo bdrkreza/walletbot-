@@ -5,13 +5,13 @@ import { useEffect } from "react";
 import { notKept, rememberHanded } from "@/lib/remembered-screens";
 
 /** The screens /api/warm can hand over (its list is WARM_SCREENS, app/[lang]/(app)/screen-data). */
-const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories", "chat", "voice", "split", "zakat", "prices", "deposits", "challenges", "shopping", "tax", "remittance"] as const;
+const SCREENS = ["dues", "balance", "budget", "calendar", "year", "dashboard", "goals", "emi", "recurring", "events", "worth", "bills", "categories", "chat", "voice", "split", "zakat", "prices", "deposits", "challenges", "shopping", "tax", "remittance", "family"] as const;
 /**
  * Screens fetched ahead (their shell: the frame and the kept view's place) on every app open,
  * whether or not a button to them is on screen, so tapping one switches at once even on a slow
  * network. The ones the bottom bar shows are fetched by their links already; these are the rest.
  */
-const AHEAD = ["/", "/chat", "/voice", "/dashboard", "/budget", "/account", "/balance", "/dues", "/calendar", "/year", "/goals", "/search", "/notes", "/emi", "/split", "/recurring", "/categories", "/events", "/zakat", "/bills", "/worth", "/prices", "/deposits", "/challenges", "/shopping", "/tax", "/remittance"];
+const AHEAD = ["/", "/chat", "/voice", "/dashboard", "/budget", "/account", "/balance", "/dues", "/calendar", "/year", "/goals", "/search", "/notes", "/emi", "/split", "/recurring", "/categories", "/events", "/zakat", "/bills", "/worth", "/prices", "/deposits", "/challenges", "/shopping", "/tax", "/remittance", "/family"];
 /** Once per visit and account: the screens are kept from then on, as each is shown. */
 const ASKED_KEY = "walletbot:warmed";
 

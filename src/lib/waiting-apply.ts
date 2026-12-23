@@ -16,6 +16,8 @@ import { isUnit } from "./prices";
 import type { ShoppingItem } from "./shopping";
 import type { RemittanceInput } from "@/app/[lang]/(app)/remittance/actions";
 import type { Remittance } from "./remittance";
+import type { LedgerEntryInput } from "@/app/[lang]/(app)/family/actions";
+import type { LedgerEntry } from "./ledger";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
 import { currentMonth } from "./format";
 import type { Installment } from "./installments";
@@ -330,6 +332,20 @@ export function applyRemittances<P extends { list: Remittance[] }>(p: P, item: Q
     return list === p.list ? p : { ...p, list: [...list].sort((m, n) => n.date.localeCompare(m.date)) };
   }
   if ((a = argsOf(item, "deleteRemittance"))) return { ...p, list: without(p.list, a[0]) };
+  return p;
+}
+
+/** A cost written in, or deleted from, a shared ledger on this phone (/family): written as oneself. */
+export function applyFamily<P extends { me: string; entries: LedgerEntry[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "addLedgerEntry");
+  if (a) {
+    const x = a[0] as LedgerEntryInput;
+    const id = keyOf({ clientId: x.clientId });
+    if (!id || p.entries.some((e) => e.id === id)) return p;
+    const made: LedgerEntry = { id, ledger: x.ledger, user: p.me, amount: Number(x.amount), category: x.category, note: x.note ?? "", date: x.date };
+    return { ...p, entries: [made, ...p.entries].sort((m, n) => n.date.localeCompare(m.date)) };
+  }
+  if ((a = argsOf(item, "deleteLedgerEntry"))) return { ...p, entries: without(p.entries, a[0]) };
   return p;
 }
 

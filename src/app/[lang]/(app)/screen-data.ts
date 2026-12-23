@@ -53,6 +53,8 @@ import type ChallengesClient from "./challenges/ChallengesClient";
 import type ShoppingClient from "./shopping/ShoppingClient";
 import type TaxClient from "./tax/TaxClient";
 import type RemittanceClient from "./remittance/RemittanceClient";
+import type FamilyClient from "./family/FamilyClient";
+import type { LedgerEntry } from "@/lib/ledger";
 import type { Remittance } from "@/lib/remittance";
 import { incomeYearOf, rulesFor, schemeInvestment } from "@/lib/tax";
 import { unitPrices, type ShoppingItem } from "@/lib/shopping";
@@ -557,6 +559,46 @@ export async function remittanceData(supabase: Db): Promise<Props<typeof Remitta
   return { list, today: todayDhaka(), missing: !!error };
 }
 
+/**
+ * The shared ledgers (/family): the ones this account is in (RLS shows only those), their members
+ * by the names they go by, the owner's live invite codes, and the last year's entries.
+ * `missing` while the tables' migration hasn't run.
+ */
+export async function familyData(supabase: Db): Promise<Props<typeof FamilyClient>> {
+  const { data: auth } = await supabase.auth.getClaims();
+  const me = (auth?.claims?.sub as string | undefined) ?? "";
+  const today = todayDhaka();
+  const since = addDays(today, -400);
+  const [ledgers, members, invites, entries] = await Promise.all([
+    supabase.from("ledgers").select("id, name, owner").order("created_at"),
+    supabase.from("ledger_members").select("ledger_id, user_id, name").order("joined_at"),
+    supabase.from("ledger_invites").select("code, ledger_id, expires_at").is("used_by", null).gt("expires_at", new Date().toISOString()),
+    supabase
+      .from("ledger_entries")
+      .select("id, ledger_id, user_id, amount, category, note, occurred_on")
+      .gte("occurred_on", since)
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(3000),
+  ]);
+  if (ledgers.error) {
+    if (missingTable(ledgers.error)) return { me, ledgers: [], members: [], invites: [], entries: [], today, missing: true };
+    throw new Error(ledgers.error.message);
+  }
+  const owners = new Map((ledgers.data ?? []).map((l) => [l.id as string, l.owner as string]));
+  return {
+    me,
+    ledgers: (ledgers.data ?? []).map((l) => ({ id: l.id as string, name: l.name as string, owner: l.owner as string })),
+    members: (members.data ?? []).map((m) => ({ ledger: m.ledger_id as string, user: m.user_id as string, name: m.name as string, owner: owners.get(m.ledger_id as string) === m.user_id })),
+    invites: (invites.data ?? []).map((i) => ({ ledger: i.ledger_id as string, code: i.code as string, expires: i.expires_at as string })),
+    entries: (entries.data ?? []).map(
+      (e): LedgerEntry => ({ id: e.id as string, ledger: e.ledger_id as string, user: e.user_id as string, amount: Number(e.amount), category: e.category as string, note: (e.note as string) ?? "", date: e.occurred_on as string }),
+    ),
+    today,
+    missing: false,
+  };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -582,6 +624,7 @@ export const WARM_SCREENS = {
   shopping: (db: Db) => shoppingData(db),
   tax: (db: Db) => taxData(db),
   remittance: (db: Db) => remittanceData(db),
+  family: (db: Db) => familyData(db),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

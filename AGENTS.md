@@ -50,6 +50,7 @@ Features (route → what it does):
 | `/deposits` | Savings schemes: DPS, FDR and sanchayapatra, with what is in, what each is worth now, the next installment, profit payment or end, and what it comes to (`lib/deposits.ts`, estimates; tax at source taken off). Their days go in `/bills` (`save`, `mature`) and the night before in a `deposit` notification |
 | `/challenges` | Days without spending (the streak, the longest in a year, the last 30 days; a day with no expense written down counts, days before the first entry don't) and challenges: so many no-spend days, a category kept under a sum, or a weekly saving that grows by a step each week, its weeks marked by hand (`lib/challenges.ts`). Home shows the streak once it is 2 days or more |
 | `/remittance` | Remittances and foreign money: each one with its currency, amount, the rate received at and the 2.5% incentive, written by `saveRemittance` as an income entry in taka under রেমিট্যান্স (through `saveEntry`, with the id made on the phone; changing or deleting the remittance changes or deletes it); this year's in all, by currency (average rate) and by sender; a converter whose result opens the add-entry sheet (`copyEntry`), its rates kept on the phone (`walletbot:fx-rates`) (`lib/remittance.ts`) |
+| `/family` | The family's shared ledger, the one thing shared between accounts: household costs a few members (at most 6; 5 ledgers each) write in one list, the month's total, what each paid, the equal share and who pays whom (`lib/ledger.ts`); a cost can be written in one's own entries too. Made with `create_ledger`, joined with an 8-letter invite code from the owner (`ledger_invite`, 48 hours, once; `join_ledger` allows 10 tries an hour), all security definer functions; members see each other only by the name they chose. Only the writer deletes an entry; the owner removes members or deletes the ledger |
 | `/zakat` | Zakat calculator |
 | `/tax` | Income tax estimate for this income year (July to June) or the last: the income written down by category (salary with its tax-free third; gifts, refunds and bank profit left out at first, each switchable), carried to the whole year at the same pace, the slabs, the investment rebate (the savings schemes' DPS and sanchayapatra counted), the minimum tax and what was paid already (`lib/tax.ts`; the Finance Act 2026 rules in `RULES`, one per income year: add the next year's there). Who pays, income not written here and tax paid are kept on the phone only (`walletbot:tax`). Behind "আয় গোপন" |
 | `/prices` | The price book: what a kilo, a litre or a hali of each thing cost each time it was bought, and the change since the time before; filled from entries the chat reads a quantity from ("চাল ৫ কেজি ৪২০": `ParsedEntry.item`, `qty`, `unit`; `lib/prices.ts`) |
@@ -85,7 +86,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`) and remittances (`remittance.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`) and the shared ledger (`ledger.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -211,7 +212,7 @@ sideways to edit or delete; `onLongPress` opens the row's menu on press and hold
 (`usePeriodSwipe`, `lib/use-period-swipe.ts`), replacing the address so back still goes Home.
 Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 
-## Data model (Supabase, all tables RLS "own rows only")
+## Data model (Supabase, all tables RLS "own rows only", but the shared ledger's)
 
 - `transactions`: kind `expense|income`, amount (> 0), note (may hold `#tags`), `occurred_on`
   (date), `category_id`, `subcategory` (type id), `wallet`, `source` (`text|voice`), `raw_text`.
@@ -226,6 +227,7 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 - `user_settings` (monthly budget, salary), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`), `installments`, `event_budgets`.
 - `price_notes` (one per entry that is one thing bought with a quantity: `item`, `qty` and `unit` in a base unit,
   kg, l or pc; the price is the entry's amount over `qty`, read with the entry, so it follows edits and goes with deletes).
+- The shared ledger: `ledgers` (`owner`, `name`), `ledger_members` (`ledger_id`, `user_id`, `name`), `ledger_invites` (`code`, `expires_at`, `used_by`), `ledger_entries` (`user_id`, `amount`, `category`, `note`, `occurred_on`), `ledger_join_tries`. RLS through `is_ledger_member` / `is_ledger_owner` (security definer): members read their ledgers; nobody inserts a ledger, a member or an invite but the functions; updates are granted on the columns meant to change only (`name`; an entry's amount, category, note and day), so no update moves anyone into another ledger.
 - `remittances` (`sender`, `currency`, `fx_amount`, `rate`, `incentive` as a share, `received_on`, `wallet`, and `tx`, the income entry written for it: not a reference).
 - `shopping_items` (the shopping list: `name`, `qty` and `unit` as written, `done`, and once bought `amount` and `tx`, the expense written for it: not a reference, since the tick may be sent before its entry).
 - `challenges` (`kind` nospend, cap or save; `start_on`, `end_on`, a year at most; `target` (days, or the most to spend), `category` (cap), `step` (save: week n puts aside n × step), `ticks` (the weeks marked)).
@@ -350,7 +352,7 @@ migration has run, as `queries.ts` does for optional columns.
   connection; a due made on the phone and not saved yet is deleted off the phone, and changed with
   base `"fresh"`, online too, waiting behind it), a transfer's delete an "untransfer" item (`keepTransferDelete`, `deleteTransfer`
   with `base`). `useWaitingDebts` and `useWaitingTransfers` lay them over the server's rows. The other screens'
-  changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets, savings schemes, challenges, the shopping list, remittances)
+  changes (budgets, salary, balances, repeating entries, goals, installments, occasions, assets, savings schemes, challenges, the shopping list, remittances, the shared ledger's entries)
   go through `runOrKeep` (`lib/offline-run.ts`): always an "action" item with the action's name
   and arguments (live while online, answered at once with `done`), made through the list in `lib/offline-actions.ts` (a new action that may
   wait goes there; a create takes `clientId` and saves it with `rowId`/`sentBefore`,
