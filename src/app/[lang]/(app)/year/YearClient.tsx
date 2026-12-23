@@ -1,7 +1,7 @@
 "use client";
 
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useLang, useT } from "@/components/LangProvider";
@@ -105,6 +105,13 @@ function YearView({ year, thisYear, rows: serverRows }: { year: number; thisYear
       </div>
 
       <div ref={body} className="touch-pan-y space-y-3.5">
+      {rows.length > 0 && (
+        <Link href={`/review?y=${year}`} className="flex items-center gap-3 rounded-2xl border border-violet-200 bg-violet-50 px-3.5 py-3 text-xs font-bold text-violet-900">
+          <Sparkles className="h-4.5 w-4.5 shrink-0 text-violet-600" aria-hidden="true" />
+          <span className="flex-1">{t("বছরটা গল্পের মতো দেখুন, ছবি হিসেবে শেয়ারও করা যায়", "See the year as a story, and share it as a picture")}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-violet-400" />
+        </Link>
+      )}
       {rows.length === 0 ? (
         <div className="rounded-3xl border border-slate-200/70 bg-white p-8 text-center text-sm text-slate-500">{t("এই বছরে কোনো হিসাব নেই", "Nothing recorded this year")}</div>
       ) : (

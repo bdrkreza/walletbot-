@@ -81,6 +81,7 @@ import { useScrollShrink } from "@/lib/use-scroll-shrink";
 import { useLocalEntries } from "@/lib/use-local-entries";
 import WaitingBadge from "@/components/WaitingBadge";
 import InsightCard from "@/components/InsightCard";
+import YearStoryCard from "@/components/YearStoryCard";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyHome } from "@/lib/waiting-apply";
@@ -670,6 +671,9 @@ function HomeView({
       )}
 
       <InsightCard insight={insight} />
+
+      {/* The year's story, from 15 December to 15 January (/review) */}
+      {!month && <YearStoryCard />}
 
       {/* Days without spending in a row: a nudge to keep it going (/challenges) */}
       {noSpendRun !== null && noSpendRun >= 2 && (

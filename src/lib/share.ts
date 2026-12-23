@@ -57,9 +57,19 @@ export async function shareDownload(href: string, fallbackName: string, title?: 
   } catch {
     return "failed";
   }
+  return shareFile(file, title);
+}
+
+/**
+ * A file made on the phone (a picture, say) to the share sheet; where the phone won't share it,
+ * it is saved as an ordinary download, so nothing is lost.
+ */
+export async function shareFile(file: File, title?: string): Promise<Exclude<ShareResult, "copied" | "failed">> {
   try {
-    await navigator.share({ files: [file], title });
-    return "shared";
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      await navigator.share({ files: [file], title });
+      return "shared";
+    }
   } catch (e) {
     if (cancelled(e)) return "cancelled";
   }
