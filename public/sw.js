@@ -341,6 +341,30 @@ async function forget() {
   await caches.delete(META);
 }
 
+/**
+ * A new version is out and the app will put it in when no one is looking (components/SilentUpdate).
+ * Its pages are kept first, with their scripts and styles, the page on screen among them: the
+ * reload then opens the new app at once from the phone, with nothing to wait for. Pages still of
+ * the old version go (they would open the old app). True when the pages are all in.
+ */
+async function prepare(paths) {
+  const list = [...new Set([...WARM_PATHS, ...paths.filter((p) => typeof p === "string" && p.startsWith("/") && !p.includes("?"))])];
+  if (!(await keepPages(list))) return false;
+  const cache = await caches.open(PAGES);
+  const home = await cache.match(self.location.origin + "/");
+  const now = home && buildOf(await home.text());
+  if (now) {
+    for (const req of await cache.keys()) {
+      if (new URL(req.url).pathname === "/login") continue;
+      const kept = await cache.match(req);
+      if (!kept || buildOf(await kept.text()) !== now) await cache.delete(req);
+    }
+  }
+  const at = Date.now();
+  await setMeta({ full: at, core: at });
+  return true;
+}
+
 let warming = null;
 
 /** Keeps what is due, one round at a time however many ask (tabs, or the phone). */
@@ -363,6 +387,13 @@ self.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.type === "warm") {
     event.waitUntil(warmOnce({ full: !!data.full, core: !!data.core }));
+  } else if (data.type === "prepare") {
+    // Answered with whether the new version's pages are all kept (lib: SilentUpdate).
+    event.waitUntil(
+      prepare(Array.isArray(data.paths) ? data.paths : [])
+        .catch(() => false)
+        .then((ok) => event.ports[0]?.postMessage(ok)),
+    );
   } else if (data.type === "forget") {
     // Answered when done, for whoever waits on it (the update button, lib: UpdateNotice).
     event.waitUntil(forget().finally(() => event.ports[0]?.postMessage("done")));

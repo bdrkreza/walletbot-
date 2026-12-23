@@ -110,7 +110,7 @@ src/
       import/ export/ backup/ CSV import, CSV export, JSON backup and restore
       push/                   save or remove this phone's push subscription
       cron/reminder/          nightly push (nothing written today; repeating expenses due tomorrow; the month's summary on its last night); needs CRON_SECRET, uses the service role
-      version/                deployed build, for the update notice
+      version/                deployed build, for the quiet update (SilentUpdate)
       calendar/               the year's bills as an .ics file (lib/bill-calendar)
       insights/               this week's advice, made once and kept (AI through `guardAi`, else the figures alone)
       warm/                   the main screens' figures, handed over once after login (WarmScreens)
@@ -201,7 +201,7 @@ Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picke
 `Sheet.tsx` (bottom sheet with focus trapping), `CategoryPicker.tsx`, `CategoryForm.tsx`,
 `AiScreen.tsx` (chat and voice frame), `HeaderBar.tsx`/`AppHeader.tsx` (header and notifications bell),
 `BottomNav.tsx`, `PageSkeleton.tsx` (one loading shape per screen), `ErrorScreen.tsx`,
-`UpdateNotice.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
+`SilentUpdate.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
 `Sheet.tsx` also holds `Modal` and `FloatCard`; all three close on back, darken the status bar,
 and `Sheet`/`FloatCard` close when pulled down. A `Sheet` with more in it than it shows also grows to
 full screen when pulled up by its top bar. Mounted once for the whole app and working on
@@ -349,7 +349,7 @@ migration has run, as `queries.ts` does for optional columns.
   Home is fetched during the login's welcome (`handHome` in the login page, `homeData`), so it opens drawn.
   So the first visit after login doesn't load either, `components/WarmScreens.tsx` asks
   `/api/warm` once per visit, when idle, for the screens not kept yet, and keeps them
-  (`rememberHanded`). Each page's figures are worked out in `app/[lang]/(app)/screen-data.ts`
+  (`rememberHanded`), with the pages of this month's most spent-on categories (`&cats=1`, `topCategoriesData`) and, from 15 December to 15 January, the year's story (`reviewData`). Each page's figures are worked out in `app/[lang]/(app)/screen-data.ts`
   (`duesData`, `budgetData`, ...), used by the page and by that route alike: a new main screen
   puts its loader there and in `WARM_SCREENS`, and its name in `WarmScreens`' list.
 - Speed rules: on the server, use `auth.getClaims()` (checked locally, the project signs with an
@@ -377,8 +377,16 @@ migration has run, as `queries.ts` does for optional columns.
   scripts and styles are (`keepPage`): each deploy names them anew, and a kept page without its
   styles keeps Android's splash up until they come over the network. A page kept from a newer build (`buildOf`, the
   page's `"b"`) drops every other kept page and keeps them anew (`newBuild`), and the app hears a fresh page
-  is in only once it is kept, so a deploy never loads the old app again and again; the update button
-  has the worker forget the kept pages before it reloads. `public/sw.js` opens the same
+  is in only once it is kept, so a deploy never loads the old app again and again.
+  **A new version goes in quietly** (`components/SilentUpdate.tsx`): no bar, no button. Once `/api/version`
+  says a newer build is out, the worker keeps its pages with their files (the "prepare" message: the main
+  pages and the one on screen; pages of the old build dropped), and the app reloads itself only while it is
+  out of sight (`visibilitychange` to hidden) and nothing is open, focused, being saved or held by a screen
+  (`lib/update-hold.ts`, `useHoldUpdate`: the chat and voice screens while they wait), so the new app opens
+  at once from the phone, each screen scrolled where it was (`keepScrollForReload`), and says so once
+  (`UpdatedNote`). The account page's "নতুন ভার্সন খুঁজুন" brings it in at once (`updateNow`). A new place
+  where a reload would lose something (a long job, a recording) holds it with `useHoldUpdate`. Vercel's
+  Skew Protection (project settings) keeps the old version's in-app page changes working meanwhile. `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.
 - Security: RLS on every table; the service role only in server code after an explicit check;
   AI endpoints check the allowlist and `guardAi`; length limits on text columns; CSV export
@@ -390,7 +398,7 @@ migration has run, as `queries.ts` does for optional columns.
   with `--no-ff` as "Merge <branch>: what the user gets". Before merging, raise `version` in
   `package.json` (a commit of its own, "Version x.y.z") for a release users should notice, and add
   that version to the top of `CHANGELOG.md` (in Bangla: what is new, what was fixed). Vercel deploys
-  `main` when it is pushed; every deploy changes the build id, which triggers the update notice. A
+  `main` when it is pushed; every deploy changes the build id, which open apps put in quietly (SilentUpdate). A
   merged branch is deleted, here and on GitHub.
 
 ## Environment variables (`.env.local`, and Vercel)

@@ -17,7 +17,7 @@ import PhoneFrameBar from "@/components/PhoneFrameBar";
 import PrivacyBlur from "@/components/PrivacyBlur";
 import PullToRefresh from "@/components/PullToRefresh";
 import ScrollMemory from "@/components/ScrollMemory";
-import UpdateNotice from "@/components/UpdateNotice";
+import SilentUpdate, { UpdatedNote } from "@/components/SilentUpdate";
 import ViewportFit from "@/components/ViewportFit";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -34,7 +34,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <AppUIProvider>
             <PhoneFrameBar />
             <OfflineSync />
-            <UpdateNotice />
+            <SilentUpdate />
+            <UpdatedNote />
             <Suspense fallback={<HeaderFallback />}>
               <AppHeader />
             </Suspense>

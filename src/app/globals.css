@@ -186,10 +186,10 @@
 /* Android's "fade through": the old screen fades out fast, the new one fades in, rising a
    little, once it has gone. Short, so a tap on the next screen is never kept waiting. */
 ::view-transition-old(.page-out) {
-  animation: 90ms cubic-bezier(0.4, 0, 1, 1) both page-out;
+  animation: 60ms cubic-bezier(0.4, 0, 1, 1) both page-out;
 }
 ::view-transition-new(.page-in) {
-  animation: 210ms cubic-bezier(0, 0, 0.2, 1) 90ms both page-in;
+  animation: 150ms cubic-bezier(0, 0, 0.2, 1) 60ms both page-in;
 }
 @keyframes page-out {
   to { opacity: 0; }

@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
 import AppLogo from "@/components/AppLogo";
 import { useLang, useT } from "@/components/LangProvider";
-import UpdateNotice from "@/components/UpdateNotice";
+import SilentUpdate from "@/components/SilentUpdate";
 import { versionLabel } from "@/lib/app-version";
 import { requestPhoneReset } from "./actions";
 import { createClient } from "@/lib/supabase/client";
@@ -729,7 +729,7 @@ export default function LoginPage() {
     // screen, or the frame on a wide one).
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
       <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain bg-[#e3f2ec] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
-        <UpdateNotice className="relative z-10 -mx-6 -mt-6 mb-4 self-stretch sm:rounded-t-[2rem]" />
+        <SilentUpdate />
         <Suspense>
           <LoginCard />
         </Suspense>
