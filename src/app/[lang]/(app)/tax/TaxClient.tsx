@@ -152,7 +152,7 @@ function TaxView({ years, today }: { years: Year[]; today: string }) {
       </div>
 
       <IncomeGate>
-        <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-indigo-600 via-indigo-700 to-slate-800 p-5 text-white shadow-lg shadow-indigo-700/20">
+        <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-indigo-600 via-indigo-700 to-indigo-950 p-5 text-white shadow-lg shadow-indigo-700/20">
           <p className="text-xs font-medium text-indigo-100">
             {t(`আনুমানিক কর · করবর্ষ ${taxYear(year.start, lang)}`, `Estimated tax · tax year ${taxYear(year.start, "en")}`)}
           </p>
