@@ -233,7 +233,7 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
   `settled_wallet`, `settled_at`, `part_of` (shared by the pieces of a due paid back in parts: the id of the due they were cut from; a key, not a reference).
 - `transfers` (between wallets, with an optional charge saved as an expense), `wallet_balances`
   (set amounts + `low_at`) and the `wallet_totals()` function.
-- `splits` (a split saved: `title`, `total`, `occurred_on`, `people` jsonb with each one's part and what they paid, `dues` jsonb with the dues it wrote, `transfers` between others, `items` and `extras` when split by item (who had what; each one's things also go in their due's and the expense's note), `tx` its expense: not a reference) and `split_groups` (`name`, `people` jsonb).
+- `splits` (a split saved: `title`, `note` (the user's own, also put in the expense's and the dues' notes), `total`, `occurred_on`, `people` jsonb with each one's part and what they paid, `dues` jsonb with the dues it wrote, `transfers` between others, `items` and `extras` when split by item (who had what; each one's things also go in their due's and the expense's note), `tx` its expense: not a reference) and `split_groups` (`name`, `people` jsonb).
 - `deposits` (savings schemes: `kind` dps, fdr or sanchay, `amount` (a DPS's monthly installment, else the sum),
   `rate`, `start_on`, `months`, `every` (sanchayapatra's months between profit payments, 0 at the end), `tax`, `closed`).
 - `user_settings` (monthly budget, salary, `pay_note`), `recurring`, `goals`, `assets` (what is owned besides wallet money, for `/worth`; a gold or silver one may keep `vori` and `metal`), `metal_rates` (one per account: `rates` jsonb, taka a vori by metal, and `set_on`), `installments`, `event_budgets`.

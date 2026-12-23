@@ -14,6 +14,8 @@ import type { ActionResult } from "../entry-actions";
 
 export interface SplitInput {
   title: string;
+  /** A note of the user's own: what was eaten, where. */
+  note?: string;
   total: number;
   date: string;
   category: string;
@@ -79,6 +81,7 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const dues = myDues(transfers);
   const title = String(input.title ?? "").trim().slice(0, 60);
   const label = title || t("বিল", "Bill");
+  const note = String(input.note ?? "").trim().replace(/\s+/g, " ").slice(0, 150);
   // By item: each one's things go in their note ("রেস্টুরেন্ট: ভাগ · বোরহানি, বিরিয়ানি (ভাগে)").
   const inParts = new Set(people.map((p) => personKey(p.key)));
   const items: SplitItem[] = (Array.isArray(input.items) ? input.items : []).slice(0, MAX_ITEMS).flatMap((it, i) => {
@@ -92,7 +95,8 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const extras = items.length && input.extras ? { vat: num(input.extras.vat), service: num(input.extras.service), tip: num(input.extras.tip), discount: num(input.extras.discount) } : null;
   // Those sharing: everyone named, and the user when they have a part.
   const sharing = people.filter((p) => p.key !== ME || p.share > 0).map((p) => p.key);
-  const withItems = (base: string, key: string) => {
+  const withItems = (start: string, key: string) => {
+    const base = note ? `${start} · ${note}` : start;
     const line = items.length ? itemsLine(itemsFor(key, sharing, items), t("(ভাগে)", "(shared)"), 200 - base.length - 3) : "";
     return line ? `${base} · ${line}` : base;
   };
@@ -184,9 +188,9 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
     transfers: transfers.filter((x) => x.from !== ME && x.to !== ME).map((x) => ({ from: x.from, to: x.to, amount: x.amount })),
     tx: txId,
   };
-  let { error: keptError } = await supabase.from("splits").insert({ ...kept, items: items.map((it) => ({ name: it.name, price: it.price, who: it.who.map(nameOf) })), extras });
-  // The items' migration has not run yet: the split is still listed, without them.
-  if (missingColumn(keptError, "items") || missingColumn(keptError, "extras")) ({ error: keptError } = await supabase.from("splits").insert(kept));
+  let { error: keptError } = await supabase.from("splits").insert({ ...kept, note: note || null, items: items.map((it) => ({ name: it.name, price: it.price, who: it.who.map(nameOf) })), extras });
+  // A later migration has not run yet: the split is still listed, without what it adds.
+  if (["note", "items", "extras"].some((c) => missingColumn(keptError, c))) ({ error: keptError } = await supabase.from("splits").insert(kept));
   if (keptError && !missingTable(keptError)) console.error("split not listed:", keptError.message);
   refresh();
 
