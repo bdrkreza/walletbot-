@@ -40,6 +40,7 @@ export type SkeletonVariant =
   | "power"
   | "trip"
   | "shops"
+  | "habits"
   | "form"
   | "debt-form"
   | "chat"
@@ -725,6 +726,16 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
           </div>
         ))}
       </div>
+    </div>
+  ),
+
+  habits: () => (
+    <div className="space-y-4 px-4 pt-3">
+      <Title back sub />
+      <Bone className="h-12 rounded-2xl" />
+      <Bone className="h-36 rounded-3xl" />
+      <Bone className="h-52 rounded-3xl" />
+      <Bone className="h-56 rounded-3xl" />
     </div>
   ),
 
