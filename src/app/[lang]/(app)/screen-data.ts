@@ -522,6 +522,7 @@ export async function splitData(supabase: Db): Promise<Omit<Props<typeof SplitCl
   const splits: PastSplit[] = rows.map((r) => ({
     id: r.id,
     title: r.title ?? "",
+    note: r.note ?? "",
     total: Number(r.total),
     date: r.occurred_on,
     people: (Array.isArray(r.people) ? r.people : []).map((p: { name?: string; me?: boolean; share?: number; paid?: number }) => ({ name: String(p.name ?? ""), me: !!p.me, share: Number(p.share) || 0, paid: Number(p.paid) || 0 })),

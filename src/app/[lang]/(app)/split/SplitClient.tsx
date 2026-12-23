@@ -48,6 +48,8 @@ import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 export interface PastSplit {
   id: string;
   title: string;
+  /** The user's own note: what was eaten, where. */
+  note: string;
   total: number;
   date: string;
   people: { name: string; me: boolean; share: number; paid: number }[];
@@ -119,6 +121,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
   });
   const [start] = useState(fresh);
   const [title, setTitle] = useState(start.title);
+  const [note, setNote] = useState("");
   const [total, setTotal] = useState(start.total);
   const [date, setDate] = useState(start.date);
   const [category, setCategory] = useState(start.category);
@@ -184,6 +187,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
   function splitText() {
     return [
       `${title.trim() || t("বিল ভাগ", "Split bill")} · ${t("মোট", "Total")} ${money(totalValue)}`,
+      ...(note.trim() ? [note.trim()] : []),
       ...keys.map((k) => `${label(k)}: ${money(shareOf(k))}`),
       ...(transfers.length ? ["", t("কে কাকে দেবে:", "Who pays whom:"), ...transfers.map((x) => `${label(x.from)} → ${label(x.to)}: ${money(x.amount)}`)] : []),
       ...(payNote ? ["", t(`আমাকে পাঠাতে: ${payNote}`, `To pay me: ${payNote}`)] : []),
@@ -224,6 +228,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
   function reset() {
     const f = fresh();
     setTitle(f.title);
+    setNote("");
     setTotal(f.total);
     setDate(f.date);
     setCategory(f.category);
@@ -267,6 +272,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
       const res = await onlineOnly(t, () =>
         splitBill({
           title,
+          note,
           total: totalValue,
           date,
           category: validCategory,
@@ -336,12 +342,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
       <Link href="/dues" className="-mb-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700">
         <ArrowLeft className="h-3.5 w-3.5" /> {t("বাকি ও পাওনা", "Dues")}
       </Link>
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">{t("বিল ভাগ করুন", "Split a bill")}</h2>
-        <p className="text-xs text-slate-500">
-          {t("আপনার ভাগ খরচে যায়; কে কাকে কত দেবে হিসাব করে আপনার পাওনা আর দেনা লিখে রাখে।", "Your part goes to expenses; who pays whom is worked out, and what you're owed or owe is noted.")}
-        </p>
-      </div>
+      <h2 className="text-lg font-bold text-slate-900">{t("বিল ভাগ করুন", "Split a bill")}</h2>
 
       {fromTx && (
         <p className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800">
@@ -384,6 +385,17 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t("যেমন: রেস্টুরেন্ট, পিকনিক", "e.g. Dinner, picnic")}
               className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+            />
+          </label>
+          <label className={`${row} items-start`}>
+            <span className={`${rowLabel} pt-0.5`}>{t("নোট", "Note")}</span>
+            <textarea
+              value={note}
+              maxLength={150}
+              rows={note.length > 30 ? 3 : 1}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t("কী কী খেয়েছেন, কোথায়…", "What you had, where…")}
+              className="min-w-0 flex-1 resize-none bg-transparent text-right text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
             />
           </label>
           {!fromTx && (
@@ -710,7 +722,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
                       <button
                         type="button"
                         onClick={async () => {
-                          const r = await shareText(askText(x.from, title, totalValue, shareOf(x.from), transfers, payNote, label, t, mode === "items" ? itemsFor(x.from, keys, items) : [], lang));
+                          const r = await shareText(askText(x.from, title, note, totalValue, shareOf(x.from), transfers, payNote, label, t, mode === "items" ? itemsFor(x.from, keys, items) : [], lang));
                           if (r === "copied") toast(t("কপি হয়েছে", "Copied"));
                         }}
                         aria-label={t(`${x.from}-কে বার্তা পাঠান`, `Message ${x.from}`)}
@@ -835,11 +847,12 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
 }
 
 /** What is sent to one person: their part, whom they pay, and where to send it. */
-function askText(key: string, title: string, total: number, share: number, transfers: Transfer[], payNote: string, label: (k: string) => string, t: T, had: HadItem[], lang: Lang) {
+function askText(key: string, title: string, note: string, total: number, share: number, transfers: Transfer[], payNote: string, label: (k: string) => string, t: T, had: HadItem[], lang: Lang) {
   const pays = transfers.filter((x) => x.from === key);
   const toMe = pays.some((x) => x.to === ME);
   return [
     t(`${key}, ${title.trim() || "বিল"}-এর হিসাব`, `${key}, the ${title.trim() || "bill"}`),
+    ...(note.trim() ? [note.trim()] : []),
     ...hadLines(had, t, lang),
     t(`মোট ${money(total)} · আপনার ভাগ ${money(share)}`, `Total ${money(total)} · your part ${money(share)}`),
     ...pays.map((x) => (x.to === ME ? t(`👉 আমাকে দিন ${money(x.amount)}`, `👉 Please pay me ${money(x.amount)}`) : t(`👉 ${label(x.to)}-কে দিন ${money(x.amount)}`, `👉 Please pay ${label(x.to)} ${money(x.amount)}`))),
@@ -994,6 +1007,7 @@ function PastSheet({ split, payNote, onClose, onForget }: { split: PastSplit; pa
         <p className="text-xs text-slate-600">
           {shortDate(split.date, lang)} · {t("মোট", "Total")} <span className="font-num font-bold text-slate-900">{money(split.total)}</span>
         </p>
+        {split.note && <p className="whitespace-pre-line rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{split.note}</p>}
         <ul className={`${CARD} divide-y divide-slate-100`}>
           {split.people.map((p, i) => (
             <li key={i} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
