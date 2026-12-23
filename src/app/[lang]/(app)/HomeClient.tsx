@@ -20,6 +20,7 @@ import {
   FileText,
   HandCoins,
   ShoppingBasket,
+  CalendarHeart,
   Landmark,
   LayoutGrid,
   MessageCircle,
@@ -140,6 +141,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("বিদ্যুৎ বিল", "Electricity"), icon: Zap, tone: "bg-amber-50 text-amber-600", href: "/power" },
   { label: t("ভ্রমণ", "Travel"), icon: Luggage, tone: "bg-sky-50 text-sky-700", href: "/trip" },
   { label: t("দোকান ধরে খরচ", "By shop"), icon: Store, tone: "bg-teal-50 text-teal-700", href: "/shops" },
+  { label: t("খরচের অভ্যাস", "Habits"), icon: CalendarHeart, tone: "bg-sky-50 text-sky-700", href: "/habits" },
 ];
 
 /** How long a tap shows the main balance. */

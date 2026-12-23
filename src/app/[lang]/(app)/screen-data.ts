@@ -64,6 +64,7 @@ import type WishlistClient from "./wishlist/WishlistClient";
 import type PowerClient from "./power/PowerClient";
 import type TripClient from "./trip/TripClient";
 import type ShopsClient from "./shops/ShopsClient";
+import type HabitsClient from "./habits/HabitsClient";
 import type ReviewClient from "./review/ReviewClient";
 import type CategoryDetailClient from "./categories/[slug]/CategoryDetailClient";
 import { reviewYear } from "@/lib/year-review";
@@ -904,6 +905,20 @@ export async function shopsData(supabase: Db): Promise<Props<typeof ShopsClient>
   return { rows: expenses.filter((r) => r.shop), unnamed, purchases, today, ready };
 }
 
+/** How far back the habits screen looks (/habits): a year, its longest period. */
+const HABIT_DAYS = 366;
+
+/**
+ * Spending habits (/habits): the last year's expenses, each as its day, amount and category only
+ * (the screen works the weekdays and parts of the month out itself, lib/habits).
+ */
+export async function habitsData(supabase: Db): Promise<Props<typeof HabitsClient>> {
+  const today = todayDhaka();
+  const rows = await getTransactionsBetween(supabase, addDays(today, -HABIT_DAYS), today);
+  const spends = rows.filter((r) => r.kind === "expense").map((r) => ({ date: r.occurred_on, amount: r.amount, category: catOf(r) }));
+  return { spends, today };
+}
+
 /**
  * The year as a story (/review): `y` the year (this one in December, else the last, as
  * reviewYear says), its entries and the year before's spending to the same day.
@@ -1019,6 +1034,7 @@ export const WARM_SCREENS = {
   power: (db: Db) => powerData(db),
   trip: (db: Db) => tripData(db),
   shops: (db: Db) => shopsData(db),
+  habits: (db: Db) => habitsData(db),
   review: (db: Db) => reviewData(db),
   home: (db: Db, lang: Lang) => homeData(db, lang),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
