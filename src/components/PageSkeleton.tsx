@@ -491,6 +491,7 @@ const SCREENS: Record<SkeletonVariant, () => ReactNode> = {
   bills: () => (
     <div className="space-y-4 px-4 pt-3">
       <Title back sub />
+      <Bone className="h-72 rounded-3xl" />
       <Bone className="h-19 rounded-3xl" />
       {[2, 3].map((n, g) => (
         <div key={g} className="space-y-1.5">
