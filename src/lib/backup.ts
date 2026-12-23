@@ -34,6 +34,7 @@ const COLUMNS = {
   price_notes: "transaction_id, item, qty, unit, created_at",
   wishes: "id, name, amount, note, since, until, state, decided_on, created_at",
   meter_readings: "id, read_on, reading, created_at",
+  trips: "id, name, tag, start_on, end_on, budget, people, dues_on, created_at",
   metal_rates: "rates, set_on",
 } as const;
 
@@ -149,6 +150,18 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
   await insertAll(supabase, "transactions", newTx);
   added.transactions = newTx.length;
 
+  // One trip may be on at a time: a trip on in the backup stays on only if none is on here, else
+  // it comes back ended on its first day (its entries keep their tag either way).
+  let tripOn = (await readAll(supabase, "trips", "id, end_on")).some((r) => r.end_on == null);
+  const tripRow = (r: Row) => {
+    const row = pick(r, "trips");
+    if (row.end_on == null) {
+      if (tripOn) row.end_on = row.start_on;
+      tripOn = true;
+    }
+    return row;
+  };
+
   // The other dated tables: skipped when a row with the same key is already there.
   const simple: [Table, string, (r: Row) => string, (r: Row) => Row][] = [
     ["debts", "created_at, amount, person", (r) => `${time(r.created_at)}|${Number(r.amount)}|${r.person}`, (r) => pick(r, "debts")],
@@ -168,6 +181,7 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
     ["challenges", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "challenges")],
     ["meter_readings", "read_on", (r) => String(r.read_on), (r) => pick(r, "meter_readings")],
     ["wishes", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "wishes")],
+    ["trips", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, tripRow],
     // The entry an item, a remittance or a warranty was written with is pointed at under its new id.
     [
       "shopping_items",

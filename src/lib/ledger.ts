@@ -50,11 +50,18 @@ export function ledgerMonth(entries: LedgerEntry[], members: LedgerMember[], mon
   const count = paid.size || 1;
   const share = paisa(total / count);
   const people = [...paid].map(([user, p]) => ({ user, paid: paisa(p), balance: paisa(p - total / count) })).sort((a, b) => b.paid - a.paid);
+  return { total, share, people, settle: evenOut(people) };
+}
 
-  // Greedy: the one most behind pays the one most ahead, until everyone is within a taka.
+/**
+ * Who pays whom so everyone ends even: each person's balance (above 0: owed to them, below:
+ * they owe). Greedy, the one most behind paying the one most ahead, which keeps the payments few.
+ * Used by the shared ledger and by a trip's split (lib/trip.ts).
+ */
+export function evenOut(people: { user: string; balance: number }[]): { from: string; to: string; amount: number }[] {
   const ahead = people.filter((p) => p.balance > 0.5).map((p) => ({ ...p }));
   const behind = people.filter((p) => p.balance < -0.5).map((p) => ({ ...p, balance: -p.balance }));
-  const settle: LedgerMonth["settle"] = [];
+  const settle: { from: string; to: string; amount: number }[] = [];
   while (ahead.length && behind.length) {
     ahead.sort((a, b) => b.balance - a.balance);
     behind.sort((a, b) => b.balance - a.balance);
@@ -67,7 +74,7 @@ export function ledgerMonth(entries: LedgerEntry[], members: LedgerMember[], mon
     if (to.balance <= 0.5) ahead.shift();
     if (from.balance <= 0.5) behind.shift();
   }
-  return { total, share, people, settle: settle.filter((s) => s.amount > 0) };
+  return settle.filter((s) => s.amount > 0);
 }
 
 /** What was spent in each category in a month, most first. */
