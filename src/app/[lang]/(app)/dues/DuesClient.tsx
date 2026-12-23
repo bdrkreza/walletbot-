@@ -62,11 +62,23 @@ function DuesView({ debts: saved, today, moreSettled = false }: { debts: Debt[];
       toast(t("হিসাব মুছে ফেলা হয়েছে", "Deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(made) });
       return true;
     }
-    if (!made && (navigator.onLine || !d.updated_at)) return false;
+    // A saved due: changed on the screen at once and sent a moment later (or once back online),
+    // made only if nobody changed it meanwhile. Without its last-changed time it goes straight.
+    if (!made && !d.updated_at) return false;
     const online = navigator.onLine;
-    void keepDebtChange({ id: d.id, set, person: d.person, amount: d.amount, direction: d.direction }, made ? "fresh" : d.updated_at!, !!made && online);
+    void keepDebtChange({ id: d.id, set, person: d.person, amount: d.amount, direction: d.direction }, made ? "fresh" : d.updated_at!, online);
     haptic(set ? "success" : "delete");
-    toast(made && online ? (set?.settled ? t("পরিশোধ হয়েছে", "Settled") : t("হিসাব আপডেট হয়েছে", "Due updated")) : said);
+    toast(
+      online
+        ? !set
+          ? t("হিসাব মুছে ফেলা হয়েছে", "Deleted")
+          : set.settled
+            ? t("পরিশোধ হয়েছে", "Settled")
+            : made
+              ? t("হিসাব আপডেট হয়েছে", "Due updated")
+              : t("আবার চালু হয়েছে", "Reopened")
+        : said,
+    );
     return true;
   };
   const [filter, setFilter] = useState<Filter>("all");

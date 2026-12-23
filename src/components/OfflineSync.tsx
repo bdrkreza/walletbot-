@@ -249,7 +249,7 @@ export default function OfflineSync() {
             if (res.ok) {
               dequeue(item.id);
               // Stays on the screen until its fresh figures are in (lib/sent-items).
-              if (item.kind === "action" || item.kind === "transfer" || (item.kind === "entry" && item.input.mode === "due")) noteSent(item);
+              if (item.kind === "action" || item.kind === "transfer" || item.kind === "debt" || item.kind === "untransfer" || (item.kind === "entry" && item.input.mode === "due")) noteSent(item);
               if (item.live) {
                 liveSent++;
                 if (item.kind !== "entry" || item.input.mode === "due") liveUnshown = true;

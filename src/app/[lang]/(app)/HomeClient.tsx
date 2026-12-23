@@ -51,7 +51,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletBalanceSheet from "@/components/WalletBalanceSheet";
@@ -277,7 +277,20 @@ function HomeView({
   // offline list only. A saved entry changed offline shows as changed (marked as waiting too), and
   // one deleted offline is left out, until the change reaches the server.
   const viewedRange = monthRange(month ?? currentMonth());
-  const { waiting, rows } = usePendingRows(savedRows, viewedRange[0], viewedRange[1]);
+  const { waiting, rows: pendingRows } = usePendingRows(savedRows, viewedRange[0], viewedRange[1]);
+  // Picked entries deleted or moved in one go: shown so at once, while the server does it behind.
+  // A move is laid over only while the row still has the category it was moved from, so the
+  // server's fresh rows take over by themselves.
+  const [bulk, setBulk] = useState<{ gone: ReadonlySet<string>; moved: ReadonlyMap<string, { from: string | null; category: string; sub: string | null }> }>(() => ({ gone: new Set(), moved: new Map() }));
+  const rows =
+    bulk.gone.size || bulk.moved.size
+      ? pendingRows
+          .filter((r) => !bulk.gone.has(r.id))
+          .map((r) => {
+            const m = bulk.moved.get(r.id);
+            return m && (r.category?.name ?? null) === m.from ? { ...r, sub: m.sub, category: { name: m.category, color: catalog.colorFor(m.category) } } : r;
+          })
+      : pendingRows;
   // Without the transfers whose delete waits offline.
   const transfers = useWaitingTransfers(savedTransfers);
 
@@ -386,11 +399,13 @@ function HomeView({
           haptic("delete");
           return toast(t("ট্রান্সফার মুছে ফেলা হয়েছে", "Transfer deleted"), { label: t("ফেরান", "Undo"), run: () => restoreQueued(waiting) });
         }
-        // Without a connection: kept, and deleted once back online if nobody changed it meanwhile.
-        if (!navigator.onLine && x.updated_at) {
-          void keepTransferDelete({ id: x.id, from: x.from, to: x.to, amount: x.amount, fee: x.fee, date: x.occurred_on }, x.updated_at);
+        // Gone from the screen at once and deleted a moment later, or once back online, if nobody
+        // changed it meanwhile.
+        if (x.updated_at) {
+          const online = navigator.onLine;
+          void keepTransferDelete({ id: x.id, from: x.from, to: x.to, amount: x.amount, fee: x.fee, date: x.occurred_on }, x.updated_at, online);
           haptic("delete");
-          return toast(t("নেট এলে মুছে যাবে", "Deleted when you're back online"));
+          return toast(online ? t("ট্রান্সফার মুছে ফেলা হয়েছে", "Transfer deleted") : t("নেট এলে মুছে যাবে", "Deleted when you're back online"));
         }
         const res = await deleteTransfer(x.id);
         toast(res.message);
@@ -407,7 +422,6 @@ function HomeView({
   // so they stay out of it (each has its own edit and delete).
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [moving, setMoving] = useState(false);
-  const [busy, startBusy] = useTransition();
   useBackClose(() => setPicked(null), picked !== null && !moving);
   // Only what is still there counts: a refresh may have taken some away.
   const pickedRows = picked ? rows.filter((r) => picked.has(r.id)) : [];
@@ -424,27 +438,60 @@ function HomeView({
       title: t(`${bn(n)}টি হিসাব মুছে ফেলবেন?`, `Delete ${n} ${n === 1 ? "entry" : "entries"}?`),
       message: t("বাছাই করা সব হিসাব একসাথে মুছে যাবে। এটা আর ফেরানো যাবে না।", "All the selected entries will be deleted together. This can't be undone."),
       confirmLabel: t("হ্যাঁ, মুছুন", "Yes, delete"),
-      onConfirm: async () => {
-        const res = await deleteEntries(pickedRows.map((r) => r.id));
-        toast(res.message);
-        if (res.ok) setPicked(null);
+      onConfirm: () => {
+        if (!navigator.onLine) return toast(t("একসাথে মুছতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Deleting several at once needs a connection. Please try again when you're back online."));
+        const ids = pickedRows.map((r) => r.id);
+        const back = () => setBulk((b) => ({ ...b, gone: new Set([...b.gone].filter((id) => !ids.includes(id))) }));
+        setBulk((b) => ({ ...b, gone: new Set([...b.gone, ...ids]) }));
+        setPicked(null);
+        haptic("delete");
+        toast(t(`${bn(ids.length)}টি হিসাব মুছে ফেলা হয়েছে`, `${ids.length} ${ids.length === 1 ? "entry" : "entries"} deleted`));
+        void deleteEntries(ids)
+          .then((res) => {
+            if (res.ok) return;
+            back();
+            haptic("error");
+            toast(res.message);
+          })
+          .catch(() => {
+            back();
+            haptic("error");
+            toast(t("নেট সংযোগ নেই, মোছা হয়নি। আবার চেষ্টা করুন।", "No connection, nothing was deleted. Please try again."));
+          });
       },
     });
   }
   function movePicked(category: string, sub: string | null) {
     setMoving(false);
-    const ids = pickedRows.map((r) => r.id);
-    startBusy(async () => {
-      try {
-        const res = await moveEntries(ids, category, sub);
-        haptic(res.ok ? "success" : "error");
+    if (!navigator.onLine) return toast(t("খাত বদলাতে নেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "Moving needs a connection. Please try again when you're back online."));
+    const from = new Map(pickedRows.map((r) => [r.id, r.category?.name ?? null]));
+    const ids = [...from.keys()];
+    const back = () =>
+      setBulk((b) => {
+        const moved = new Map(b.moved);
+        ids.forEach((id) => moved.delete(id));
+        return { ...b, moved };
+      });
+    setBulk((b) => {
+      const moved = new Map(b.moved);
+      for (const [id, was] of from) moved.set(id, { from: was, category, sub });
+      return { ...b, moved };
+    });
+    setPicked(null);
+    haptic("success");
+    toast(t(`${bn(ids.length)}টি হিসাব "${category}"-এ সরানো হলো`, `${ids.length} moved to "${category}"`));
+    void moveEntries(ids, category, sub)
+      .then((res) => {
+        if (res.ok) return;
+        back();
+        haptic("error");
         toast(res.message);
-        if (res.ok) setPicked(null);
-      } catch {
+      })
+      .catch(() => {
+        back();
         haptic("error");
         toast(t("নেট সংযোগ নেই, হয়নি। আবার চেষ্টা করুন।", "No connection, nothing changed. Please try again."));
-      }
-    });
+      });
   }
 
   return (
@@ -472,17 +519,17 @@ function HomeView({
             {/* One kind at a time: an income entry has no place in an expense category. */}
             <button
               type="button"
-              disabled={busy || !pickedKind}
+              disabled={!pickedKind}
               onClick={() => setMoving(true)}
               title={pickedKind ? undefined : t("আয় আর খরচ একসাথে এক খাতে নেওয়া যায় না", "Income and expenses can't go to one category together")}
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition hover:bg-white/15 disabled:opacity-45"
             >
               <Tag className="h-4 w-4" aria-hidden="true" />
-              {busy ? t("হচ্ছে…", "Working…") : t("খাত বদল", "Category")}
+              {t("খাত বদল", "Category")}
             </button>
             <button
               type="button"
-              disabled={busy || !pickedRows.length}
+              disabled={!pickedRows.length}
               onClick={askDeletePicked}
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition hover:bg-white/15 disabled:opacity-45"
             >
