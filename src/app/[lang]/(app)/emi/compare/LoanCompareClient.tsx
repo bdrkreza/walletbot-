@@ -6,6 +6,7 @@ import { useState } from "react";
 import { parseAmountInput } from "@/lib/budget";
 import { bn, money } from "@/lib/format";
 import { tFor, type Lang } from "@/lib/i18n";
+import { useLang } from "@/components/LangProvider";
 import { cheapest, loanCost, type LoanCost, type LoanMethod, type LoanOffer } from "@/lib/loan";
 import { radioKeys } from "@/lib/radio-keys";
 
@@ -202,7 +203,8 @@ function OfferCard({
 }
 
 /** Loan offers side by side, each turned into the rate a bank would quote for it (lib/loan). */
-export default function LoanCompareClient({ lang }: { lang: Lang }) {
+export default function LoanCompareClient() {
+  const lang = useLang();
   const t = tFor(lang);
   const [drafts, setDrafts] = useState<Draft[]>(START);
   const costs = drafts.map((d) => loanCost(toOffer(d)));

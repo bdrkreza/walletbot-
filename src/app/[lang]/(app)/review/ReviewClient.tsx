@@ -14,6 +14,7 @@ import { haptic } from "@/lib/haptic";
 import type { TxRow } from "@/lib/queries";
 import { shareFile } from "@/lib/share";
 import { useLocalRange } from "@/lib/use-local-entries";
+import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { yearReview, type YearReview } from "@/lib/year-review";
 
 const WEEKDAYS = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
@@ -115,7 +116,18 @@ async function drawPicture(lines: { label: string; value: string }[], title: str
 }
 
 /** The year told card by card (lib/year-review), with a picture of it to send at the end. */
-export default function ReviewClient({ year, today, rows: serverRows, since, before }: Props) {
+/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
+export default function ReviewClient(props: Props) {
+  useRememberScreen("review", props);
+  return <ReviewView {...props} />;
+}
+
+/** In place of the loading shape: the story as it was last shown, until the fresh one is in. */
+export function ReviewRecall({ children }: { children: ReactNode }) {
+  return <Recall screen="review" fallback={children} view={(props: Props) => <ReviewView {...props} />} />;
+}
+
+function ReviewView({ year, today, rows: serverRows, since, before }: Props) {
   const from = `${year}-01-01`;
   const to = `${year + 1}-01-01`;
   // The phone's copy when it is as new, with what waits to be sent laid over (as /year does).

@@ -272,7 +272,7 @@ migration has run, as `queries.ts` does for optional columns.
    in the user's language, then call `revalidatePath("/[lang]", "layout")` so every screen refreshes.
    Validate every input on the server again; never trust the client's category, wallet or date.
 4. AI: client → `/api/parse` or `/api/receipt` → `guardAi` + allowlist → `parseEntries` → cards in
-   the chat → the user confirms → `/api/entries` saves them all in one statement.
+   the chat → the user confirms → `/api/entries` saves them all in one statement (a card with no money paid back shows as saved at once and is sent with `keepalive`; one with a payback waits for the answer, as it may be turned away).
    Money paid back (`debt_back`, `debt_repaid`, `lib/entry-types.ts`) makes no row: it settles the
    person's open dues, oldest first, part of the last one if the money runs out (`lib/paybacks.ts`,
    worked out before anything is saved; no such due, or more than is open, answers 422 with the

@@ -6,12 +6,18 @@ import { getTransactionsBetween } from "@/lib/queries";
 import { todayDhaka } from "@/lib/format";
 import { addDays } from "@/lib/challenges";
 import { reviewYear } from "@/lib/year-review";
-import ReviewClient from "./ReviewClient";
+import ReviewClient, { ReviewRecall } from "./ReviewClient";
 
 export default function ReviewPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
   return (
     <PageTransition>
-      <Suspense fallback={<PageSkeleton variant="review" />}>
+      <Suspense
+        fallback={
+          <ReviewRecall>
+            <PageSkeleton variant="review" />
+          </ReviewRecall>
+        }
+      >
         <Review searchParams={searchParams} />
       </Suspense>
     </PageTransition>
