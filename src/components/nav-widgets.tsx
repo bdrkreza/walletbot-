@@ -48,7 +48,7 @@ export function navWidgets(t: T): Record<NavWidget, NavWidgetInfo> {
       href: "/",
       also: ["/dues", "/categories", "/recurring", "/search", "/goals", "/worth", "/bills", "/notes", "/zakat", "/balance", "/emi", "/split", "/prices", "/deposits", "/challenges", "/shopping", "/tax", "/remittance", "/family"],
     },
-    dashboard: { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, href: "/dashboard", also: ["/calendar", "/year"] },
+    dashboard: { label: t("বিশ্লেষণ", "Analytics"), icon: PieChart, href: "/dashboard", also: ["/calendar", "/year", "/review"] },
     budget: { label: t("বাজেট", "Budget"), icon: Target, href: "/budget", also: ["/events"] },
     account: { label: t("অ্যাকাউন্ট", "Account"), icon: UserRound, href: "/account", also: ["/import"] },
     chat: {
