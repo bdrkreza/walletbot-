@@ -22,6 +22,8 @@ import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyRecurring } from "@/lib/waiting-apply";
+import type { Repeat } from "@/lib/repeats";
+import RepeatFinder from "./RepeatFinder";
 
 const CARD = "card-shadow rounded-3xl border border-slate-900/6 bg-white";
 
@@ -32,7 +34,18 @@ function nextDate(r: Pick<Recurring, "day" | "lastMonth">, today: string) {
   return r.lastMonth !== month && today <= thisMonth ? thisMonth : salaryDate(shiftMonth(month, 1), r.day);
 }
 
-function RecurringView({ items, missing, today }: { items: Recurring[]; missing: boolean; today: string }) {
+function RecurringView({
+  items,
+  missing,
+  today,
+  repeats = [],
+}: {
+  items: Recurring[];
+  missing: boolean;
+  today: string;
+  /** Spending that seems to come every month (lib/repeats). Optional: a screen kept from before has none. */
+  repeats?: Repeat[];
+}) {
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
@@ -69,6 +82,8 @@ function RecurringView({ items, missing, today }: { items: Recurring[]; missing:
           {t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.")}
         </p>
       )}
+
+      {!missing && <RepeatFinder repeats={repeats} items={items} />}
 
       {items.length > 0 && (
         <div className="grid grid-cols-2 gap-3">
