@@ -1,7 +1,7 @@
 "use client";
 
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
-import { ArrowLeft, Check, ChevronRight, Landmark, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Landmark, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useAppUI, WalletChoice } from "@/components/AppUI";
@@ -119,6 +119,18 @@ function EmiView({ items, missing, today }: { items: Installment[]; missing: boo
         <h2 className="text-lg font-bold text-slate-900">{t("কিস্তি (EMI)", "Installments (EMI)")}</h2>
         <p className="text-xs text-slate-500">{t("লোন, ফোন, ফ্রিজ: কয়টা দিলেন, কত বাকি", "Loans, a phone, a fridge: what's paid and what's left")}</p>
       </div>
+
+      {/* Before taking one: what each offer really costs (/emi/compare). */}
+      <Link href="/emi/compare" className="flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-3.5 py-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700" aria-hidden="true">
+          <Scale className="h-4.5 w-4.5" />
+        </span>
+        <span className="min-w-0 flex-1 text-xs font-bold text-sky-900">
+          {t("লোনের অফার তুলনা", "Compare loan offers")}
+          <span className="block text-[11px] font-normal text-sky-800">{t("ফ্ল্যাট সুদে আসলে কত পড়ে, কোনটা সস্তা", "What a flat rate really costs, and which is cheapest")}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-sky-400" />
+      </Link>
 
       {missing && (
         <p className="rounded-2xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">
