@@ -6,7 +6,8 @@ import { missingColumn } from "./queries";
  * what the account does not have yet. A row counts as already there when it has the same creation
  * time and amount (or name), so restoring the same file twice changes nothing. Rows get new ids,
  * and categories are matched by name, so a backup can be restored into another account too.
- * Chat history is not included.
+ * Chat history is not included, nor the family's shared ledger (it belongs to every member, not
+ * to one account), nor receipt photos (files, not rows).
  */
 
 export const BACKUP_APP = "walletbot";
@@ -23,7 +24,21 @@ const COLUMNS = {
   notes: "id, title, body, folder, done_at, deleted_at, created_at, updated_at",
   user_settings: "monthly_budget, salary_amount, salary_day, salary_last_month",
   wallet_balances: "wallet, amount, set_at, low_at",
+  installments: "id, name, monthly, months, paid_count, paid_amount, start_month, day, category, subcategory, wallet, created_at",
+  event_budgets: "id, name, budget, start_on, end_on, categories, tag, created_at",
+  deposits: "id, kind, name, amount, rate, start_on, months, every, tax, closed, created_at",
+  challenges: "id, kind, name, start_on, end_on, target, category, step, ticks, created_at",
+  shopping_items: "id, name, qty, unit, done, amount, tx, done_at, created_at",
+  remittances: "id, sender, currency, fx_amount, rate, incentive, received_on, wallet, tx, created_at",
+  warranties: "id, name, bought_on, months, seller, amount, note, tx, created_at",
+  price_notes: "transaction_id, item, qty, unit, created_at",
+  metal_rates: "rates, set_on",
 } as const;
+
+/** Tables of one row per account or per wallet: read in any order, restored only where missing. */
+const UNORDERED: string[] = ["user_settings", "wallet_balances", "metal_rates"];
+/** The key that orders a table's pages, where it is not "id". */
+const KEY: Record<string, string> = { price_notes: "transaction_id" };
 
 type Table = keyof typeof COLUMNS;
 type Row = Record<string, unknown>;
@@ -49,7 +64,7 @@ async function readAll(supabase: SupabaseClient, table: string, columns: string,
   for (let from = 0; ; from += PAGE) {
     let q = supabase.from(table).select(columns);
     if (order === "created_at") q = q.order("created_at", { ascending: true });
-    if (order) q = q.order("id", { ascending: true });
+    if (order) q = q.order(KEY[table] ?? "id", { ascending: true });
     const { data, error } = await q.range(from, from + PAGE - 1);
     if (error) {
       // A table whose migration has not run yet is simply empty.
@@ -71,7 +86,7 @@ async function readAll(supabase: SupabaseClient, table: string, columns: string,
 export async function makeBackup(supabase: SupabaseClient): Promise<Backup> {
   const data: Backup["data"] = {};
   for (const table of Object.keys(COLUMNS) as Table[]) {
-    const ordered = table !== "user_settings" && table !== "wallet_balances";
+    const ordered = !UNORDERED.includes(table);
     data[table] = await readAll(supabase, table, COLUMNS[table], ordered ? "created_at" : null);
   }
   return { app: BACKUP_APP, version: BACKUP_VERSION, exported_at: new Date().toISOString(), data };
@@ -145,6 +160,29 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
     ["goals", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "goals")],
     ["assets", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "assets")],
     ["notes", "created_at, title", (r) => `${time(r.created_at)}|${r.title}`, (r) => pick(r, "notes")],
+    ["installments", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "installments")],
+    ["event_budgets", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "event_budgets")],
+    ["deposits", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "deposits")],
+    ["challenges", "created_at, name", (r) => `${time(r.created_at)}|${r.name}`, (r) => pick(r, "challenges")],
+    // The entry an item, a remittance or a warranty was written with is pointed at under its new id.
+    [
+      "shopping_items",
+      "created_at, name",
+      (r) => `${time(r.created_at)}|${r.name}`,
+      (r) => ({ ...pick(r, "shopping_items"), tx: txId.get(r.tx) ?? null }),
+    ],
+    [
+      "remittances",
+      "created_at, fx_amount, currency",
+      (r) => `${time(r.created_at)}|${Number(r.fx_amount)}|${r.currency}`,
+      (r) => ({ ...pick(r, "remittances"), tx: txId.get(r.tx) ?? null }),
+    ],
+    [
+      "warranties",
+      "created_at, name",
+      (r) => `${time(r.created_at)}|${r.name}`,
+      (r) => ({ ...pick(r, "warranties"), tx: txId.get(r.tx) ?? null }),
+    ],
   ];
   for (const [table, keyCols, key, shape] of simple) {
     const have = new Set((await readAll(supabase, table, keyCols)).map(key));
@@ -158,11 +196,28 @@ export async function restoreBackup(supabase: SupabaseClient, backup: Backup): P
     added[table] = fresh.length;
   }
 
-  // Settings and wallet balances only where the account has none yet.
+  // The price book's notes go with their entries: one per entry, under the entry's id here.
+  const haveNotes = new Set((await readAll(supabase, "price_notes", "transaction_id")).map((r) => r.transaction_id));
+  const notes: Row[] = [];
+  for (const r of rowsOf(backup, "price_notes")) {
+    const id = txId.get(r.transaction_id);
+    if (!id || haveNotes.has(id)) continue;
+    haveNotes.add(id);
+    notes.push({ ...pick(r, "price_notes", ["transaction_id"]), transaction_id: id });
+  }
+  await insertAll(supabase, "price_notes", notes);
+  added.price_notes = notes.length;
+
+  // Settings, gold rates and wallet balances only where the account has none yet.
   const settings = rowsOf(backup, "user_settings")[0];
   if (settings && (await readAll(supabase, "user_settings", "user_id", null)).length === 0) {
     await insertAll(supabase, "user_settings", [pick(settings, "user_settings", [])]);
     added.user_settings = 1;
+  }
+  const rates = rowsOf(backup, "metal_rates")[0];
+  if (rates && (await readAll(supabase, "metal_rates", "set_on", null)).length === 0) {
+    await insertAll(supabase, "metal_rates", [pick(rates, "metal_rates", [])]);
+    added.metal_rates = 1;
   }
   const haveWallets = new Set((await readAll(supabase, "wallet_balances", "wallet", null)).map((w) => w.wallet));
   const wallets = rowsOf(backup, "wallet_balances").filter((w) => !haveWallets.has(w.wallet));

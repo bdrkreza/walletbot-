@@ -1005,9 +1005,11 @@ function BackupRestore() {
           const a = data.added;
           const entries = (a.transactions ?? 0) + (a.debts ?? 0) + (a.transfers ?? 0);
           toast(
-            entries + (a.goals ?? 0) + (a.recurring ?? 0) + (a.categories ?? 0) === 0
+            Object.values(a).reduce((s, n) => s + (n ?? 0), 0) === 0
               ? t("নতুন কিছু নেই, সব আগে থেকেই আছে", "Nothing new: it's all here already")
-              : t(`${bn(entries)}টি হিসাব ফেরত আনা হয়েছে`, `${entries} ${entries === 1 ? "entry" : "entries"} restored`),
+              : entries === 0
+                ? t("ব্যাকআপ থেকে ফেরত আনা হয়েছে", "Restored from the backup")
+                : t(`${bn(entries)}টি হিসাব ফেরত আনা হয়েছে`, `${entries} ${entries === 1 ? "entry" : "entries"} restored`),
           );
           router.refresh();
         } finally {
