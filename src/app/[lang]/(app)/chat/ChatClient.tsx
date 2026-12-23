@@ -1,5 +1,6 @@
 "use client";
 
+import { useHoldUpdate } from "@/lib/update-hold";
 import { tagForTrip } from "@/lib/running-trip";
 import { Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
@@ -320,6 +321,8 @@ function ChatView({
     ...history.map((h, i) => fromHistory(h, i + 1)),
   ]);
   const [busy, setBusy] = useState(false);
+  // Waiting for the AI: a new version is not put in now (components/SilentUpdate).
+  useHoldUpdate(busy);
   const nextId = useRef(history.length + 1);
   const endRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);

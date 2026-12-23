@@ -64,6 +64,9 @@ import type WishlistClient from "./wishlist/WishlistClient";
 import type PowerClient from "./power/PowerClient";
 import type TripClient from "./trip/TripClient";
 import type ShopsClient from "./shops/ShopsClient";
+import type ReviewClient from "./review/ReviewClient";
+import type CategoryDetailClient from "./categories/[slug]/CategoryDetailClient";
+import { reviewYear } from "@/lib/year-review";
 import { periodStart, SHOP_PERIODS, type ShopPeriod, type ShopPurchase } from "@/lib/shops";
 import { cleanPeople, type RunningTrip, type Trip } from "@/lib/trip";
 import type HomeClient from "./HomeClient";
@@ -901,6 +904,90 @@ export async function shopsData(supabase: Db): Promise<Props<typeof ShopsClient>
   return { rows: expenses.filter((r) => r.shop), unnamed, purchases, today, ready };
 }
 
+/**
+ * The year as a story (/review): `y` the year (this one in December, else the last, as
+ * reviewYear says), its entries and the year before's spending to the same day.
+ */
+export async function reviewData(supabase: Db, y?: string): Promise<Omit<Props<typeof ReviewClient>, "key">> {
+  const today = todayDhaka();
+  const thisYear = Number(today.slice(0, 4));
+  const year = /^\d{4}$/.test(y ?? "") && Number(y) >= 2000 && Number(y) <= thisYear ? Number(y) : reviewYear(today);
+
+  // The year before, to the same day for the year still going, so the two are fair to compare.
+  // 29 February has no twin: the 28th stands in.
+  const sameDay = `${year - 1}-${today.slice(5) === "02-29" ? "02-28" : today.slice(5)}`;
+  const beforeUntil = year === thisYear ? sameDay : `${year - 1}-12-31`;
+
+  const [rows, earlier, first] = await Promise.all([
+    getTransactionsBetween(supabase, `${year}-01-01`, `${year + 1}-01-01`),
+    getTransactionsBetween(supabase, `${year - 1}-01-01`, addDays(beforeUntil, 1)),
+    supabase.from("transactions").select("occurred_on").order("occurred_on").limit(1).maybeSingle(),
+  ]);
+  const spentBefore = earlier.reduce((sum, r) => (r.kind === "expense" ? sum + r.amount : sum), 0);
+  return {
+    year,
+    today,
+    rows,
+    since: (first.data?.occurred_on as string | undefined) ?? null,
+    before: spentBefore > 0 ? Math.round(spentBefore) : null,
+  };
+}
+
+type CategoryProps = Omit<Props<typeof CategoryDetailClient>, "key">;
+
+/** A category's page from the month's rows (and last month's), as /categories/[slug] shows it. */
+function categoryView(name: string, kind: "expense" | "income", month: string, lang: Lang, rows: TxRow[], lastRows: TxRow[], budgets: Record<string, number>): CategoryProps {
+  const mine = (r: TxRow) => r.kind === kind && catOf(r) === name;
+  const [y, mo] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const today = month === currentMonth() ? Number(todayDhaka().slice(8, 10)) : days;
+  return {
+    name,
+    kind,
+    month: month === currentMonth() ? null : month,
+    monthLabel: monthLabel(month, lang),
+    rows: rows.filter(mine),
+    lastMonth: lastRows.filter(mine).reduce((a, r) => a + r.amount, 0),
+    budget: budgets[name] ?? null,
+    days,
+    today,
+  };
+}
+
+/** One category's page (/categories/[slug]), for the month `m` (this one when not given); null for no such category. */
+export async function categoryData(supabase: Db, slug: string, lang: Lang, m?: string): Promise<CategoryProps | null> {
+  const catalog = await getCatalog();
+  const name = catalog.categoryBySlug(slug);
+  if (!name) return null;
+  const kind = catalog.kindOf(name);
+  const month = isMonth(m) ? m : currentMonth();
+  const [rows, lastRows, budgets] = await Promise.all([
+    getTransactions(supabase, month),
+    getTransactions(supabase, shiftMonth(month, -1)),
+    kind === "expense" ? getBudgets(supabase) : Promise.resolve({} as Record<string, number>),
+  ]);
+  return categoryView(name, kind, month, lang, rows, lastRows, budgets);
+}
+
+/** Categories handed over ahead (components/WarmScreens): this month's most spent on. */
+const WARM_CATEGORIES = 8;
+
+/**
+ * The pages of this month's most spent-on expense categories, keyed as each is remembered
+ * (`category:<slug>`), so the first tap on one opens at once. Expense only: an income page sits
+ * behind "আয় গোপন", and is not kept ahead of being asked for.
+ */
+export async function topCategoriesData(supabase: Db, lang: Lang): Promise<Record<string, CategoryProps>> {
+  const month = currentMonth();
+  const [catalog, rows, lastRows, budgets] = await Promise.all([getCatalog(), getTransactions(supabase, month), getTransactions(supabase, shiftMonth(month, -1)), getBudgets(supabase)]);
+  const spent = new Map<string, number>();
+  for (const r of rows) if (r.kind === "expense") spent.set(catOf(r), (spent.get(catOf(r)) ?? 0) + r.amount);
+  const top = [...spent].sort((a, b) => b[1] - a[1]).slice(0, WARM_CATEGORIES).map(([name]) => name);
+  return Object.fromEntries(
+    top.filter((name) => catalog.categoryDef(name)).map((name) => [`category:${catalog.slugFor(name)}`, categoryView(name, "expense", month, lang, rows, lastRows, budgets)]),
+  );
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -932,6 +1019,7 @@ export const WARM_SCREENS = {
   power: (db: Db) => powerData(db),
   trip: (db: Db) => tripData(db),
   shops: (db: Db) => shopsData(db),
+  review: (db: Db) => reviewData(db),
   home: (db: Db, lang: Lang) => homeData(db, lang),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 

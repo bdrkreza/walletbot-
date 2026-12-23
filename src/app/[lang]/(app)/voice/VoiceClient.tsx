@@ -1,5 +1,6 @@
 "use client";
 
+import { useHoldUpdate } from "@/lib/update-hold";
 import { tagForTrip } from "@/lib/running-trip";
 import { Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -65,6 +66,8 @@ function VoiceView({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow
   const lang = useLang();
   const { openEntry, toast } = useAppUI();
   const [phase, setPhase] = useState<Phase>("idle");
+  // Listening, waiting for the AI or with cards to confirm: a new version waits (components/SilentUpdate).
+  useHoldUpdate(phase !== "idle" && phase !== "done");
   const [error, setError] = useState("");
   const [heard, setHeard] = useState<Heard | null>(null);
   const [entries, setEntries] = useState<ParsedEntry[]>([]);
