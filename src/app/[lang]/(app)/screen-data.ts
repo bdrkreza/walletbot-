@@ -1,6 +1,6 @@
 import { getCatalog } from "@/lib/custom-categories";
 import { byCategory, eventRows, getEventBudgets } from "@/lib/events";
-import { currentMonth, isDate, isMonth, monthLabel, shiftMonth, todayDhaka, weekdayLine } from "@/lib/format";
+import { currentMonth, isDate, isMonth, monthLabel, monthRange, shiftMonth, todayDhaka, weekdayLine } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { getInstallments } from "@/lib/installments";
 import {
@@ -62,6 +62,12 @@ import { isMetal, readRates, zakatMetals, type MetalRates } from "@/lib/gold";
 import type { Warranty } from "@/lib/warranty";
 import type WishlistClient from "./wishlist/WishlistClient";
 import type PowerClient from "./power/PowerClient";
+import type HomeClient from "./HomeClient";
+import { dueReminders } from "@/lib/dues";
+import { monthSummary, SUMMARY_DAYS } from "@/lib/month-summary";
+import { UNUSUAL_DAYS, unusualSpending } from "@/lib/unusual";
+import { weekOf } from "@/lib/insights";
+import { NO_WALLET_STATE } from "@/lib/queries";
 import type { Reading } from "@/lib/power";
 import type { Wish, WishState } from "@/lib/wishlist";
 import { findRestock, RESTOCK_DAYS, type Restock, type RestockRow } from "@/lib/restock";
@@ -706,6 +712,64 @@ export async function wishlistData(supabase: Db): Promise<Props<typeof WishlistC
 }
 
 /**
+ * Home (`m`, a month other than this one, from ?m=): the month's entries, transfers and dues, the
+ * wallets, spending far above usual this week, the month just ended in a new month's first days,
+ * the budget and this week's advice. Also handed over after login (/api/warm), so Home opens drawn.
+ */
+export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Omit<Props<typeof HomeClient>, "key">> {
+  const month = isMonth(m) ? m : currentMonth();
+  const thisMonth = month === currentMonth();
+  const today = todayDhaka();
+  // In a new month's first days, the month just ended is summed up (with the one before it, to compare).
+  const last = thisMonth && Number(today.slice(8)) <= SUMMARY_DAYS ? shiftMonth(month, -1) : null;
+  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings, insight] = await Promise.all([
+    getTransactions(supabase, month),
+    getOpenDebts(supabase),
+    getTransfersBetween(supabase, ...monthRange(month)),
+    // Real balances are "now": shown with the current month only.
+    thisMonth ? getWalletTotals(supabase) : NO_WALLET_STATE,
+    // Nine weeks of entries, to spot a category spent far more than usual this week.
+    thisMonth ? getTransactionsBetween(supabase, addDays(today, -(UNUSUAL_DAYS - 1)), addDays(today, 1)) : [],
+    last ? getTransactions(supabase, last) : [],
+    last ? getTransactions(supabase, shiftMonth(last, -1)) : [],
+    // The month's budget, for what can still be spent today.
+    thisMonth ? getSettings(supabase) : null,
+    // This week's advice, when it has been made (else Home asks for it: /api/insights).
+    thisMonth
+      ? supabase
+          .from("insights")
+          .select("week, lang, lines")
+          .eq("week", weekOf(today))
+          .maybeSingle()
+          .then(({ data }) => data as { week: string; lang: string; lines: string[] } | null)
+      : null,
+  ]);
+  const unusual = unusualSpending(recent, today);
+  const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
+  for (const d of debts) dues[d.direction === "lent" ? "toReceive" : "toPay"] += d.amount;
+  const reminders = dueReminders(debts, today).map((d) => ({
+    id: d.id,
+    person: d.person,
+    amount: d.amount,
+    direction: d.direction,
+    state: d.state,
+  }));
+  return {
+    rows,
+    transfers,
+    totals: wallets.totals,
+    lows: wallets.lows,
+    dues,
+    reminders,
+    unusual,
+    lastMonth: last ? monthSummary(last, lastRows, beforeRows) : null,
+    budget: settings?.monthlyBudget ?? null,
+    insight: thisMonth ? (insight && insight.lang === lang ? { week: insight.week, lines: insight.lines } : { week: weekOf(today), lines: null }) : null,
+    month: thisMonth ? null : month,
+  };
+}
+
+/**
  * The electricity bill (/power): the meter readings of the last 400 days, and what was written as
  * electricity (Bills → Electricity) in each of the last 12 months. `missing` while the readings'
  * table hasn't been made.
@@ -795,6 +859,7 @@ export const WARM_SCREENS = {
   warranty: (db: Db) => warrantyData(db),
   wishlist: (db: Db) => wishlistData(db),
   power: (db: Db) => powerData(db),
+  home: (db: Db, lang: Lang) => homeData(db, lang),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
 export type WarmScreen = keyof typeof WARM_SCREENS;

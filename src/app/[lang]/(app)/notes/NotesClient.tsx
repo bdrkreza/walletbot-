@@ -29,7 +29,8 @@ import { useLang, useT } from "@/components/LangProvider";
 import { FloatCard, Sheet } from "@/components/Sheet";
 import { bn, shortDate, taka } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
-import { isOffline, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
+import { markSent, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
+import { useIsOffline } from "@/lib/use-offline";
 import { sessionUserId } from "@/lib/offline-queue";
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 import { radioKeys } from "@/lib/radio-keys";
@@ -131,19 +132,48 @@ function useFolderTone() {
 /** Shown when something needs the internet (the AI chat, folders, emptying the bin). */
 const NEED_NET = ["ইন্টারনেট লাগবে। নেট এলে আবার চেষ্টা করুন।", "This needs the internet. Try again once you're online."] as const;
 
-/** Sends what was written offline, oldest first, into the account it was written in. */
-async function sendOutbox(me: string | null) {
-  for (const item of ownNotes(readOutbox(), me).sort((a, b) => a.at - b.at)) {
-    try {
-      const { id, title, body, folder } = item.note;
-      const res = item.op === "save" ? await saveNote({ id, title, body, folder }) : await deleteNote(id);
-      // Only if nothing newer was written meanwhile.
-      if (res.ok && readOutbox().find((x) => x.note.id === id)?.at === item.at) takeNote(id);
-    } catch {
-      return; // Still offline: try again later.
-    }
+/**
+ * Sends one note's waiting change. The server's answer, or null when there was nothing to send
+ * or no connection (it waits, and goes with the rest later).
+ */
+function sendNote(id: string): Promise<{ ok: boolean; message: string } | null> {
+  // One at a time, in the order asked: an older text sent late can never overwrite a newer one.
+  const next = sending.then(() => sendNow(id));
+  sending = next.catch(() => null);
+  return next;
+}
+let sending: Promise<unknown> = Promise.resolve();
+async function sendNow(id: string): Promise<{ ok: boolean; message: string } | null> {
+  const item = readOutbox().find((x) => x.note.id === id && !x.sent);
+  if (!item || !navigator.onLine) return null;
+  try {
+    const { title, body, folder } = item.note;
+    const res = item.op === "save" ? await saveNote({ id, title, body, folder }) : await deleteNote(id);
+    if (res.ok) markSent(id, item.at);
+    return res;
+  } catch {
+    return null;
   }
 }
+
+/** Sends what is still waiting, oldest first, into the account it was written in. */
+async function sendOutbox(me: string | null) {
+  for (const item of ownNotes(readOutbox(), me)
+    .filter((x) => !x.sent)
+    .sort((a, b) => a.at - b.at)) {
+    if (!navigator.onLine) return;
+    await sendNote(item.note.id);
+  }
+}
+
+/** Whether the server's list now shows a sent change, so the phone's copy can go. */
+function caughtUp(item: OutboxItem, notes: Note[]): boolean {
+  const n = notes.find((x) => x.id === item.note.id);
+  if (item.op === "delete") return !n || !!n.deletedAt;
+  return !!n && n.title === item.note.title && n.body === item.note.body && n.folder === item.note.folder;
+}
+/** A sent change kept longer than this goes anyway: the list has surely been fetched since. */
+const SENT_KEEP_MS = 120_000;
 
 /** The server's notes with what this phone still has to send laid over them. */
 function withOutbox(notes: Note[], waiting: OutboxItem[]): Note[] {
@@ -191,6 +221,20 @@ function NotesView({
   const [me, setMe] = useState<string | null>(null);
   const outbox = useSyncExternalStore(subscribeOutbox, readOutbox, serverOutbox);
   const notes = withOutbox(saved, ownNotes(outbox, me));
+  const offline = useIsOffline();
+
+  // A sent change leaves the phone once the server's list shows it.
+  useEffect(() => {
+    for (const item of readOutbox()) if (item.sent && (caughtUp(item, saved) || Date.now() - item.at > SENT_KEEP_MS)) takeNote(item.note.id);
+  }, [saved, outbox]);
+
+  /** Sends a note's change now, in the background: the list already shows it. */
+  function sendSoon(id: string) {
+    void sendNote(id).then((res) => {
+      if (res && !res.ok) toast(res.message);
+      else if (res) router.refresh();
+    });
+  }
 
   // Notes written offline go out as soon as there is a connection, then the list is reloaded.
   useEffect(() => {
@@ -278,24 +322,21 @@ function NotesView({
 
   async function remove(n: Note) {
     setOpen(null);
-    // Written offline and never sent: the server has nothing to delete.
+    // Written on this phone and never sent: the server has nothing to delete.
     const local = n.pending && !saved.some((x) => x.id === n.id);
-    if (!local) {
-      try {
-        const res = await deleteNote(n.id);
-        takeNote(n.id);
-        toast(res.message, res.ok ? { label: t("ফেরান", "Undo"), run: () => void online(() => restoreNote(n)) } : undefined);
-        return;
-      } catch (e) {
-        if (!isOffline(e)) return toast(t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again."));
-      }
-    }
     if (local) takeNote(n.id);
     else await putNote("delete", n);
-    toast(local ? t("নোট মুছে ফেলা হয়েছে", "Note deleted") : t("নোট মুছেছে, নেট এলে সার্ভার থেকেও মুছবে", "Note deleted; the server follows once online"), {
+    toast(local || !offline ? t("নোট মুছে ফেলা হয়েছে", "Note deleted") : t("নোট মুছেছে, নেট এলে সার্ভার থেকেও মুছবে", "Note deleted; the server follows once online"), {
       label: t("ফেরান", "Undo"),
-      run: () => void (n.pending ? putNote("save", n) : takeNote(n.id)),
+      run: () => {
+        if (n.pending) return void putNote("save", n);
+        // Not sent yet: the delete is simply forgotten; sent already: the note comes back from the bin.
+        if (readOutbox().some((x) => x.note.id === n.id && x.op === "delete" && !x.sent)) return void takeNote(n.id);
+        takeNote(n.id);
+        void online(() => restoreNote(n));
+      },
     });
+    if (!local) sendSoon(n.id);
   }
 
   /** Puts a note in another folder ("" for none). Offline, it waits on this phone like any other save. */
@@ -303,15 +344,9 @@ function NotesView({
     setActing(null);
     if (n.folder === folder) return;
     const done = folder ? t(`"${folder}"-এ সরানো হলো`, `Moved to "${folder}"`) : t("ফোল্ডার থেকে বের করা হলো", "Taken out of its folder");
-    try {
-      if (n.pending) throw new TypeError("waiting on this phone");
-      const res = await saveNote({ id: n.id, title: n.title, body: n.body, folder });
-      toast(res.ok ? done : res.message);
-    } catch (e) {
-      if (!n.pending && !isOffline(e)) return toast(t("সরানো যায়নি। আবার চেষ্টা করুন।", "Couldn't move it. Please try again."));
-      await putNote("save", { ...n, folder, updatedAt: new Date().toISOString() });
-      toast(n.pending ? done : t(`${done}, নেট এলে সার্ভারেও যাবে`, `${done}; the server follows once online`));
-    }
+    await putNote("save", { ...n, folder, updatedAt: new Date().toISOString() });
+    toast(offline ? t(`${done}, নেট এলে সার্ভারেও যাবে`, `${done}; the server follows once online`) : done);
+    sendSoon(n.id);
   }
 
   async function paintFolder(name: string, color: string) {
@@ -640,7 +675,7 @@ function NotesView({
                             ✓ {t("হিসাবে তোলা", "Added as entries")}
                           </span>
                         ) : null,
-                        n.pending ? (
+                        n.pending && offline ? (
                           <span key="wait" className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-amber-700">
                             <CloudOff className="h-3 w-3" aria-hidden="true" /> {t("অপেক্ষায়", "Waiting")}
                           </span>
@@ -1217,36 +1252,27 @@ function NoteEditor({
     lastEdit.current = 0;
   }
 
-  /** Saves what is on screen; resolves to whether the note is now saved as shown. */
+  /**
+   * Saves what is on screen: kept on this phone at once (the list shows it), and sent in the
+   * background, so closing never waits on the network. Resolves to whether it is kept.
+   */
   function save(): Promise<boolean> {
     const draft = { title, body, folder };
     chain.current = chain.current.then(async () => {
       if (draft.title === saved.current.title && draft.body === saved.current.body && draft.folder === saved.current.folder) return true;
       if (!draft.title.trim() && !draft.body.trim()) return true;
-      setState("saving");
-      let res: Awaited<ReturnType<typeof saveNote>> | null = null;
-      try {
-        res = await saveNote({ id: note.id, ...draft });
-      } catch (e) {
-        if (isOffline(e)) {
-          // No connection: kept on this phone, sent once online.
-          await putNote("save", { ...note, ...draft, updatedAt: new Date().toISOString() });
-          saved.current = { ...draft, exists: true };
-          setExists(true);
-          setState("offline");
-          return true;
+      await putNote("save", { ...note, ...draft, updatedAt: new Date().toISOString() });
+      saved.current = { ...draft, exists: true };
+      setExists(true);
+      setState(navigator.onLine ? "saved" : "offline");
+      void sendNote(note.id).then((res) => {
+        if (res?.ok) router.refresh();
+        else if (res) {
+          setState("failed");
+          toast(res.message);
         }
-      }
-      if (res?.ok) {
-        takeNote(note.id); // The server has the latest now.
-        saved.current = { ...draft, exists: true };
-        setExists(true);
-        setState("saved");
-        return true;
-      }
-      setState("failed");
-      toast(res?.message ?? t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again."));
-      return false;
+      });
+      return true;
     });
     return chain.current;
   }
@@ -1261,7 +1287,7 @@ function NoteEditor({
     if (empty) {
       if (saved.current.exists) {
         takeNote(note.id);
-        await deleteNote(note.id, true).catch(() => putNote("delete", note));
+        void deleteNote(note.id, true).catch(() => putNote("delete", note));
       }
     } else if (!(await save())) return; // Kept open, so the text is not lost.
     onClose();
@@ -1271,7 +1297,10 @@ function NoteEditor({
     if (!(await save())) return;
     // The AI chat needs the internet; the note stays saved on the phone meanwhile.
     if (!navigator.onLine) return toast(t(...NEED_NET));
-    await markNoteDone(note.id).catch(() => null);
+    // Marked once the note itself is in, in the background: the chat opens at once.
+    void sendNote(note.id)
+      .then(() => markNoteDone(note.id))
+      .catch(() => null);
     // A list goes in as one entry for what was bought; a plain note as it is written.
     const text = (list ? listForChat(title, body, lang) : [title.trim(), body.trim()].filter(Boolean).join("\n")).slice(0, CHAT_MAX);
     onClose();

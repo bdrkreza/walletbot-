@@ -16,7 +16,24 @@ import { haptic } from "@/lib/haptic";
 import type { Session } from "@supabase/supabase-js";
 import LoginWait from "./LoginWait";
 import { wipeLocalCopies } from "@/lib/local-db-wipe";
-import { forgetScreens } from "@/lib/remembered-screens";
+import { forgetScreens, rememberHanded } from "@/lib/remembered-screens";
+
+/** Longest the welcome waits for Home's figures before going to Home anyway. */
+const HOME_WAIT_MS = 1500;
+
+/** Fetches Home's figures for the account just signed in and keeps them (lib/remembered-screens). */
+async function handHome(me: string) {
+  try {
+    // The kept screens belong to this account from now on (the login page wiped the last one's).
+    localStorage.setItem("walletbot:me", me);
+    const res = await fetch("/api/warm?s=home", { cache: "no-store" });
+    if (!res.ok) return;
+    const body = (await res.json()) as { owner?: string; screens?: Record<string, unknown> };
+    if (body.owner === me && body.screens) rememberHanded(me, body.screens);
+  } catch {
+    // Home loads as usual.
+  }
+}
 
 /** The kinds of spending on their orbits round the wallet on the first screen: name, colour, and
  *  where on which orbit (degrees clockwise from the top, the orbit's radius). */
@@ -117,7 +134,9 @@ function LoginCard() {
     setWelcomeName(full.split(/\s+/)[0] ?? "");
     setStage("done");
     haptic("success");
-    router.replace("/");
+    // While the welcome shows, Home's figures are fetched and kept, so Home opens drawn rather
+    // than as its loading shape; given up after HOME_WAIT_MS, when Home simply loads as usual.
+    void Promise.race([handHome(session.user.id), new Promise((done) => setTimeout(done, HOME_WAIT_MS))]).then(() => router.replace("/"));
   }
 
   async function submitPhone(e: React.FormEvent) {

@@ -1,8 +1,10 @@
 import { sessionUserId } from "./offline-queue";
 
 /**
- * Notes written or deleted without a connection, kept in this browser until they can be sent.
- * One item per note: a later change replaces the earlier one, so only the latest text is sent.
+ * Every note written, moved or deleted, kept in this browser first and sent from there: the list
+ * shows the change at once, and without a connection it simply waits. One item per note: a later
+ * change replaces the earlier one, so only the latest text is sent. A sent item stays (`sent`)
+ * until the server's list has caught up with it, so the list never flicks back to the old text.
  * Each carries the account it was written in (`owner`), so another account signed in on the same
  * phone never receives it. Notes keep the id made on the phone, so sending twice saves once.
  */
@@ -16,7 +18,7 @@ export interface OutboxNote {
   updatedAt: string;
 }
 
-export type OutboxItem = { op: "save" | "delete"; note: OutboxNote; owner?: string; at: number };
+export type OutboxItem = { op: "save" | "delete"; note: OutboxNote; owner?: string; at: number; sent?: boolean };
 
 const KEY = "walletbot:note-outbox";
 const listeners = new Set<() => void>();
@@ -61,6 +63,12 @@ export async function putNote(op: OutboxItem["op"], note: OutboxNote) {
   const owner = (await sessionUserId()) ?? undefined;
   const pick = ({ id, title, body, folder, doneAt, createdAt, updatedAt }: OutboxNote) => ({ id, title, body, folder, doneAt, createdAt, updatedAt });
   write([...readOutbox().filter((x) => x.note.id !== note.id), { op, note: pick(note), owner, at: Date.now() }]);
+}
+
+/** Marks a note's change as sent, unless a newer one has replaced it meanwhile. */
+export function markSent(id: string, at: number) {
+  const items = readOutbox();
+  if (items.some((x) => x.note.id === id && x.at === at && !x.sent)) write(items.map((x) => (x.note.id === id && x.at === at ? { ...x, sent: true } : x)));
 }
 
 /** Forgets what was waiting for a note: sent, or undone. Returns it. */

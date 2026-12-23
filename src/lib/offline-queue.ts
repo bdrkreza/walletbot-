@@ -253,12 +253,15 @@ export async function keepDebtChange(change: DebtChange, base: string, live = fa
   write([...items, { kind: "debt", input: change, id: crypto.randomUUID(), at: Date.now(), owner, base, ...(live ? { live } : {}) } as QueuedItem]);
 }
 
-/** Keeps the delete of a saved transfer to send once back online (once per transfer). */
-export async function keepTransferDelete(input: TransferDelete, base: string) {
+/**
+ * Keeps the delete of a saved transfer to send (once per transfer): `live` while online, so it is
+ * gone from the screen at once and sent a moment later, or to wait for a connection.
+ */
+export async function keepTransferDelete(input: TransferDelete, base: string, live = false) {
   const items = readQueue();
   if (items.some((x) => x.kind === "untransfer" && x.input.id === input.id)) return;
   const owner = (await sessionUserId()) ?? undefined;
-  write([...items, { kind: "untransfer", input, id: crypto.randomUUID(), at: Date.now(), owner, base } as QueuedItem]);
+  write([...items, { kind: "untransfer", input, id: crypto.randomUUID(), at: Date.now(), owner, base, ...(live ? { live } : {}) } as QueuedItem]);
 }
 
 /** What an item holds, without the bookkeeping kept for it. */
