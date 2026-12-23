@@ -419,29 +419,6 @@
   to { opacity: 1; }
 }
 
-/* The installed app's opening screen (components/AppSplash): Android's own splash, continued with a
- * turning ring, on the same background: the manifest's one colour (SPLASH in lib/status-bar), light
- * in both themes, so nothing jumps between the two; in the dark theme it fades into the dark app. Shown only in the installed app; it hides
- * itself after 8 s even if the app never starts, so it can't cover it. */
-.app-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: #f4f7f6;
-  transition: opacity 0.25s ease-out;
-  animation: app-splash-giveup 0s 8s forwards;
-}
-@media (display-mode: standalone) {
-  .app-splash { display: flex; }
-}
-.app-splash-out { opacity: 0; pointer-events: none; }
-.app-splash-ring { animation: app-splash-turn 1.1s linear infinite; }
-@keyframes app-splash-turn {
-  to { transform: rotate(360deg); }
-}
 /* ---------- Login: the wallet and the kinds of spending ---------- */
 /* How much room there is decides the size of the picture. .login-screen is measured (its inside,
  * without its padding); the picture, drawn at 390 x 382, is scaled by --k so that it and everything
@@ -510,12 +487,7 @@
 }
 .dark .login-screen .text-brand { color: #34d399; }
 
-@keyframes app-splash-giveup {
-  to { visibility: hidden; pointer-events: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .app-splash-ring,
   .skeleton,
   .listening .wave i,
   .listening .mic-ring,
