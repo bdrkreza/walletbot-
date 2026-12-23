@@ -31,6 +31,7 @@ import { AI_PATHS } from "./HeaderBar";
 import { useLang, useT } from "./LangProvider";
 import OfflineQueueSheet from "./OfflineQueueSheet";
 import { noteSent } from "@/lib/sent-items";
+import { isStaleAppError, mendWithNewVersion } from "@/lib/new-version";
 
 /** Sends at most one tab's worth at a time: other tabs leave it to the one sending, and the
  * service worker (public/sw.js, same name) waits for it. */
@@ -273,8 +274,11 @@ export default function OfflineSync() {
               if (changedRow(item) || item.kind === "debt" || item.kind === "untransfer" || item.kind === "action") overtaken.push(`${describe(item)}: ${res.message}`);
               else refused.push(`${describe(item)}: ${res.message}`);
             }
-          } catch {
-            // No answer (still no connection, or the server failed): kept, to try again.
+          } catch (error) {
+            // No answer (still no connection, or the server failed): kept, to try again. Or this
+            // copy is older than the server (its Server Actions gone with a new version): the new
+            // one is put in, and sends it (lib/new-version).
+            if (isStaleAppError(error)) void mendWithNewVersion();
             waiting = true;
             break;
           }
