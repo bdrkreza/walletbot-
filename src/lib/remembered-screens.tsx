@@ -79,6 +79,8 @@ export function forgetScreens() {
     localStorage.removeItem("walletbot:repeats-hidden");
     // The electricity screen's load, rent and rates (/power).
     localStorage.removeItem("walletbot:power");
+    // The trip that is on (lib/running-trip): another account's would mark this one's expenses.
+    localStorage.removeItem("walletbot:trip");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith(PREFIX)) localStorage.removeItem(key);

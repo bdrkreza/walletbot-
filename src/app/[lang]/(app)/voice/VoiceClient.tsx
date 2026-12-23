@@ -1,5 +1,6 @@
 "use client";
 
+import { tagForTrip } from "@/lib/running-trip";
 import { Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -128,7 +129,7 @@ function VoiceView({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow
       const res = await fetch("/api/entries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entries, rawText: heard.text, source: heard.source, messageId: heard.messageId }),
+        body: JSON.stringify({ entries: tagForTrip(entries), rawText: heard.text, source: heard.source, messageId: heard.messageId }),
       });
       if (res.status === 422) {
         // Turned away for what it holds (money paid back by someone with no open due): said as it is.

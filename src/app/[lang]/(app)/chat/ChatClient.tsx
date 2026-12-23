@@ -1,5 +1,6 @@
 "use client";
 
+import { tagForTrip } from "@/lib/running-trip";
 import { Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
@@ -565,7 +566,8 @@ function ChatView({
         keepalive: true,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          entries: m.entries,
+          // A trip on: its expenses get the trip's tag (lib/running-trip).
+          entries: tagForTrip(m.entries),
           rawText: m.rawText,
           source: m.source,
           messageId: m.dbId,

@@ -23,6 +23,8 @@ import type { Warranty } from "./warranty";
 import type { WishInput } from "@/app/[lang]/(app)/wishlist/actions";
 import type { ReadingInput } from "@/app/[lang]/(app)/power/actions";
 import type { Reading } from "./power";
+import type { TripInput } from "@/app/[lang]/(app)/trip/actions";
+import { cleanPeople, tripTag, type Trip } from "./trip";
 import type { Wish, WishState } from "./wishlist";
 import { todayDhaka } from "./format";
 import { isMetal, readRates, type Metal, type MetalRates } from "./gold";
@@ -318,6 +320,45 @@ export function applyPower<P extends { readings: Reading[] }>(p: P, item: Queued
     return { ...p, readings: [...p.readings.filter((r) => r.on !== x.on && r.id !== id), { id, on: x.on, reading: Number(x.reading) }] };
   }
   if ((a = argsOf(item, "deleteReading"))) return { ...p, readings: without(p.readings, a[0]) };
+  return p;
+}
+
+/**
+ * A trip started, changed, ended, put on again or deleted on this phone (/trip). Started while
+ * another is on, it is not laid: the server refuses it too.
+ */
+export function applyTrips<P extends { trips: Trip[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveTrip");
+  if (a) {
+    const x = a[0] as TripInput;
+    const id = keyOf(x);
+    if (!id) return p;
+    if (!x.id && p.trips.some((t) => t.end === null && t.id !== id)) return p;
+    const budget = x.budget == null || String(x.budget) === "" ? null : Number(x.budget);
+    return {
+      ...p,
+      trips: upsert(p.trips, id, (old) => ({
+        id,
+        name: x.name,
+        tag: old?.tag ?? tripTag(x.name),
+        start: x.start,
+        end: old?.end ?? null,
+        budget: budget && budget > 0 ? budget : null,
+        people: cleanPeople(x.people ?? []),
+        duesOn: old?.duesOn ?? null,
+      })),
+    };
+  }
+  if ((a = argsOf(item, "endTrip"))) {
+    const [id, end] = a as [string, string];
+    return { ...p, trips: upsert(p.trips, id, (old) => (old && old.end !== end ? { ...old, end } : null)) };
+  }
+  if ((a = argsOf(item, "reopenTrip"))) {
+    const id = a[0] as string;
+    if (p.trips.some((t) => t.end === null && t.id !== id)) return p;
+    return { ...p, trips: upsert(p.trips, id, (old) => (old && old.end !== null ? { ...old, end: null } : null)) };
+  }
+  if ((a = argsOf(item, "deleteTrip"))) return { ...p, trips: without(p.trips, a[0]) };
   return p;
 }
 

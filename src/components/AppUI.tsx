@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, Luggage, RotateCcw, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { deleteTx, saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
@@ -21,6 +21,8 @@ import { Modal, Sheet } from "./Sheet";
 import WalletIcon from "./WalletIcon";
 import { focusOnOpen } from "@/lib/focus";
 import { haptic } from "@/lib/haptic";
+import { useRunningTrip } from "@/lib/running-trip";
+import { onTrip, withTag } from "@/lib/trip";
 
 type Mode = "expense" | "income" | "due" | "transfer";
 
@@ -246,6 +248,10 @@ function EntrySheet({
   };
   const [pending, start] = useTransition();
   const offline = useIsOffline();
+  // Travel mode: a new expense from the trip's first day on gets its tag, unless taken off here.
+  const trip = useRunningTrip();
+  const [offTrip, setOffTrip] = useState(false);
+  const tripTag = trip && mode === "expense" && !tx && !queued && !offTrip && onTrip(trip, date) ? trip.tag : null;
 
   function chooseMode(m: Mode) {
     setMode(m);
@@ -414,7 +420,7 @@ function EntrySheet({
       mode,
       amount: value,
       date,
-      note,
+      note: tripTag ? withTag(note, tripTag) : note,
       category,
       sub,
       wallet: mode === "due" ? (dueWallet === "none" ? undefined : dueWallet) : wallet,
@@ -742,6 +748,20 @@ function EntrySheet({
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
             />
           </label>
+          {tripTag && trip && (
+            <div className="flex items-center gap-2 bg-sky-50 py-1 pl-4 pr-1">
+              <Luggage className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-sky-800">{t(`${trip.name} ট্রিপে যাবে · #${tripTag}`, `Goes on the ${trip.name} trip · #${tripTag}`)}</span>
+              <button
+                type="button"
+                onClick={() => setOffTrip(true)}
+                aria-label={t("এই খরচ ট্রিপে নয়", "Not a trip expense")}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sky-700"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
 
         {error && (

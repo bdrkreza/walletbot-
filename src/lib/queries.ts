@@ -176,24 +176,26 @@ export async function getTransactions(
 /** Rows the API returns at most per request. */
 const PAGE_SIZE = 1000;
 
-/** Transactions with from <= occurred_on < to, newest first: all of them, page by page. */
+/**
+ * Transactions with from <= occurred_on < to, newest first: all of them, page by page.
+ * `tagged`: only expenses whose note has a #tag (a trip's, /trip).
+ */
 export async function getTransactionsBetween(
   supabase: SupabaseClient,
   from: string,
   to: string,
+  tagged = false,
 ): Promise<TxRow[]> {
   const out: TxRow[] = [];
   for (let start = 0; ; start += PAGE_SIZE) {
-    const run = (cols: string) =>
-      supabase
-        .from("transactions")
-        .select(cols)
-        .gte("occurred_on", from)
-        .lt("occurred_on", to)
+    const run = (cols: string) => {
+      const q = supabase.from("transactions").select(cols).gte("occurred_on", from).lt("occurred_on", to);
+      return (tagged ? q.eq("kind", "expense").like("note", "%#%") : q)
         .order("occurred_on", { ascending: false })
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(start, start + PAGE_SIZE - 1);
+    };
 
     const { data, error } = await selectTx(run);
     if (error) throw new Error(error.message);

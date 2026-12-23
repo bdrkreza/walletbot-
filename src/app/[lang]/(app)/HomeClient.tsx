@@ -44,6 +44,7 @@ import {
   Users,
   Trophy,
   Plane,
+  Luggage,
   type LucideIcon,
   CalendarCheck,
   ShieldCheck,
@@ -86,6 +87,8 @@ import { useLocalEntries } from "@/lib/use-local-entries";
 import WaitingBadge from "@/components/WaitingBadge";
 import InsightCard from "@/components/InsightCard";
 import YearStoryCard from "@/components/YearStoryCard";
+import { keepRunning, useRunningTrip } from "@/lib/running-trip";
+import type { RunningTrip } from "@/lib/trip";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
 import { useWaitingItems } from "@/components/use-waiting-items";
 import { applyHome } from "@/lib/waiting-apply";
@@ -134,6 +137,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("ওয়ারেন্টি", "Warranties"), icon: ShieldCheck, tone: "bg-emerald-50 text-emerald-700", href: "/warranty" },
   { label: t("ইচ্ছের তালিকা", "Wish list"), icon: Hourglass, tone: "bg-amber-50 text-amber-700", href: "/wishlist" },
   { label: t("বিদ্যুৎ বিল", "Electricity"), icon: Zap, tone: "bg-amber-50 text-amber-600", href: "/power" },
+  { label: t("ভ্রমণ", "Travel"), icon: Luggage, tone: "bg-sky-50 text-sky-700", href: "/trip" },
 ];
 
 /** How long a tap shows the main balance. */
@@ -189,6 +193,8 @@ function HomeView({
   insight?: { week: string; lines: string[] | null } | null;
   /** YYYY-MM when not the current month, to keep it in links. */
   month: string | null;
+  /** The trip that is on (current month only; travel mode): kept on the phone by HomeClient. */
+  trip?: RunningTrip | null;
 }) {
   const { openEntry, copyEntry, editQueued, toast, confirm } = useAppUI();
   // The month's entries from the copy kept on the phone when it is as new (lib/use-local-entries).
@@ -196,6 +202,7 @@ function HomeView({
   const t = useT();
   const lang = useLang();
   const actions = ACTIONS(t);
+  const trip = useRunningTrip();
   // Amounts start hidden when the account page's setting is on (the default, and before the
   // browser's setting is read, so they never flash). The eye shows them until the app is left.
   const hideByDefault = useSyncExternalStore(subscribeHideMoney, hideMoney, () => true);
@@ -727,6 +734,18 @@ function HomeView({
             )}
           </span>
           <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-emerald-500" />
+        </Link>
+      )}
+
+      {/* A trip on: new expenses get its tag (/trip) */}
+      {!month && trip && (
+        <Link href="/trip" className="flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-3.5 py-2.5">
+          <Luggage className="h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs font-bold text-sky-800">{t(`ট্রিপ চলছে: ${trip.name}`, `Trip on: ${trip.name}`)}</span>
+            <span className="block truncate text-[11px] text-slate-600">{t(`নতুন খরচে #${trip.tag} বসছে`, `New expenses get #${trip.tag}`)}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-sky-700" />
         </Link>
       )}
 
@@ -1287,6 +1306,10 @@ function SpentTile({ label, value, href }: { label: string; value: string; href:
 /** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function HomeClient(props: import("react").ComponentProps<typeof HomeView>) {
   useRememberScreen("home", props);
+  // The trip on, as the server has it: this phone marks new expenses with its tag (lib/running-trip).
+  useEffect(() => {
+    if (props.trip !== undefined) keepRunning(props.trip);
+  }, [props.trip]);
   return <HomeShown {...props} />;
 }
 

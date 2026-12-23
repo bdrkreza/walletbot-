@@ -62,6 +62,8 @@ import { isMetal, readRates, zakatMetals, type MetalRates } from "@/lib/gold";
 import type { Warranty } from "@/lib/warranty";
 import type WishlistClient from "./wishlist/WishlistClient";
 import type PowerClient from "./power/PowerClient";
+import type TripClient from "./trip/TripClient";
+import { cleanPeople, type RunningTrip, type Trip } from "@/lib/trip";
 import type HomeClient from "./HomeClient";
 import { dueReminders } from "@/lib/dues";
 import { monthSummary, SUMMARY_DAYS } from "@/lib/month-summary";
@@ -722,7 +724,7 @@ export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Om
   const today = todayDhaka();
   // In a new month's first days, the month just ended is summed up (with the one before it, to compare).
   const last = thisMonth && Number(today.slice(8)) <= SUMMARY_DAYS ? shiftMonth(month, -1) : null;
-  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings, insight] = await Promise.all([
+  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings, insight, trip] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),
     getTransfersBetween(supabase, ...monthRange(month)),
@@ -743,6 +745,8 @@ export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Om
           .maybeSingle()
           .then(({ data }) => data as { week: string; lang: string; lines: string[] } | null)
       : null,
+    // The trip that is on, for the phone to mark new expenses with (lib/running-trip).
+    thisMonth ? runningTripOf(supabase) : undefined,
   ]);
   const unusual = unusualSpending(recent, today);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
@@ -766,7 +770,42 @@ export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Om
     budget: settings?.monthlyBudget ?? null,
     insight: thisMonth ? (insight && insight.lang === lang ? { week: insight.week, lines: insight.lines } : { week: weekOf(today), lines: null }) : null,
     month: thisMonth ? null : month,
+    trip,
   };
+}
+
+/** The trip that is on, or null (none, or the trips' table not made yet). */
+async function runningTripOf(supabase: Db): Promise<RunningTrip | null> {
+  const { data } = await supabase.from("trips").select("id, name, tag, start_on").is("end_on", null).maybeSingle();
+  return data ? { id: data.id as string, name: data.name as string, tag: data.tag as string, start: data.start_on as string } : null;
+}
+
+/**
+ * Travel mode (/trip): every trip, newest first, and the expenses marked with a tag from the
+ * oldest trip's first day on, for the screen to pick each trip's own (lib/trip: tripRows).
+ * `missing` while the trips' table hasn't been made.
+ */
+export async function tripData(supabase: Db): Promise<Props<typeof TripClient>> {
+  const today = todayDhaka();
+  const { data, error } = await supabase.from("trips").select("id, name, tag, start_on, end_on, budget, people, dues_on").order("start_on", { ascending: false }).limit(100);
+  if (error) {
+    if (missingTable(error)) return { trips: [], rows: [], today, missing: true };
+    throw new Error(error.message);
+  }
+  const trips: Trip[] = (data ?? []).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    tag: r.tag as string,
+    start: r.start_on as string,
+    end: (r.end_on as string | null) ?? null,
+    budget: r.budget == null ? null : Number(r.budget),
+    people: cleanPeople(Array.isArray(r.people) ? r.people : []),
+    duesOn: (r.dues_on as string | null) ?? null,
+  }));
+  const first = trips.reduce((m, t) => (t.start < m ? t.start : m), today);
+  const last = trips.reduce((m, t) => (t.end && t.end > m ? t.end : m), today);
+  const rows = trips.length ? await getTransactionsBetween(supabase, first, addDays(last, 1), true) : [];
+  return { trips, rows, today, missing: false };
 }
 
 /**
@@ -859,6 +898,7 @@ export const WARM_SCREENS = {
   warranty: (db: Db) => warrantyData(db),
   wishlist: (db: Db) => wishlistData(db),
   power: (db: Db) => powerData(db),
+  trip: (db: Db) => tripData(db),
   home: (db: Db, lang: Lang) => homeData(db, lang),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 
