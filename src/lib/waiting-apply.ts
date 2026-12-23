@@ -20,8 +20,9 @@ import type { LedgerEntryInput } from "@/app/[lang]/(app)/family/actions";
 import type { LedgerEntry } from "./ledger";
 import type { WarrantyInput } from "@/app/[lang]/(app)/warranty/actions";
 import type { Warranty } from "./warranty";
+import { isMetal, readRates, type Metal, type MetalRates } from "./gold";
 import { isDepositKind, type Deposit, type Payout } from "./deposits";
-import { currentMonth } from "./format";
+import { currentMonth, todayDhaka as currentDay } from "./format";
 import type { Installment } from "./installments";
 import type { QueuedItem } from "./offline-queue";
 import type { OfflineActionName } from "./offline-actions";
@@ -377,15 +378,20 @@ export function applyFamily<P extends { me: string; entries: LedgerEntry[] }>(p:
   return p;
 }
 
-export function applyWorth<P extends { assets: Asset[]; wallets: WalletTotals; deposits: Deposit[] }>(p: P, item: QueuedItem): P {
+export function applyWorth<P extends { assets: Asset[]; wallets: WalletTotals; deposits: Deposit[]; rates?: MetalRates; ratesOn?: string | null }>(p: P, item: QueuedItem): P {
   if (item.kind === "action" && (item.input.name === "saveDeposit" || item.input.name === "deleteDeposit")) return applyDeposits(p, item);
   let a = argsOf(item, "saveAsset");
   if (a) {
     const x = a[0] as AssetInput;
     const id = keyOf(x);
     if (!id) return p;
-    return { ...p, assets: upsert(p.assets, id, () => ({ id, name: x.name, kind: x.kind as Asset["kind"], amount: Number(x.amount) })) };
+    const weighed = x.kind === "gold" && isMetal(x.metal) && Number(x.vori) > 0;
+    return {
+      ...p,
+      assets: upsert(p.assets, id, () => ({ id, name: x.name, kind: x.kind as Asset["kind"], amount: Number(x.amount), vori: weighed ? Number(x.vori) : null, metal: weighed ? (x.metal as Metal) : null })),
+    };
   }
+  if ((a = argsOf(item, "saveMetalRates"))) return { ...p, rates: readRates(a[0]), ratesOn: currentDay() };
   if ((a = argsOf(item, "deleteAsset"))) return { ...p, assets: without(p.assets, a[0]) };
   if ((a = argsOf(item, "setWalletBalances"))) return { ...p, wallets: withBalances(p.wallets, null, a[0] as WalletBalanceInput[]).totals };
   return p;

@@ -3,9 +3,10 @@
 import { ArrowLeft, HandCoins, Info } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { useT } from "@/components/LangProvider";
+import { useLang, useT } from "@/components/LangProvider";
 import { parseAmountInput } from "@/lib/budget";
-import { money } from "@/lib/format";
+import { money, shortDate } from "@/lib/format";
+import type { zakatMetals } from "@/lib/gold";
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 
 /** Nisab, in vori (1 vori = 1 tola = 11.664 g): 7.5 of gold or 52.5 of silver. */
@@ -42,16 +43,32 @@ function Field({ id, label, hint, value, onChange, unit = "৳" }: { id: string;
  * nisab. Cash and dues start from the app's figures; gold and silver prices are typed in, since
  * they change every day. Nothing here is saved.
  */
-function ZakatView({ cash, owedToMe, iOwe }: { cash: number | null; owedToMe: number; iOwe: number }) {
+function ZakatView({
+  cash,
+  owedToMe,
+  iOwe,
+  metals,
+  ratesOn = null,
+}: {
+  cash: number | null;
+  owedToMe: number;
+  iOwe: number;
+  /** Gold and silver weighed on the worth screen, at the rates set there. Optional: a kept screen may lack it. */
+  metals?: ReturnType<typeof zakatMetals>;
+  ratesOn?: string | null;
+}) {
   const t = useT();
+  const lang = useLang();
   const start = (n: number | null) => (n ? String(Math.round(n)) : "");
+  const weight = (n: number | undefined) => (n ? String(n) : "");
+  const fromWorth = !!metals && (metals.goldVori > 0 || metals.silverVori > 0);
   const [v, setV] = useState({
     cash: start(cash),
     savings: "",
-    goldVori: "",
-    goldPrice: "",
-    silverVori: "",
-    silverPrice: "",
+    goldVori: weight(metals?.goldVori),
+    goldPrice: start(metals?.goldPrice ?? null),
+    silverVori: weight(metals?.silverVori),
+    silverPrice: start(metals?.silverPrice ?? null),
     business: "",
     owedToMe: start(owedToMe),
     iOwe: start(iOwe),
@@ -124,6 +141,16 @@ function ZakatView({ cash, owedToMe, iOwe }: { cash: number | null; owedToMe: nu
             onChange={set("cash")}
           />
           <Field id="z-savings" label={t("সঞ্চয়পত্র, FDR, DPS, শেয়ার", "Savings certificates, FDR, DPS, shares")} value={v.savings} onChange={set("savings")} />
+          {fromWorth && (
+            <p className="bg-amber-50 px-4 py-2.5 text-[11px] text-amber-900">
+              {t("সোনা-রুপার ওজন আর দর মোট সম্পদ পাতা থেকে নেওয়া", "Gold and silver weights and prices come from the Net worth page")}
+              {ratesOn ? t(` (${shortDate(ratesOn, lang)}-এর দর)`, ` (rates of ${shortDate(ratesOn, lang)})`) : ""}
+              {" · "}
+              <Link href="/worth" className="font-bold underline">
+                {t("বদলান", "Change")}
+              </Link>
+            </p>
+          )}
           <Field id="z-gold" label={t("সোনা", "Gold")} hint={t("কত ভরি আছে", "How many vori you have")} value={v.goldVori} onChange={set("goldVori")} unit={t("ভরি", "vori")} />
           <Field id="z-gold-price" label={t("সোনার দাম (প্রতি ভরি)", "Gold price (per vori)")} hint={t("আপনার সোনার ক্যারেটের আজকের দর", "Today's price for your gold's karat")} value={v.goldPrice} onChange={set("goldPrice")} />
           <Field id="z-silver" label={t("রুপা", "Silver")} hint={t("কত ভরি আছে", "How many vori you have")} value={v.silverVori} onChange={set("silverVori")} unit={t("ভরি", "vori")} />

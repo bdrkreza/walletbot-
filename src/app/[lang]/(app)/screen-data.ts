@@ -14,6 +14,7 @@ import {
   getTransactionsBetween,
   getTransfersBetween,
   getWalletTotals,
+  missingColumn,
   missingTable,
   type TxRow,
 } from "@/lib/queries";
@@ -57,6 +58,7 @@ import type TaxClient from "./tax/TaxClient";
 import type RemittanceClient from "./remittance/RemittanceClient";
 import type FamilyClient from "./family/FamilyClient";
 import type WarrantyClient from "./warranty/WarrantyClient";
+import { isMetal, readRates, zakatMetals, type MetalRates } from "@/lib/gold";
 import type { Warranty } from "@/lib/warranty";
 import type { LedgerEntry } from "@/lib/ledger";
 import type { Remittance } from "@/lib/remittance";
@@ -333,27 +335,43 @@ export async function depositsData(supabase: Db): Promise<Props<typeof DepositsC
   return { deposits, missing, today: todayDhaka() };
 }
 
-export async function worthData(supabase: Db): Promise<Props<typeof WorthClient>> {
-  const [assets, wallets, debts, saved] = await Promise.all([
-    supabase.from("assets").select("id, name, kind, amount").order("created_at"),
-    getWalletTotals(supabase),
-    getOpenDebts(supabase),
-    readDeposits(supabase).catch(() => ({ deposits: [] as Deposit[], missing: true })),
-  ]);
+/**
+ * The assets, with a gold or silver one's weight and metal (lib/gold), and the rates set for
+ * today. Before the gold migration has run, the assets come without weights and there are no rates.
+ */
+async function readAssets(supabase: Db): Promise<{ list: Asset[]; missing: boolean; rates: MetalRates; ratesOn: string | null }> {
+  let assets = await supabase.from("assets").select("id, name, kind, amount, vori, metal").order("created_at");
+  if (assets.error && (missingColumn(assets.error, "vori") || missingColumn(assets.error, "metal"))) {
+    assets = (await supabase.from("assets").select("id, name, kind, amount").order("created_at")) as typeof assets;
+  }
   if (assets.error && !missingTable(assets.error)) throw new Error(assets.error.message);
+  const rates = await supabase.from("metal_rates").select("rates, set_on").maybeSingle();
   const list: Asset[] = (assets.data ?? []).map((a) => ({
     id: a.id as string,
     name: a.name as string,
     kind: a.kind as Asset["kind"],
     amount: Number(a.amount),
+    vori: a.vori == null ? null : Number(a.vori),
+    metal: isMetal(a.metal) ? a.metal : null,
   }));
+  return { list, missing: !!assets.error, rates: rates.error ? {} : readRates(rates.data?.rates), ratesOn: (rates.data?.set_on as string | undefined) ?? null };
+}
+
+export async function worthData(supabase: Db): Promise<Props<typeof WorthClient>> {
+  const [owned, wallets, debts, saved] = await Promise.all([
+    readAssets(supabase),
+    getWalletTotals(supabase),
+    getOpenDebts(supabase),
+    readDeposits(supabase).catch(() => ({ deposits: [] as Deposit[], missing: true })),
+  ]);
+  const list = owned.list;
   let toReceive = 0;
   let toPay = 0;
   for (const d of debts) {
     if (d.direction === "lent") toReceive += d.amount;
     else toPay += d.amount;
   }
-  return { assets: list, missing: !!assets.error, wallets: wallets.totals, toReceive, toPay, deposits: saved.deposits, today: todayDhaka() };
+  return { assets: list, missing: owned.missing, wallets: wallets.totals, toReceive, toPay, deposits: saved.deposits, today: todayDhaka(), rates: owned.rates, ratesOn: owned.ratesOn };
 }
 
 export async function billsData(supabase: Db, lang: Lang): Promise<Props<typeof BillsView>> {
@@ -464,7 +482,11 @@ export async function splitData(supabase: Db): Promise<Props<typeof SplitClient>
 
 /** Starting figures from the app: what tracked wallets hold, money owed to the user, and owed by them. */
 export async function zakatData(supabase: Db): Promise<Props<typeof ZakatClient>> {
-  const [wallets, debts] = await Promise.all([getWalletTotals(supabase), getOpenDebts(supabase)]);
+  const [wallets, debts, owned] = await Promise.all([
+    getWalletTotals(supabase),
+    getOpenDebts(supabase),
+    readAssets(supabase).catch(() => ({ list: [] as Asset[], missing: true, rates: {} as MetalRates, ratesOn: null })),
+  ]);
   const tracked = Object.values(wallets.totals);
   const cash = tracked.length ? Math.max(0, tracked.reduce((a, n) => a + (n ?? 0), 0)) : null;
   let owedToMe = 0;
@@ -473,7 +495,8 @@ export async function zakatData(supabase: Db): Promise<Props<typeof ZakatClient>
     if (d.direction === "lent") owedToMe += d.amount;
     else iOwe += d.amount;
   }
-  return { cash, owedToMe, iOwe };
+  // Gold and silver weighed on the worth screen, at the rates set there (lib/gold).
+  return { cash, owedToMe, iOwe, metals: zakatMetals(owned.list, owned.rates), ratesOn: owned.ratesOn };
 }
 
 /**
