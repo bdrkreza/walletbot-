@@ -11,6 +11,7 @@ import CatIcon from "@/components/CatIcon";
 import ContactButton from "@/components/ContactButton";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
+import type { Lang } from "@/lib/i18n";
 import { Sheet } from "@/components/Sheet";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
@@ -20,6 +21,7 @@ import { radioKeys } from "@/lib/radio-keys";
 import { isStandIn, standInName } from "@/lib/split-names";
 import {
   itemsBill,
+  itemsFor,
   MAX_ITEMS,
   MAX_PEOPLE,
   ME,
@@ -29,6 +31,7 @@ import {
   shares as shareOut,
   splitProblem,
   type Extras,
+  type HadItem,
   type Person,
   type RoundTo,
   type SplitItem,
@@ -52,6 +55,8 @@ export interface PastSplit {
   dues: { id: string | null; name: string; direction: "lent" | "borrowed"; amount: number; settled: boolean | null }[];
   /** Payments between two others. */
   transfers: Transfer[];
+  /** Split by item: what there was and who had it (by name, the user as "", none: everyone). */
+  items: { name: string; price: number; who: string[] }[];
 }
 
 /** What the screen starts with: an expense from Home (`tx`), or a bill told to the chat. */
@@ -269,6 +274,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
           wallet,
           people: persons.map((p) => ({ name: p.key === ME ? "" : p.key, me: p.key === ME, share: p.share, paid: p.paid })),
           tx: fromTx,
+          ...(mode === "items" ? { items: items.map((it) => ({ name: it.name, price: it.price, who: it.who.map((w) => (w === ME ? "" : w)) })), extras: extraValues } : {}),
         }),
       );
       // Not saved: everything typed stays, with the reason under the form.
@@ -679,7 +685,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
               <div role="radiogroup" aria-label={t("গোল করা", "Rounding")} className={`${segBox} grid-cols-3`} onKeyDown={(e) => radioKeys(e)}>
                 {([0, 5, 10] as RoundTo[]).map((r) => (
                   <button key={r} type="button" role="radio" aria-checked={roundTo === r} tabIndex={roundTo === r ? 0 : -1} onClick={() => setRoundTo(r)} className={`${seg(roundTo === r)} min-h-8 px-2.5`}>
-                    {r === 0 ? t("না", "No") : `৳${bn(r, lang)}`}
+                    {r === 0 ? t("না", "No") : money(r)}
                   </button>
                 ))}
               </div>
@@ -704,7 +710,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
                       <button
                         type="button"
                         onClick={async () => {
-                          const r = await shareText(askText(x.from, title, totalValue, shareOf(x.from), transfers, payNote, label, t));
+                          const r = await shareText(askText(x.from, title, totalValue, shareOf(x.from), transfers, payNote, label, t, mode === "items" ? itemsFor(x.from, keys, items) : [], lang));
                           if (r === "copied") toast(t("কপি হয়েছে", "Copied"));
                         }}
                         aria-label={t(`${x.from}-কে বার্তা পাঠান`, `Message ${x.from}`)}
@@ -829,16 +835,22 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
 }
 
 /** What is sent to one person: their part, whom they pay, and where to send it. */
-function askText(key: string, title: string, total: number, share: number, transfers: Transfer[], payNote: string, label: (k: string) => string, t: T) {
+function askText(key: string, title: string, total: number, share: number, transfers: Transfer[], payNote: string, label: (k: string) => string, t: T, had: HadItem[], lang: Lang) {
   const pays = transfers.filter((x) => x.from === key);
   const toMe = pays.some((x) => x.to === ME);
   return [
     t(`${key}, ${title.trim() || "বিল"}-এর হিসাব`, `${key}, the ${title.trim() || "bill"}`),
+    ...hadLines(had, t, lang),
     t(`মোট ${money(total)} · আপনার ভাগ ${money(share)}`, `Total ${money(total)} · your part ${money(share)}`),
     ...pays.map((x) => (x.to === ME ? t(`👉 আমাকে দিন ${money(x.amount)}`, `👉 Please pay me ${money(x.amount)}`) : t(`👉 ${label(x.to)}-কে দিন ${money(x.amount)}`, `👉 Please pay ${label(x.to)} ${money(x.amount)}`))),
     ...(toMe && payNote ? [t(`পাঠাতে: ${payNote}`, `Send to: ${payNote}`)] : []),
     t("ধন্যবাদ!", "Thanks!"),
   ].join("\n");
+}
+
+/** Each thing a person had, a line each: "• বিরিয়ানি ৳ 600 (৩ জনে)". */
+function hadLines(had: HadItem[], t: T, lang: Lang) {
+  return had.map((h) => (h.with > 1 ? t(`• ${h.name} ${money(h.price)} (${bn(h.with, lang)} জনে)`, `• ${h.name} ${money(h.price)} (${h.with} sharing)`) : `• ${h.name} ${money(h.price)}`));
 }
 
 /** Keeps the names on the screen as a group, or deletes groups kept before. */
@@ -971,6 +983,11 @@ function PastSheet({ split, payNote, onClose, onForget }: { split: PastSplit; pa
   const { toast } = useAppUI();
   const who = (p: { name: string; me: boolean }) => (p.me ? t("আমি", "Me") : p.name);
   const titleText = split.title || t("বিল", "Bill");
+  // The items' names back as keys: the user as ME; those sharing, as when it was split.
+  const asKey = (n: string) => (n === "" ? ME : n);
+  const items: SplitItem[] = split.items.map((it, i) => ({ id: String(i), name: it.name, price: it.price, who: it.who.map(asKey) }));
+  const sharing = split.people.filter((p) => !p.me || p.share > 0).map((p) => (p.me ? ME : p.name));
+  const whoText = (who: string[]) => (who.length ? who.map((w) => (w === "" ? t("আমি", "Me") : w)).join(", ") : t("সবাই", "Everyone"));
   return (
     <Sheet title={titleText} onClose={onClose}>
       <div className="space-y-3 px-5 pb-5 pt-3">
@@ -988,6 +1005,22 @@ function PastSheet({ split, payNote, onClose, onForget }: { split: PastSplit; pa
             </li>
           ))}
         </ul>
+        {split.items.length > 0 && (
+          <div>
+            <h4 className="mb-1 px-1 text-xs font-bold text-slate-500">{t("কে কী নিয়েছিল", "Who had what")}</h4>
+            <ul className={`${CARD} divide-y divide-slate-100`}>
+              {split.items.map((it, i) => (
+                <li key={i} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-slate-800">{it.name}</span>
+                    <span className="block truncate text-[11px] text-slate-500">{whoText(it.who)}</span>
+                  </span>
+                  <span className="font-num shrink-0 font-bold text-slate-900">{money(it.price)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {split.dues.length > 0 && (
           <ul className="space-y-1.5">
             {split.dues.map((d, i) => (
@@ -1005,6 +1038,7 @@ function PastSheet({ split, payNote, onClose, onForget }: { split: PastSplit; pa
                     onClick={async () => {
                       const text = [
                         t(`${d.name}, ${titleText} (${shortDate(split.date, lang)})-এর আপনার ভাগ ${money(d.amount)} এখনো বাকি।`, `${d.name}, your part of the ${titleText} (${shortDate(split.date, lang)}), ${money(d.amount)}, is still open.`),
+                        ...hadLines(itemsFor(d.name, sharing, items), t, lang),
                         ...(payNote ? [t(`পাঠাতে: ${payNote}`, `Send to: ${payNote}`)] : []),
                         t("ধন্যবাদ!", "Thanks!"),
                       ].join("\n");

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocate, itemsBill, itemShares, ME, myDues, NO_EXTRAS, roundShares, settle, shares, splitProblem, type SplitItem } from "../src/lib/split-bill";
+import { allocate, itemsBill, itemsFor, itemsLine, itemShares, ME, myDues, NO_EXTRAS, roundShares, settle, shares, splitProblem, type SplitItem } from "../src/lib/split-bill";
 
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b * 100, 0)) / 100;
 
@@ -80,4 +80,23 @@ test("what keeps a split from being saved", () => {
   assert.equal(splitProblem(100, [{ key: ME, share: 50, paid: 90 }, { key: "A", share: 50, paid: 0 }]), "paid");
   assert.equal(splitProblem(100, [{ key: ME, share: 0, paid: 0 }, { key: "A", share: 100, paid: 100 }]), "nothing");
   assert.equal(splitProblem(100, [{ key: ME, share: 50, paid: 100 }, { key: "A", share: 50, paid: 0 }]), null);
+});
+
+test("who had what: ticked items, and items everyone shares", () => {
+  const items: SplitItem[] = [
+    { id: "1", name: "বিরিয়ানি", price: 600, who: [] },
+    { id: "2", name: "বোরহানি", price: 120, who: ["A"] },
+    { id: "3", name: "ফিরনি", price: 80, who: [ME, "a "] },
+    { id: "4", name: "", price: 50, who: [] },
+  ];
+  const keys = [ME, "A", "B"];
+  assert.deepEqual(itemsFor("A", keys, items), [
+    { name: "বিরিয়ানি", price: 600, with: 3 },
+    { name: "বোরহানি", price: 120, with: 1 },
+    { name: "ফিরনি", price: 80, with: 2 },
+  ]);
+  assert.deepEqual(itemsFor("B", keys, items).map((h) => h.name), ["বিরিয়ানি"]);
+  assert.deepEqual(itemsFor("C", keys, items), []);
+  assert.equal(itemsLine(itemsFor("A", keys, items), "(ভাগে)", 100), "বিরিয়ানি (ভাগে), বোরহানি, ফিরনি (ভাগে)");
+  assert.equal(itemsLine(itemsFor("A", keys, items), "(ভাগে)", "বিরিয়ানি (ভাগে), বোরহানি".length), "বিরিয়ানি (ভাগে), বোরহানি…");
 });

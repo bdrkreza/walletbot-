@@ -507,7 +507,7 @@ export async function splitData(supabase: Db): Promise<Omit<Props<typeof SplitCl
     supabase.from("debts").select("person").order("created_at", { ascending: false }).limit(200),
     supabase.from("split_groups").select("id, name, people").order("created_at"),
     supabase.from("user_settings").select("pay_note").maybeSingle(),
-    supabase.from("splits").select("id, title, total, occurred_on, people, dues, transfers").order("occurred_on", { ascending: false }).order("created_at", { ascending: false }).limit(PAST_SPLITS),
+    supabase.from("splits").select("*").order("occurred_on", { ascending: false }).order("created_at", { ascending: false }).limit(PAST_SPLITS),
   ]);
   // Stand-ins ("বন্ধু ১") from earlier bills are not anyone in particular: not offered.
   const known = [...new Set((names.data ?? []).map((d) => String(d.person)))].filter((p) => !isStandIn(p)).slice(0, 10);
@@ -533,6 +533,11 @@ export async function splitData(supabase: Db): Promise<Omit<Props<typeof SplitCl
       settled: d.id && state.has(d.id) ? state.get(d.id)! : null,
     })),
     transfers: (Array.isArray(r.transfers) ? r.transfers : []).map((x: { from?: string; to?: string; amount?: number }) => ({ from: String(x.from ?? ""), to: String(x.to ?? ""), amount: Number(x.amount) || 0 })),
+    items: (Array.isArray(r.items) ? r.items : []).map((it: { name?: string; price?: number; who?: unknown[] }) => ({
+      name: String(it.name ?? ""),
+      price: Number(it.price) || 0,
+      who: (Array.isArray(it.who) ? it.who : []).map(String),
+    })),
   }));
   return {
     today: todayDhaka(),

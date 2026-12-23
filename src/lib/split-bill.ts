@@ -96,6 +96,45 @@ export function itemShares(keys: string[], items: SplitItem[], extras: Extras): 
   return allocate(total, had);
 }
 
+/** One thing a person had: its name, its price and how many shared it. */
+export interface HadItem {
+  name: string;
+  price: number;
+  with: number;
+}
+
+/**
+ * What `key` had of the items: those ticked for them, and those nobody was ticked for (shared by
+ * everyone in `keys`). Items without a name or a price are left out.
+ */
+export function itemsFor(key: string, keys: string[], items: SplitItem[]): HadItem[] {
+  const all = new Set(keys.map(personKey));
+  const k = personKey(key);
+  if (!all.has(k)) return [];
+  return items
+    .filter((it) => it.name.trim() && it.price > 0)
+    .flatMap((it) => {
+      const who = [...new Set(it.who.map(personKey).filter((w) => all.has(w)))];
+      if (who.length && !who.includes(k)) return [];
+      return [{ name: it.name.trim(), price: it.price, with: who.length || all.size }];
+    });
+}
+
+/**
+ * The items in one short line for a note, "বিরিয়ানি (ভাগে), বোরহানি", ending in "…" when it
+ * would be longer than `max`. Things shared with others carry `sharedMark`.
+ */
+export function itemsLine(had: HadItem[], sharedMark: string, max: number): string {
+  let out = "";
+  for (const h of had) {
+    const part = h.with > 1 ? `${h.name} ${sharedMark}` : h.name;
+    const next = out ? `${out}, ${part}` : part;
+    if (next.length > max) return out ? `${out}…` : `${part.slice(0, Math.max(0, max - 1))}…`;
+    out = next;
+  }
+  return out;
+}
+
 export interface ShareInput {
   mode: SplitMode;
   /** The bill (for items: worked out from them). */
