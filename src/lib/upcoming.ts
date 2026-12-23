@@ -42,10 +42,11 @@ export function upcoming(
   const out: Upcoming[] = [];
 
   // A repeating expense is added by the app on its day, so only days still to come count: this
-  // month's if it isn't added yet, and next month's when that falls inside the window.
+  // month's if it isn't added yet, and each month after it inside the window (next month's for
+  // the usual 30 days, a year's for the calendar file, lib/bill-calendar).
   for (const r of recurring) {
     if (!r.active || r.kind !== "expense") continue;
-    for (const month of [today.slice(0, 7), shiftMonth(today.slice(0, 7), 1)]) {
+    for (let month = today.slice(0, 7); month <= end.slice(0, 7); month = shiftMonth(month, 1)) {
       const date = salaryDate(month, r.day);
       if (r.lastMonth && month <= r.lastMonth) continue;
       if (date < today || date > end) continue;

@@ -1,7 +1,8 @@
 "use client";
 
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
-import { ArrowDownLeft, ArrowLeft, CalendarClock, ChevronRight, Landmark, PiggyBank, Users, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, CalendarClock, CalendarPlus, ChevronRight, Landmark, PiggyBank, Users, type LucideIcon } from "lucide-react";
+import FileLink from "@/components/FileLink";
 import Link from "next/link";
 import { nameIn } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
@@ -126,6 +127,24 @@ function BillsViewScreen({
           </section>
         ))
       )}
+
+      {/* The year's bills into the phone's own calendar, with a reminder the evening before (lib/bill-calendar). */}
+      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white p-4">
+        <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+          <CalendarPlus className="h-4.5 w-4.5 text-indigo-600" aria-hidden="true" />
+          {t("ফোনের ক্যালেন্ডারে নিন", "Put them in your calendar")}
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+          {t(
+            "আগামী এক বছরের বিল, কিস্তি, ধারের তারিখ আর সঞ্চয়ের দিন একটা ফাইলে। Google Calendar বা ফোনের ক্যালেন্ডারে খুললে প্রতিটা দিন বসে যাবে, আগের দিন রাত ৯টায় মনে করিয়ে দেবে। কিছু বদলালে আবার নিন: পুরনোগুলো বদলে যাবে, দুবার বসবে না।",
+            "The year's bills, installments, pay-back days and savings days in one file. Open it in Google Calendar or your phone's calendar and each day is put in, with a reminder at 9 pm the day before. Take it again after a change: the old ones are updated, not doubled.",
+          )}
+        </p>
+        <FileLink href="/api/calendar" name="my-wallet-bills.ics" className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white">
+          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+          {t("ক্যালেন্ডার ফাইল নিন", "Get the calendar file")}
+        </FileLink>
+      </section>
     </div>
   );
 }
