@@ -65,6 +65,8 @@ import type PowerClient from "./power/PowerClient";
 import type TripClient from "./trip/TripClient";
 import type ShopsClient from "./shops/ShopsClient";
 import type HabitsClient from "./habits/HabitsClient";
+import type BusinessClient from "./business/BusinessClient";
+import { BIZ_MONTHS, bizParties, isBizKind, type BizEntry, type PartyCarry } from "@/lib/business";
 import type ReviewClient from "./review/ReviewClient";
 import type CategoryDetailClient from "./categories/[slug]/CategoryDetailClient";
 import { reviewYear } from "@/lib/year-review";
@@ -920,6 +922,33 @@ export async function habitsData(supabase: Db): Promise<Props<typeof HabitsClien
 }
 
 /**
+ * The business book (/business): every line of the last BIZ_MONTHS months, and from before them
+ * only what each customer and supplier still owed (worked out here from their older lines), so a
+ * busy book doesn't send years of lines. `missing` while the table's migration hasn't run.
+ */
+export async function businessData(supabase: Db): Promise<Props<typeof BusinessClient>> {
+  const today = todayDhaka();
+  const from = `${shiftMonth(today.slice(0, 7), -(BIZ_MONTHS - 1))}-01`;
+  const cols = "id, kind, amount, party, credit, note, occurred_on";
+  const [recent, older] = await Promise.all([
+    supabase.from("biz_entries").select(cols).gte("occurred_on", from).order("occurred_on", { ascending: false }).order("created_at", { ascending: false }).limit(5000),
+    supabase.from("biz_entries").select(cols).lt("occurred_on", from).not("party", "is", null).limit(20000),
+  ]);
+  if (recent.error) {
+    if (missingTable(recent.error)) return { entries: [], carry: [], today, missing: true };
+    throw new Error(recent.error.message);
+  }
+  const shape = (r: Record<string, unknown>): BizEntry[] =>
+    isBizKind(r.kind)
+      ? [{ id: r.id as string, kind: r.kind, amount: Number(r.amount), party: (r.party as string) ?? null, credit: !!r.credit, note: (r.note as string) ?? null, date: r.occurred_on as string }]
+      : [];
+  const carry: PartyCarry[] = bizParties((older.data ?? []).flatMap(shape))
+    .filter((p) => p.owed !== 0 || p.owes !== 0)
+    .map((p) => ({ name: p.name, owed: p.owed, owes: p.owes, last: p.last }));
+  return { entries: (recent.data ?? []).flatMap(shape), carry, today, missing: false };
+}
+
+/**
  * The year as a story (/review): `y` the year (this one in December, else the last, as
  * reviewYear says), its entries and the year before's spending to the same day.
  */
@@ -1035,6 +1064,7 @@ export const WARM_SCREENS = {
   trip: (db: Db) => tripData(db),
   shops: (db: Db) => shopsData(db),
   habits: (db: Db) => habitsData(db),
+  business: (db: Db) => businessData(db),
   review: (db: Db) => reviewData(db),
   home: (db: Db, lang: Lang) => homeData(db, lang),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;

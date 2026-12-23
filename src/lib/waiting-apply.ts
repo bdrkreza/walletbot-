@@ -20,6 +20,8 @@ import type { LedgerEntryInput } from "@/app/[lang]/(app)/family/actions";
 import type { LedgerEntry } from "./ledger";
 import type { WarrantyInput } from "@/app/[lang]/(app)/warranty/actions";
 import type { Warranty } from "./warranty";
+import type { BizInput } from "@/app/[lang]/(app)/business/actions";
+import { isBizKind, type BizEntry } from "./business";
 import type { WishInput } from "@/app/[lang]/(app)/wishlist/actions";
 import type { ReadingInput } from "@/app/[lang]/(app)/power/actions";
 import type { Reading } from "./power";
@@ -282,6 +284,24 @@ export function applyChallenges<P extends { challenges: Challenge[] }>(p: P, ite
     };
   }
   if ((a = argsOf(item, "deleteChallenge"))) return { ...p, challenges: without(p.challenges, a[0]) };
+  return p;
+}
+
+/** A line of the business book written, changed or deleted on this phone (/business). */
+export function applyBusiness<P extends { entries: BizEntry[] }>(p: P, item: QueuedItem): P {
+  let a = argsOf(item, "saveBizEntry");
+  if (a) {
+    const x = a[0] as BizInput;
+    const id = keyOf(x);
+    const amount = Number(x.amount);
+    if (!id || !isBizKind(x.kind) || !(amount > 0)) return p;
+    const credit = (x.kind === "sale" || x.kind === "cost") && x.credit === true;
+    return {
+      ...p,
+      entries: upsert(p.entries, id, () => ({ id, kind: x.kind, amount: round2(amount), party: x.party?.trim() || null, credit, note: x.note?.trim() || null, date: x.date })),
+    };
+  }
+  if ((a = argsOf(item, "deleteBizEntry"))) return { ...p, entries: without(p.entries, a[0]) };
   return p;
 }
 
