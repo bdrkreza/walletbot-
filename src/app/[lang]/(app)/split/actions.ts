@@ -8,7 +8,7 @@ import { actionLang, actionT } from "@/lib/i18n-action";
 import { lowBalanceWarnings } from "@/lib/low-balance";
 import { missingColumn, missingTable, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import { MAX_PEOPLE, ME, myDues, personKey, settle, splitProblem, type Person } from "@/lib/split-bill";
+import { itemsFor, itemsLine, MAX_ITEMS, MAX_PEOPLE, ME, myDues, personKey, settle, splitProblem, type Person, type SplitItem } from "@/lib/split-bill";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
 
@@ -24,6 +24,10 @@ export interface SplitInput {
   people: { name: string; share: number; paid: number; me?: boolean }[];
   /** An expense already written for the whole bill (split from Home): it becomes the user's part. */
   tx?: string | null;
+  /** Split by item: the items (`who` by name, the user as ""), kept so the notes say who had what. */
+  items?: { name: string; price: number; who: string[] }[];
+  /** What was added or taken off the items: VAT and service as percents, tip and discount in taka. */
+  extras?: { vat: number; service: number; tip: number; discount: number } | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,6 +79,23 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const dues = myDues(transfers);
   const title = String(input.title ?? "").trim().slice(0, 60);
   const label = title || t("বিল", "Bill");
+  // By item: each one's things go in their note ("রেস্টুরেন্ট: ভাগ · বোরহানি, বিরিয়ানি (ভাগে)").
+  const inParts = new Set(people.map((p) => personKey(p.key)));
+  const items: SplitItem[] = (Array.isArray(input.items) ? input.items : []).slice(0, MAX_ITEMS).flatMap((it, i) => {
+    const name = cleanName(it?.name);
+    const price = Math.round(Number(it?.price) * 100) / 100;
+    if (!name || !Number.isFinite(price) || price <= 0 || price >= 1e9) return [];
+    const who = (Array.isArray(it.who) ? it.who : []).map((w) => (w === "" ? ME : cleanName(w))).filter((w) => inParts.has(personKey(w)));
+    return [{ id: String(i), name, price, who }];
+  });
+  const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v) * 1e6) / 1e6 : 0);
+  const extras = items.length && input.extras ? { vat: num(input.extras.vat), service: num(input.extras.service), tip: num(input.extras.tip), discount: num(input.extras.discount) } : null;
+  // Those sharing: everyone named, and the user when they have a part.
+  const sharing = people.filter((p) => p.key !== ME || p.share > 0).map((p) => p.key);
+  const withItems = (base: string, key: string) => {
+    const line = items.length ? itemsLine(itemsFor(key, sharing, items), t("(ভাগে)", "(shared)"), 200 - base.length - 3) : "";
+    return line ? `${base} · ${line}` : base;
+  };
   const supabase = await createClient();
 
   // Split from Home: the expense written for the whole bill, which the user paid.
@@ -95,7 +116,7 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
       person: d.name,
       direction: d.direction,
       amount: d.amount,
-      note: (d.direction === "lent" ? t(`${label}: ভাগ`, `${label}: share`) : t(`${label}: আমার ভাগ`, `${label}: my share`)).slice(0, 100),
+      note: (d.direction === "lent" ? withItems(t(`${label}: ভাগ`, `${label}: share`), d.name) : withItems(t(`${label}: আমার ভাগ`, `${label}: my share`), ME)).slice(0, 200),
       occurred_on: input.date,
       ...(withWallet ? { wallet } : {}),
     }));
@@ -140,7 +161,7 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
         category_id: cat.id,
         kind: "expense",
         amount: me.share,
-        note: t(`${label} (আমার ভাগ)`, `${label} (my share)`).slice(0, 100),
+        note: withItems(t(`${label} (আমার ভাগ)`, `${label} (my share)`), ME).slice(0, 200),
         source: "text",
         occurred_on: input.date,
         wallet,
@@ -154,7 +175,7 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
 
   // Kept for the list of past splits; a split saved before its table was made is simply not listed.
   const nameOf = (k: string) => (k === ME ? "" : k);
-  const { error: keptError } = await supabase.from("splits").insert({
+  const kept = {
     title: title || null,
     total,
     occurred_on: input.date,
@@ -162,7 +183,10 @@ export async function splitBill(input: SplitInput): Promise<ActionResult> {
     dues: dues.map((d, i) => ({ id: debts[i]?.id ?? null, name: d.name, direction: d.direction, amount: d.amount })),
     transfers: transfers.filter((x) => x.from !== ME && x.to !== ME).map((x) => ({ from: x.from, to: x.to, amount: x.amount })),
     tx: txId,
-  });
+  };
+  let { error: keptError } = await supabase.from("splits").insert({ ...kept, items: items.map((it) => ({ name: it.name, price: it.price, who: it.who.map(nameOf) })), extras });
+  // The items' migration has not run yet: the split is still listed, without them.
+  if (missingColumn(keptError, "items") || missingColumn(keptError, "extras")) ({ error: keptError } = await supabase.from("splits").insert(kept));
   if (keptError && !missingTable(keptError)) console.error("split not listed:", keptError.message);
   refresh();
 
