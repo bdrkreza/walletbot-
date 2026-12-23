@@ -2,10 +2,12 @@ import PageTransition from "@/components/PageTransition";
 import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
-import { splitData } from "../screen-data";
+import { splitData, splitPrefill } from "../screen-data";
 import SplitClient, { SplitRecall } from "./SplitClient";
 
-export default function SplitPage() {
+type Query = Promise<Record<string, string | string[] | undefined>>;
+
+export default function SplitPage({ searchParams }: { searchParams: Query }) {
   return (
     <PageTransition>
       <Suspense
@@ -15,13 +17,14 @@ export default function SplitPage() {
           </SplitRecall>
         }
       >
-        <Split />
+        <Split searchParams={searchParams} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Split() {
+async function Split({ searchParams }: { searchParams: Query }) {
   const supabase = await createClient();
-  return <SplitClient {...await splitData(supabase)} />;
+  const [data, prefill] = await Promise.all([splitData(supabase), searchParams.then((q) => splitPrefill(supabase, q))]);
+  return <SplitClient {...data} prefill={prefill} />;
 }

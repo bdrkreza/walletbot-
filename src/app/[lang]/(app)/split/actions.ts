@@ -6,9 +6,9 @@ import { getCatalog } from "@/lib/custom-categories";
 import { bn, isDate, todayDhaka } from "@/lib/format";
 import { actionLang, actionT } from "@/lib/i18n-action";
 import { lowBalanceWarnings } from "@/lib/low-balance";
-import { missingColumn, writeTx } from "@/lib/queries";
+import { missingColumn, missingTable, writeTx } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import { addsUp } from "@/lib/split-shares";
+import { MAX_PEOPLE, ME, myDues, personKey, settle, splitProblem, type Person } from "@/lib/split-bill";
 import { isWallet } from "@/lib/wallets";
 import type { ActionResult } from "../entry-actions";
 
@@ -18,107 +18,226 @@ export interface SplitInput {
   date: string;
   category: string;
   sub: string | null;
+  /** The wallet the user's money came from (or the borrowed share is counted into). */
   wallet: string;
-  /** The user's own part; 0 when they paid for others only. */
-  mine: number;
-  /** Everyone else's part, each owed back to the user. */
-  people: { name: string; amount: number }[];
+  /** Everyone in the bill: the user (`me`) and the others, each with their part and what they paid. */
+  people: { name: string; share: number; paid: number; me?: boolean }[];
+  /** An expense already written for the whole bill (split from Home): it becomes the user's part. */
+  tx?: string | null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const cleanName = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+const refresh = () => revalidatePath("/[lang]", "layout");
+
 /**
- * A bill the user paid for a group: their own part is an expense, and each other person's
- * part is money they owe back (a "lent" due), so it shows on the dues page until settled.
+ * A bill shared among people, however it was paid. The user's part is their expense; of the
+ * payments that even everyone out, those to the user are money owed to them (a "lent" due) and
+ * those from the user money they owe (a "borrowed" due). Both count against the chosen wallet, so
+ * it moves by what the user actually paid: their part out, what others owe them out, what they
+ * owe in. Payments between two others are theirs and are only kept with the split.
  */
 export async function splitBill(input: SplitInput): Promise<ActionResult> {
   const t = await actionT();
-  const total = Number(input.total);
-  if (!Number.isFinite(total) || total < 0.005 || total >= 1e9) return { ok: false, message: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total.") };
+  const total = Math.round(Number(input.total) * 100) / 100;
+  if (!Number.isFinite(total) || total < 0.01 || total >= 1e9) return { ok: false, message: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total.") };
   if (!isDate(input.date)) return { ok: false, message: t("তারিখটি ঠিক নয়।", "Enter a valid date.") };
-  // A bill already paid: not a day still to come (the form offers up to today, and so does this).
+  // A bill already paid: not a day still to come.
   if (input.date > todayDhaka()) return { ok: false, message: t("আজকের পরের তারিখ দেওয়া যায় না।", "The date can't be after today.") };
-  const people = (input.people ?? [])
-    .map((p) => ({ name: String(p.name ?? "").trim().replace(/\s+/g, " ").slice(0, 60), amount: Number(p.amount) }))
-    .filter((p) => p.name);
-  if (people.length === 0) return { ok: false, message: t("অন্তত একজনের নাম দিন।", "Add at least one person.") };
+
+  const list = Array.isArray(input.people) ? input.people : [];
+  const meRows = list.filter((p) => p?.me === true);
+  if (meRows.length !== 1) return { ok: false, message: t("ভাগটা ঠিক নয়। আবার চেষ্টা করুন।", "The split isn't right. Please try again.") };
+  const others = list.filter((p) => p?.me !== true).map((p) => ({ name: cleanName(p.name), share: Number(p.share), paid: Number(p.paid) }));
+  if (others.some((p) => !p.name || p.name === ME)) return { ok: false, message: t("প্রত্যেকের নাম দিন।", "Name everyone.") };
+  if (others.length === 0) return { ok: false, message: t("অন্তত একজনের নাম দিন।", "Add at least one person.") };
+  if (others.length > MAX_PEOPLE) return { ok: false, message: t("৩০ জনের বেশি নয়।", "At most 30 people.") };
   // "Rahim" and "rahim " are one person: two dues for them would be counted twice.
-  const keys = people.map((p) => p.name.toLowerCase().replace(/\s+/g, " "));
+  const keys = others.map((p) => personKey(p.name));
   if (new Set(keys).size !== keys.length) return { ok: false, message: t("একই নাম দুবার দেওয়া হয়েছে।", "The same name is in twice.") };
-  if (people.length > 30) return { ok: false, message: t("৩০ জনের বেশি নয়।", "At most 30 people.") };
-  if (people.some((p) => !Number.isFinite(p.amount) || p.amount < 0.005 || p.amount >= 1e9)) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
-  const mine = Number(input.mine) || 0;
-  if (mine < 0) return { ok: false, message: t("আপনার ভাগ ঠিক নয়।", "Your part isn't right.") };
-  if (!addsUp(total, mine, people.map((p) => p.amount))) {
-    return { ok: false, message: t("ভাগগুলোর যোগফল মোট বিলের সমান হতে হবে।", "The parts must add up to the total.") };
+  const people: Person[] = [{ key: ME, share: Number(meRows[0].share), paid: Number(meRows[0].paid) }, ...others.map((p) => ({ key: p.name, share: p.share, paid: p.paid }))];
+  if (people.some((p) => !Number.isFinite(p.share) || !Number.isFinite(p.paid))) return { ok: false, message: t("প্রত্যেকের ভাগের অঙ্ক দিন।", "Enter each person's part.") };
+
+  const problem = splitProblem(total, people);
+  if (problem) {
+    const why = {
+      total: t("মোট বিলের অঙ্ক দিন।", "Enter the bill total."),
+      people: t("অন্তত একজনের নাম দিন।", "Add at least one person."),
+      negative: t("কারও ভাগ বা দেওয়া টাকা শূন্যের কম হতে পারে না।", "No part or payment can be below zero."),
+      parts: t("ভাগগুলোর যোগফল মোট বিলের সমান হতে হবে।", "The parts must add up to the total."),
+      paid: t("যারা দিয়েছেন তাদের টাকার যোগফল মোট বিলের সমান হতে হবে।", "What was paid must add up to the total."),
+      nothing: t("এই বিলে আপনার ভাগও নেই, আপনি কিছু দেনওনি: আপনার হিসাবে লেখার কিছু নেই।", "You neither share in this bill nor paid any of it: nothing to write in your accounts."),
+    }[problem];
+    return { ok: false, message: why };
   }
+  const me = people[0];
+  const transfers = settle(people);
+  const dues = myDues(transfers);
   const title = String(input.title ?? "").trim().slice(0, 60);
   const label = title || t("বিল", "Bill");
   const supabase = await createClient();
 
-  const wallet = isWallet(input.wallet) ? input.wallet : "cash";
-  // The whole bill left the wallet: the user's part as an expense, each friend's part as a due
-  // lent from that wallet, which comes back into a wallet when it is settled.
+  // Split from Home: the expense written for the whole bill, which the user paid.
+  let fromTx: { id: string; wallet: string } | null = null;
+  if (input.tx) {
+    if (!UUID.test(String(input.tx))) return { ok: false, message: t("খরচটি পাওয়া যায়নি।", "That expense wasn't found.") };
+    const { data } = await supabase.from("transactions").select("id, kind, amount, wallet").eq("id", input.tx).maybeSingle();
+    if (!data || data.kind !== "expense") return { ok: false, message: t("খরচটি পাওয়া যায়নি।", "That expense wasn't found.") };
+    if (Math.round(Number(data.amount) * 100) !== Math.round(total * 100) || Math.round(me.paid * 100) !== Math.round(total * 100)) {
+      return { ok: false, message: t("খরচের পুরো টাকা আপনি দিয়েছেন ধরে ভাগ করুন।", "Split it as paid in full by you, as the expense says.") };
+    }
+    fromTx = { id: data.id, wallet: String(data.wallet ?? "cash") };
+  }
+  const wallet = fromTx && isWallet(fromTx.wallet) ? fromTx.wallet : isWallet(input.wallet) ? input.wallet : "cash";
+
   const debtRows = (withWallet: boolean) =>
-    people.map((p) => ({
-      person: p.name,
-      direction: "lent",
-      amount: p.amount,
-      note: t(`${label}: ভাগ`, `${label}: share`).slice(0, 100),
+    dues.map((d) => ({
+      person: d.name,
+      direction: d.direction,
+      amount: d.amount,
+      note: (d.direction === "lent" ? t(`${label}: ভাগ`, `${label}: share`) : t(`${label}: আমার ভাগ`, `${label}: my share`)).slice(0, 100),
       occurred_on: input.date,
       ...(withWallet ? { wallet } : {}),
     }));
-  // Debts first: if they fail nothing is saved; if the expense then fails, they are taken back.
-  let { data: debts, error: debtError } = await supabase.from("debts").insert(debtRows(true)).select("id");
-  // The debt wallet migration has not run yet: save the dues without it.
-  if (missingColumn(debtError, "wallet")) ({ data: debts, error: debtError } = await supabase.from("debts").insert(debtRows(false)).select("id"));
-  if (debtError) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  // Dues first: if they fail nothing is saved; if the expense then fails, they are taken back.
+  let debts: { id: string }[] = [];
+  if (dues.length) {
+    let { data, error } = await supabase.from("debts").insert(debtRows(true)).select("id");
+    // The debt wallet migration has not run yet: save the dues without it.
+    if (missingColumn(error, "wallet")) ({ data, error } = await supabase.from("debts").insert(debtRows(false)).select("id"));
+    if (error) return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+    debts = data ?? [];
+  }
+  const undo = async () => {
+    if (debts.length) await supabase.from("debts").delete().in("id", debts.map((d) => d.id));
+  };
+  const failed = async () => {
+    await undo();
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  };
 
-  // Filed under this when there is an expense part; also what the budget warning looks at.
+  // The user's part as an expense: a new one, or the whole bill's expense made their part.
   let category: string | null = null;
-  if (mine > 0) {
+  let txId: string | null = null;
+  if (fromTx) {
+    const { error } =
+      me.share > 0
+        ? await supabase.from("transactions").update({ amount: me.share }).eq("id", fromTx.id)
+        : await supabase.from("transactions").delete().eq("id", fromTx.id);
+    if (error) return failed();
+    txId = me.share > 0 ? fromTx.id : null;
+  } else if (me.share > 0) {
     const catalog = await getCatalog();
     category = catalog.names("expense").includes(input.category) ? input.category : "অন্যান্য";
-    const undo = () => supabase.from("debts").delete().in("id", (debts ?? []).map((d) => d.id));
     const { data: cat, error: catError } = await supabase
       .from("categories")
       .upsert({ name: category, kind: "expense", color: catalog.colorFor(category) }, { onConflict: "user_id,name" })
       .select("id")
       .single();
-    if (catError) {
-      await undo();
-      return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
-    }
-    const { error } = await writeTx(
+    if (catError) return failed();
+    const { data: row, error } = await writeTx(
       {
         category_id: cat.id,
         kind: "expense",
-        amount: mine,
+        amount: me.share,
         note: t(`${label} (আমার ভাগ)`, `${label} (my share)`).slice(0, 100),
         source: "text",
         occurred_on: input.date,
         wallet,
         subcategory: catalog.validSub(category, input.sub),
       },
-      (v) => supabase.from("transactions").insert(v),
+      (v) => supabase.from("transactions").insert(v).select("id").single(),
     );
-    if (error) {
-      await undo();
-      return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
-    }
+    if (error) return failed();
+    txId = (row as { id: string } | null)?.id ?? null;
   }
-  revalidatePath("/[lang]", "layout");
 
-  // The whole bill left the wallet: the same warnings as for any expense (a budget nearly used,
-  // a wallet now under its low amount). A failure here never undoes the split.
+  // Kept for the list of past splits; a split saved before its table was made is simply not listed.
+  const nameOf = (k: string) => (k === ME ? "" : k);
+  const { error: keptError } = await supabase.from("splits").insert({
+    title: title || null,
+    total,
+    occurred_on: input.date,
+    people: people.map((p) => ({ name: nameOf(p.key), me: p.key === ME, share: p.share, paid: p.paid })),
+    dues: dues.map((d, i) => ({ id: debts[i]?.id ?? null, name: d.name, direction: d.direction, amount: d.amount })),
+    transfers: transfers.filter((x) => x.from !== ME && x.to !== ME).map((x) => ({ from: x.from, to: x.to, amount: x.amount })),
+    tx: txId,
+  });
+  if (keptError && !missingTable(keptError)) console.error("split not listed:", keptError.message);
+  refresh();
+
+  // The money that left the wallet: the same warnings as for any expense. Never undoes the split.
   const lang = await actionLang();
   const [budget, low] = await Promise.all([
     category ? budgetWarnings(supabase, [{ category, date: input.date }], lang).catch(() => []) : Promise.resolve([]),
-    lowBalanceWarnings(supabase, [wallet], lang).catch(() => []),
+    me.paid > 0 ? lowBalanceWarnings(supabase, [wallet], lang).catch(() => []) : Promise.resolve([]),
   ]);
   const warning = [budget[0], ...low].filter(Boolean).join(" · ") || undefined;
 
-  return {
-    ok: true,
-    message: t(`বিল ভাগ হয়েছে: ${bn(people.length)} জনের কাছে পাওনা যোগ হয়েছে`, `Bill split: ${people.length} ${people.length === 1 ? "person owes" : "people owe"} you`),
-    warning,
-  };
+  const lent = dues.filter((d) => d.direction === "lent").length;
+  const owe = dues.filter((d) => d.direction === "borrowed").length;
+  const parts = [
+    lent ? t(`${bn(lent)} জনের কাছে পাওনা`, `${lent} ${lent === 1 ? "person owes" : "people owe"} you`) : null,
+    owe ? t(`${bn(owe)} জনকে দেনা`, `you owe ${owe}`) : null,
+  ].filter(Boolean);
+  return { ok: true, message: t(`বিল ভাগ হয়েছে${parts.length ? `: ${parts.join(", ")}` : ""}`, `Bill split${parts.length ? `: ${parts.join(", ")}` : ""}`), warning };
+}
+
+/** Deletes a split from the list of past splits; its dues and expense stay, as on their own screens. */
+export async function forgetSplit(id: string): Promise<ActionResult> {
+  const t = await actionT();
+  if (!UUID.test(String(id))) return { ok: false, message: t("পাওয়া যায়নি।", "Not found.") };
+  const supabase = await createClient();
+  const { error } = await supabase.from("splits").delete().eq("id", id);
+  if (error && !missingTable(error)) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  refresh();
+  return { ok: true, message: t("তালিকা থেকে সরানো হয়েছে", "Removed from the list") };
+}
+
+/** A group split with again and again: its name and its people. */
+export async function saveSplitGroup(input: { id?: string; name: string; people: string[] }): Promise<ActionResult> {
+  const t = await actionT();
+  const name = cleanName(input.name).slice(0, 40);
+  if (!name) return { ok: false, message: t("দলের একটা নাম দিন।", "Name the group.") };
+  const seen = new Set<string>();
+  const people = (Array.isArray(input.people) ? input.people : [])
+    .map(cleanName)
+    .filter((p) => p && p !== ME && !seen.has(personKey(p)) && seen.add(personKey(p)))
+    .slice(0, MAX_PEOPLE);
+  if (people.length === 0) return { ok: false, message: t("দলে অন্তত একজন রাখুন।", "Put at least one person in the group.") };
+  if (input.id && !UUID.test(input.id)) return { ok: false, message: t("পাওয়া যায়নি।", "Not found.") };
+  const supabase = await createClient();
+  const { error } = input.id
+    ? await supabase.from("split_groups").update({ name, people }).eq("id", input.id)
+    : await supabase.from("split_groups").insert({ name, people });
+  if (error) {
+    if (missingTable(error)) return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
+  refresh();
+  return { ok: true, message: t(`"${name}" দল রাখা হলো`, `Group "${name}" saved`) };
+}
+
+export async function deleteSplitGroup(id: string): Promise<ActionResult> {
+  const t = await actionT();
+  if (!UUID.test(String(id))) return { ok: false, message: t("পাওয়া যায়নি।", "Not found.") };
+  const supabase = await createClient();
+  const { error } = await supabase.from("split_groups").delete().eq("id", id);
+  if (error && !missingTable(error)) return { ok: false, message: t("মোছা যায়নি। আবার চেষ্টা করুন।", "Couldn't delete. Please try again.") };
+  refresh();
+  return { ok: true, message: t("দল মুছে ফেলা হয়েছে", "Group deleted") };
+}
+
+/** Where to send money (a bKash or Nagad number), put in the messages that ask for a share. */
+export async function savePayNote(note: string): Promise<ActionResult> {
+  const t = await actionT();
+  const text = String(note ?? "").trim().replace(/\s+/g, " ").slice(0, 120) || null;
+  const supabase = await createClient();
+  const { error } = await supabase.from("user_settings").upsert({ pay_note: text, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) {
+    if (missingTable(error) || missingColumn(error, "pay_note")) return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };
+    return { ok: false, message: t("সেভ হয়নি। আবার চেষ্টা করুন।", "Couldn't save. Please try again.") };
+  }
+  refresh();
+  return { ok: true, message: text ? t("টাকা পাঠানোর নম্বর রাখা হলো", "Payment number saved") : t("নম্বর সরানো হয়েছে", "Number removed") };
 }
