@@ -179,12 +179,13 @@ function ChallengesView({ challenges, spend, since, today, missing }: { challeng
             <p className="text-sm font-bold">{t(`${bn(streak.monthFree, lang)} দিন`, `${streak.monthFree} days`)}</p>
           </div>
         </div>
+        {/* #fff, not bg-white: that one turns into a dark card in dark mode, on the orange card too. */}
         <div className="mt-3 flex gap-0.75" aria-label={t("গত ৩০ দিন", "The last 30 days")} role="img">
           {streak.last30.map((d) => (
             <span
               key={d.date}
               title={shortDate(d.date, lang)}
-              className={`h-4 flex-1 rounded-[3px] ${d.free === null ? "border border-white/25" : d.free ? "bg-white" : "bg-white/25"}`}
+              className={`h-4 flex-1 rounded-[3px] ${d.free === null ? "border border-white/25" : d.free ? "bg-[#fff]" : "bg-white/25"}`}
             />
           ))}
         </div>

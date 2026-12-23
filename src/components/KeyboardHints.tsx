@@ -26,9 +26,25 @@ const FIELDS = `${LINE}, textarea`;
  */
 function noAutofill(el: HTMLInputElement | HTMLTextAreaElement) {
   if (el.hasAttribute("autocomplete")) return;
+  // A field drawn on the server that React has not taken over yet: marked now, React would find
+  // the page changed under it. It is looked at again a moment later (later, below).
+  if (!Object.keys(el).some((k) => k.startsWith("__reactFiber$"))) return later(el);
   const form = el.form?.getAttribute("autocomplete");
   if (form && form !== "off") return;
   el.setAttribute("autocomplete", "off");
+}
+
+/** Fields still waiting for React, marked once it has them: it takes a screen over in parts. */
+const waiting = new Set<HTMLInputElement | HTMLTextAreaElement>();
+let timer: ReturnType<typeof setTimeout> | undefined;
+function later(el: HTMLInputElement | HTMLTextAreaElement) {
+  waiting.add(el);
+  timer ??= setTimeout(() => {
+    timer = undefined;
+    const now = [...waiting];
+    waiting.clear();
+    for (const field of now) if (field.isConnected) noAutofill(field);
+  }, 250);
 }
 
 function nextField(el: HTMLInputElement) {
