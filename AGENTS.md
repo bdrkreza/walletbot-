@@ -203,7 +203,7 @@ Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picke
 `Sheet.tsx` (bottom sheet with focus trapping), `CategoryPicker.tsx`, `CategoryForm.tsx`,
 `AiScreen.tsx` (chat and voice frame), `HeaderBar.tsx`/`AppHeader.tsx` (header and notifications bell),
 `BottomNav.tsx`, `PageSkeleton.tsx` (one loading shape per screen), `ErrorScreen.tsx`,
-`SilentUpdate.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
+`SilentUpdate.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `AppSplash.tsx` (the installed app opens on its icon with a ring turning round it), `ViewportFit.tsx` (keyboard on iPhone).
 `Sheet.tsx` also holds `Modal` and `FloatCard`; all three close on back, darken the status bar,
 and `Sheet`/`FloatCard` close when pulled down. A `Sheet` with more in it than it shows also grows to
 full screen when pulled up by its top bar. Mounted once for the whole app and working on
@@ -387,11 +387,11 @@ migration has run, as `queries.ts` does for optional columns.
   out of sight (`visibilitychange` to hidden) and nothing is open, focused, being saved or held by a screen
   (`lib/update-hold.ts`, `useHoldUpdate`: the chat and voice screens while they wait), so the new app opens
   at once from the phone, each screen scrolled where it was (`keepScrollForReload`), and says so once
-  (`UpdatedNote`). The account page's "নতুন ভার্সন খুঁজুন" brings it in at once (`updateNow`). A new place
+  (`UpdatedNote`). While one waits, the account page (which looks as it opens) offers "নতুন ভার্সন এসেছে · এখনই আনুন", which brings it in at once (`updateNow`); else it shows only the version. A new place
   where a reload would lose something (a long job, a recording) holds it with `useHoldUpdate`. The steps
   are in `lib/new-version.ts`. A new version is looked for on every move to another screen (at most every
   2 minutes), so the old app talks to the new server only briefly: Vercel's Skew Protection, which would
-  keep that working, is a paid plan's. Meanwhile an error of the old version against the new server (a
+  keep that working, is a paid plan's. Until the new version is in, Next loads in full any screen the old app moves to (a build that differs from the server's); the worker's "prepare" drops the old version's kept pages as soon as it has the new home page (`dropOtherBuilds`), so that happens once and not on every move. Meanwhile an error of the old version against the new server (a
   script gone, a Server Action unknown: `isStaleAppError`) puts the new version in at once instead of
   showing an error (`mendWithNewVersion`: the error screen, window errors, the offline queue's sends;
   only when the server is indeed newer, at most once a minute). `public/sw.js` opens the same

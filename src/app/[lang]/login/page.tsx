@@ -18,8 +18,8 @@ import LoginWait from "./LoginWait";
 import { wipeLocalCopies } from "@/lib/local-db-wipe";
 import { forgetScreens, rememberHanded } from "@/lib/remembered-screens";
 
-/** Longest the welcome waits for Home's figures before going to Home anyway. */
-const HOME_WAIT_MS = 1500;
+/** Longest the welcome (its orbits turning) waits for Home's figures before going to Home anyway. */
+const HOME_WAIT_MS = 5000;
 
 /** Fetches Home's figures for the account just signed in and keeps them (lib/remembered-screens). */
 async function handHome(me: string) {

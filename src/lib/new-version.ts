@@ -9,8 +9,8 @@ import { APP_BUILD } from "./app-version";
 
 /** Set just before the app reloads itself for a new version, so the new one can say so once. */
 export const UPDATED_KEY = "walletbot:updated";
-/** How long the service worker is given to keep the new version's pages. */
-const PREPARE_MS = 60_000;
+/** How long the service worker is given to keep Home and the page on screen of the new version. */
+const PREPARE_MS = 20_000;
 /** The last time a broken screen was mended by a reload: at most once a minute, never a loop. */
 const MENDED_KEY = "walletbot:mended";
 const MEND_EVERY = 60_000;
@@ -52,8 +52,9 @@ async function freshWorker(): Promise<ServiceWorker | null> {
 }
 
 /**
- * Has the service worker keep the new version's pages, the one on screen and the main ones, with
- * their files, so the reload opens the new app at once. True when it did; `wait` caps the wait.
+ * Has the service worker keep the new version's Home and the page on screen, with their files, and
+ * drop the old version's pages, so the reload opens the new app at once (the other pages follow in
+ * the background). True when it did; `wait` caps the wait.
  */
 export async function prepareNewVersion(wait = PREPARE_MS): Promise<boolean> {
   const worker = await freshWorker();
@@ -82,9 +83,12 @@ export function reloadIntoNew() {
 
 let preparing: Promise<boolean> | null = null;
 
-/** The new version readied once, however many ask. */
+/** The new version readied once, however many ask; asked again if that failed. */
 export function prepareOnce(): Promise<boolean> {
-  preparing ??= prepareNewVersion();
+  preparing ??= prepareNewVersion().then((ok) => {
+    if (!ok) preparing = null;
+    return ok;
+  });
   return preparing;
 }
 
@@ -98,9 +102,26 @@ export const preparingStarted = () => preparing !== null;
 export async function updateNow(): Promise<"latest" | "offline" | "updating"> {
   if (!navigator.onLine) return "offline";
   if (!(await newerBuild())) return "latest";
-  await prepareOnce();
+  // Not readied in time: the kept pages go, so the reload fetches the new app rather than opening
+  // the old copy again.
+  if (!(await prepareOnce())) await forgetPages();
   reloadIntoNew();
   return "updating";
+}
+
+/** Has the service worker drop every kept page (public/sw.js "forget"); a few seconds at most. */
+async function forgetPages(): Promise<void> {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return;
+  await new Promise<void>((done) => {
+    const channel = new MessageChannel();
+    const t = setTimeout(done, 3000);
+    channel.port1.onmessage = () => {
+      clearTimeout(t);
+      done();
+    };
+    worker.postMessage({ type: "forget" }, [channel.port2]);
+  });
 }
 
 /**

@@ -342,27 +342,39 @@ async function forget() {
 }
 
 /**
- * A new version is out and the app will put it in when no one is looking (components/SilentUpdate).
- * Its pages are kept first, with their scripts and styles, the page on screen among them: the
- * reload then opens the new app at once from the phone, with nothing to wait for. Pages still of
- * the old version go (they would open the old app). True when the pages are all in.
+ * A new version is out and the app will put it in (components/SilentUpdate, lib/new-version).
+ * Home and the page on screen are kept first, with their scripts and styles, and every page still
+ * of the old version goes (it would open the old app again): `ready` is told then, and the reload
+ * opens the new app at once from the phone. The other main pages are kept after, in the
+ * background: all of them, one by one, take longer than anyone should wait for a reload.
+ * Meanwhile Next loads in full any page the old app moves to (the server is newer), and with the
+ * old copies gone that lands on the new app, once.
  */
-async function prepare(paths) {
-  const list = [...new Set([...WARM_PATHS, ...paths.filter((p) => typeof p === "string" && p.startsWith("/") && !p.includes("?"))])];
-  if (!(await keepPages(list))) return false;
+async function prepare(paths, ready) {
+  const asked = paths.filter((p) => typeof p === "string" && p.startsWith("/") && !p.includes("?"));
+  const first = [...new Set(["/", ...asked])];
+  const ok = await keepPages(first);
+  await dropOtherBuilds();
+  ready(ok);
+  if (!ok) return;
+  if (await keepPages(WARM_PATHS.filter((p) => !first.includes(p)))) {
+    await dropOtherBuilds();
+    const at = Date.now();
+    await setMeta({ full: at, core: at });
+  }
+}
+
+/** Drops every kept page not of the kept home page's build (the login page stays). */
+async function dropOtherBuilds() {
   const cache = await caches.open(PAGES);
   const home = await cache.match(self.location.origin + "/");
   const now = home && buildOf(await home.text());
-  if (now) {
-    for (const req of await cache.keys()) {
-      if (new URL(req.url).pathname === "/login") continue;
-      const kept = await cache.match(req);
-      if (!kept || buildOf(await kept.text()) !== now) await cache.delete(req);
-    }
+  if (!now) return;
+  for (const req of await cache.keys()) {
+    if (new URL(req.url).pathname === "/login") continue;
+    const kept = await cache.match(req);
+    if (!kept || buildOf(await kept.text()) !== now) await cache.delete(req);
   }
-  const at = Date.now();
-  await setMeta({ full: at, core: at });
-  return true;
 }
 
 let warming = null;
@@ -388,14 +400,20 @@ self.addEventListener("message", (event) => {
   if (data.type === "warm") {
     event.waitUntil(warmOnce({ full: !!data.full, core: !!data.core }));
   } else if (data.type === "prepare") {
-    // Answered with whether the new version's pages are all kept (lib: SilentUpdate).
+    // Answered, once Home and the page on screen are kept, with whether they are (lib/new-version).
+    let told = false;
+    const tell = (ok) => {
+      if (told) return;
+      told = true;
+      event.ports[0]?.postMessage(ok);
+    };
     event.waitUntil(
-      prepare(Array.isArray(data.paths) ? data.paths : [])
-        .catch(() => false)
-        .then((ok) => event.ports[0]?.postMessage(ok)),
+      prepare(Array.isArray(data.paths) ? data.paths : [], tell)
+        .catch(() => {})
+        .finally(() => tell(false)),
     );
   } else if (data.type === "forget") {
-    // Answered when done, for whoever waits on it (the update button, lib: UpdateNotice).
+    // Answered when done, for whoever waits on it (the update button when the new version could not be readied, lib/new-version).
     event.waitUntil(forget().finally(() => event.ports[0]?.postMessage("done")));
   } else if (data.type === "fresh?" && event.source) {
     // A page asks, once it is listening, whether it opened on a kept copy and the fresh one is in.
