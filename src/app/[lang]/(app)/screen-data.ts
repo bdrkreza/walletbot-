@@ -23,6 +23,7 @@ import { userName } from "@/lib/user";
 import { summarizeRows } from "@/lib/dashboard-summary";
 import type { createClient } from "@/lib/supabase/server";
 import { upcoming } from "@/lib/upcoming";
+import { forecast, forecastItems, horizon, usualDay } from "@/lib/forecast";
 import type { WalletId } from "@/lib/wallets";
 import type AnalyticsClient from "./dashboard/AnalyticsClient";
 import type { Preset } from "./dashboard/AnalyticsClient";
@@ -343,14 +344,52 @@ export async function worthData(supabase: Db): Promise<Props<typeof WorthClient>
 }
 
 export async function billsData(supabase: Db, lang: Lang): Promise<Props<typeof BillsView>> {
-  const [recurring, installments, debts, saved] = await Promise.all([
+  const today = todayDhaka();
+  const end = horizon(today);
+  // The days a usual day's spending is worked out from (lib/forecast), this month's start included.
+  const back = addDays(today, -60);
+  const [recurring, installments, debts, saved, wallets, settings, recent, first] = await Promise.all([
     getRecurring(supabase),
     getInstallments(supabase),
     getOpenDebts(supabase),
     readDeposits(supabase).catch(() => ({ deposits: [] as Deposit[] })),
+    getWalletTotals(supabase),
+    getSettings(supabase),
+    getTransactionsBetween(supabase, back < `${today.slice(0, 7)}-01` ? back : `${today.slice(0, 7)}-01`, addDays(today, 1)),
+    supabase.from("transactions").select("occurred_on").order("occurred_on").limit(1).maybeSingle(),
   ]);
-  const today = todayDhaka();
-  return { items: upcoming({ recurring: recurring.items, installments: installments.items, debts, deposits: saved.deposits }, today), today, lang };
+  const sources = { recurring: recurring.items, installments: installments.items, debts, deposits: saved.deposits };
+  const items = upcoming(sources, today);
+
+  // What there is now: the wallets' real balances once any is set (as Home shows), else what this
+  // month has left so far, its income less its spending.
+  const tracked = Object.keys(wallets.totals).length > 0;
+  const month = recent.filter((r) => r.occurred_on.slice(0, 7) === today.slice(0, 7));
+  const start = tracked
+    ? Object.values(wallets.totals).reduce((a: number, n) => a + (n ?? 0), 0)
+    : month.reduce((a, r) => a + (r.kind === "income" ? r.amount : -r.amount), 0);
+  const spent = recent.filter((r) => r.kind === "expense").map((r) => ({ date: r.occurred_on, amount: r.amount }));
+  const { items: dated, expected } = forecastItems(
+    {
+      upcoming: upcoming(sources, today, Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000)),
+      recurring: recurring.items,
+      salary: settings.salaryAmount && settings.salaryDay ? { amount: settings.salaryAmount, day: settings.salaryDay, lastMonth: settings.salaryLastMonth } : null,
+    },
+    today,
+    end,
+  );
+  const ahead = forecast(
+    {
+      start,
+      today,
+      daily: usualDay(spent, today, (first.data?.occurred_on as string | undefined) ?? null),
+      spentToday: spent.filter((s) => s.date === today).reduce((a, s) => a + s.amount, 0),
+      items: dated,
+      expected,
+    },
+    end,
+  );
+  return { items, today, lang, forecast: { ...ahead, tracked } };
 }
 
 export async function categoriesData(supabase: Db): Promise<Props<typeof CategoriesClient>> {

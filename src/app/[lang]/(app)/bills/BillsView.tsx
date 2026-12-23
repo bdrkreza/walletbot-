@@ -7,6 +7,8 @@ import { nameIn } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { tFor, type Lang } from "@/lib/i18n";
 import { UPCOMING_DAYS, type Upcoming } from "@/lib/upcoming";
+import type { Forecast } from "@/lib/forecast";
+import ForecastCard from "./ForecastCard";
 
 const LOOK: Record<Upcoming["kind"], { icon: LucideIcon; tile: string; href: string }> = {
   bill: { icon: CalendarClock, tile: "bg-indigo-50 text-indigo-600", href: "/recurring" },
@@ -21,7 +23,18 @@ const LOOK: Record<Upcoming["kind"], { icon: LucideIcon; tile: string; href: str
 const incoming = (i: Upcoming) => i.kind === "get" || i.kind === "mature";
 
 /** The list itself: totals on top, then what is late, what comes this week, and the rest. */
-function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: string; lang: Lang }) {
+function BillsViewScreen({
+  items,
+  today,
+  lang,
+  forecast,
+}: {
+  items: Upcoming[];
+  today: string;
+  lang: Lang;
+  /** What will be left at the month's end. Optional: a screen kept from before it existed has none. */
+  forecast?: Forecast & { tracked: boolean };
+}) {
   const t = tFor(lang);
   const week = new Date(`${today}T12:00:00Z`);
   week.setUTCDate(week.getUTCDate() + 7);
@@ -54,6 +67,8 @@ function BillsViewScreen({ items, today, lang }: { items: Upcoming[]; today: str
         <h2 className="text-lg font-bold text-slate-900">{t("সামনের বিল", "Upcoming bills")}</h2>
         <p className="text-xs text-slate-600">{t(`আগামী ${bn(UPCOMING_DAYS, lang)} দিনের বিল, কিস্তি আর ধারের তারিখ`, `Bills, installments and dues in the next ${UPCOMING_DAYS} days`)}</p>
       </div>
+
+      {forecast && forecast.days[0]?.date === today && <ForecastCard f={forecast} tracked={forecast.tracked} lang={lang} />}
 
       <div className="card-shadow grid grid-cols-2 gap-2 rounded-3xl border border-slate-900/6 bg-white p-4">
         <div className="min-w-0">
