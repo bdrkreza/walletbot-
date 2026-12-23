@@ -251,6 +251,7 @@ function VoiceView({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow
                         <p className="truncate text-[12px] text-[#5B6B63]">
                           {TYPE_LABEL(t)[e.type]}
                           {e.note ? ` · ${e.note}` : ""}
+                          {e.shop ? ` · ${e.shop}` : ""}
                           {(() => {
                             const q = quantityLine(e, t, (n) => num(n, lang), (n) => `৳ ${num(n, lang)}`);
                             return q ? ` · ${q}` : "";

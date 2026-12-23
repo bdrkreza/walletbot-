@@ -60,6 +60,7 @@ Features (route → what it does):
 | `/tax` | Income tax estimate for this income year (July to June) or the last: the income written down by category (salary with its tax-free third; gifts, refunds and bank profit left out at first, each switchable), carried to the whole year at the same pace, the slabs, the investment rebate (the savings schemes' DPS and sanchayapatra counted), the minimum tax and what was paid already (`lib/tax.ts`; the Finance Act 2026 rules in `RULES`, one per income year: add the next year's there). Who pays, income not written here and tax paid are kept on the phone only (`walletbot:tax`). Behind "আয় গোপন" |
 | `/prices` | The price book: what a kilo, a litre or a hali of each thing cost each time it was bought, and the change since the time before; filled from entries the chat reads a quantity from ("চাল ৫ কেজি ৪২০": `ParsedEntry.item`, `qty`, `unit`; `lib/prices.ts`) |
 | `/shopping` | The shopping list: things written as said ("চাল ৫ কেজি", `parseItem`), each with what it should cost from the price book (`estimate`), things bought before offered as one-tap additions, the list sent as text; ticked off with what was paid it becomes an expense in বাজার, noted in the price book (`EntryInput.item`, `qty`, `unit`), or is just ticked (`lib/shopping.ts`). On top, "শীঘ্রই লাগবে": things bought again and again at about the same gap (a gas cylinder, rice, medicine; 3 times or more in a year, 7 to 120 days apart), due within 5 days or past, put on the list in one tap, with a `restock` notification the night before (`lib/restock.ts`, `restockData`) |
+| `/shops` | Spending by shop: an expense may carry the shop or place it was bought at (`transactions.shop`: the add-entry sheet's field, offering the shops used lately, `lib/recent-shops.ts`; or the AI, `ParsedEntry.shop`, from what was said or a receipt). This month, 3 months or a year: each shop's total, visits, average and main category, and what has no shop; a shop's entries in a sheet; where the same thing from the price book cost less, each shop's latest price (`cheaperAt`, `lib/shops.ts`). An edit that doesn't send a shop keeps the saved one (`EntryInput.shop` left out) |
 | `/categories`, `/categories/[slug]` | Built-in and user-made categories with sub-types, hiding, details |
 | `/search` | Search and filters (text, kind, wallet, category, amount, dates, `#tags`), kept in the URL |
 | `/import` | CSV import from other apps or bank statements |
@@ -91,7 +92,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`) trips (`trip.ts`) and the bills' calendar file (`bill-calendar.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) and spending by shop (`shops.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -221,7 +222,8 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
 ## Data model (Supabase, all tables RLS "own rows only", but the shared ledger's)
 
 - `transactions`: kind `expense|income`, amount (> 0), note (may hold `#tags`), `occurred_on`
-  (date), `category_id`, `subcategory` (type id), `wallet`, `source` (`text|voice`), `raw_text`.
+  (date), `category_id`, `subcategory` (type id), `wallet`, `source` (`text|voice`), `raw_text`,
+  `shop` (an expense's shop, optional; in the phone's copy since its `VERSION` 2).
 - `categories`: per user, `name` unique per user, kind, color, `monthly_budget`, plus `custom`,
   `icon`, `group_id`, `subs` (jsonb), `hidden`.
 - `debts`: person, direction `lent|borrowed`, amount, `settled`, `due_on`, `wallet`,

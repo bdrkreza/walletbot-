@@ -15,7 +15,7 @@ export const BACKUP_VERSION = 1;
 
 const COLUMNS = {
   categories: "id, name, kind, color, monthly_budget, custom, icon, group_id, subs, hidden, created_at",
-  transactions: "id, category_id, kind, amount, note, source, raw_text, occurred_on, created_at, wallet, subcategory",
+  transactions: "id, category_id, kind, amount, note, source, raw_text, occurred_on, created_at, wallet, subcategory, shop",
   debts: "id, person, direction, amount, note, settled, occurred_on, created_at, due_on, wallet, settled_wallet, settled_at, part_of",
   transfers: "id, from_wallet, to_wallet, amount, fee, fee_tx_id, note, occurred_on, created_at",
   recurring: "id, kind, amount, category, subcategory, wallet, note, day, last_month, active, created_at",

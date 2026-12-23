@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, Luggage, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, Luggage, RotateCcw, Store, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { deleteTx, saveEntry, type EntryInput } from "@/app/[lang]/(app)/entry-actions";
@@ -22,6 +22,8 @@ import WalletIcon from "./WalletIcon";
 import { focusOnOpen } from "@/lib/focus";
 import { haptic } from "@/lib/haptic";
 import { useRunningTrip } from "@/lib/running-trip";
+import { readRecentShops, rememberShops } from "@/lib/recent-shops";
+import { cleanShop, SHOP_MAX } from "@/lib/shops";
 import { onTrip, withTag } from "@/lib/trip";
 
 type Mode = "expense" | "income" | "due" | "transfer";
@@ -35,6 +37,8 @@ export interface EditableTx {
   wallet: WalletId;
   date: string;
   note: string;
+  /** An expense's shop (/shops); left out where the screen doesn't know it, so an edit keeps it. */
+  shop?: string | null;
   /** When it last changed on the server: lets an edit or delete wait for a connection. */
   updated?: string;
 }
@@ -240,6 +244,12 @@ function EntrySheet({
   const [dueWallet, setDueWallet] = useState<WalletId | "none">(qe?.mode === "due" ? (qWallet(qe.wallet) ?? "none") : "cash");
   const [date, setDate] = useState(tx?.date ?? queued?.input.date ?? todayDhaka());
   const [note, setNote] = useState(base?.note ?? queued?.input.note ?? "");
+  // Where an expense was bought (/shops). An edit from a screen that doesn't know the entry's shop
+  // sends none unless one is typed, so the saved one stays.
+  const knownShop = base ? base.shop : qe ? qe.shop : null;
+  const [shop, setShop] = useState(knownShop ?? "");
+  const [shopTyped, setShopTyped] = useState(false);
+  const [shops] = useState(readRecentShops);
   const [error, setErrorText] = useState("");
   /** Shows what went wrong, felt as well as seen. */
   const setError = (message: string) => {
@@ -421,6 +431,7 @@ function EntrySheet({
       amount: value,
       date,
       note: tripTag ? withTag(note, tripTag) : note,
+      ...(mode === "expense" && (knownShop !== undefined || shopTyped) ? { shop: cleanShop(shop) } : {}),
       category,
       sub,
       wallet: mode === "due" ? (dueWallet === "none" ? undefined : dueWallet) : wallet,
@@ -428,6 +439,7 @@ function EntrySheet({
       direction,
       dueOn,
     };
+    if (mode === "expense" && cleanShop(shop)) rememberShops([cleanShop(shop)]);
     if (queued) return keepEdited({ kind: "entry", input });
     // An edit kept to send later carries when the entry last changed as this phone saw it: sent
     // after a newer edit made elsewhere, it is refused rather than undoing that one.
@@ -736,6 +748,32 @@ function EntrySheet({
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
           </label>
+
+          {mode === "expense" && (
+            <label htmlFor="entryShop" className={row}>
+              <Store className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="sr-only">{t("দোকান", "Shop")}</span>
+              <input
+                id="entryShop"
+                list={shops.length ? "entryShops" : undefined}
+                value={shop}
+                onChange={(e) => {
+                  setShop(e.target.value);
+                  setShopTyped(true);
+                }}
+                maxLength={SHOP_MAX}
+                placeholder={t("দোকান বা জায়গা (ঐচ্ছিক)", "Shop or place (optional)")}
+                className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
+              />
+              {shops.length > 0 && (
+                <datalist id="entryShops">
+                  {shops.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              )}
+            </label>
+          )}
 
           <label htmlFor="entryNote" className={row}>
             <span className="sr-only">{t("নোট", "Note")}</span>
