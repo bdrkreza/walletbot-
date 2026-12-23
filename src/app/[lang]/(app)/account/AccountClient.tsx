@@ -74,7 +74,7 @@ import { hideMoney, setHideMoney, subscribeHideMoney } from "@/lib/hide-money";
 import { privateIncomeOn, setPrivateIncome, subscribePrivateIncome, turnOffPrivateIncome } from "@/lib/private-income";
 import { getNavLayout, getServerNavLayout, isDefaultNav, subscribeNavLayout } from "@/lib/nav-layout";
 import { versionLabel } from "@/lib/app-version";
-import { updateNow } from "@/components/SilentUpdate";
+import { newerBuild, updateNow } from "@/lib/new-version";
 import { clearChatHistory } from "../chat-actions";
 import { signOutOtherDevices } from "../device-actions";
 import { deviceKey, type DeviceInfo } from "@/lib/devices";
@@ -198,6 +198,16 @@ function AccountView({
   const { confirm, toast } = useAppUI();
   const t = useT();
   const [checking, setChecking] = useState(false);
+  // A new version waiting to come in (it does by itself, once the app is left): the page looks
+  // once as it opens, and offers it now only then.
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    let on = true;
+    void newerBuild().then((b) => on && setNewer(!!b));
+    return () => {
+      on = false;
+    };
+  }, []);
   const [editingName, setEditingName] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const router = useRouter();
@@ -367,21 +377,24 @@ function AccountView({
         <br />
         {t("ভার্সন", "Version")} {versionLabel()}
       </p>
-      {/* A new version comes by itself (components/SilentUpdate); this brings it in now. */}
-      <button
-        type="button"
-        disabled={checking}
-        onClick={async () => {
-          setChecking(true);
-          const res = await updateNow();
-          if (res === "updating") return toast(t("নতুন ভার্সন আনা হচ্ছে…", "Bringing in the new version…"));
-          setChecking(false);
-          toast(res === "latest" ? t("আপনি সর্বশেষ ভার্সনেই আছেন", "You have the latest version") : t("নেট নেই, পরে দেখুন", "No connection; try later"));
-        }}
-        className="mx-auto -mt-2 block min-h-11 px-3 text-[11px] font-semibold text-emerald-700 disabled:opacity-60"
-      >
-        {checking ? t("দেখা হচ্ছে…", "Checking…") : t("নতুন ভার্সন খুঁজুন", "Check for a new version")}
-      </button>
+      {/* A new version comes by itself (components/SilentUpdate); while one waits, this brings it in now. */}
+      {newer && (
+        <button
+          type="button"
+          disabled={checking}
+          onClick={async () => {
+            setChecking(true);
+            const res = await updateNow();
+            if (res === "updating") return toast(t("নতুন ভার্সন আনা হচ্ছে…", "Bringing in the new version…"));
+            setChecking(false);
+            if (res === "latest") setNewer(false);
+            toast(res === "latest" ? t("আপনি সর্বশেষ ভার্সনেই আছেন", "You have the latest version") : t("নেট নেই, পরে দেখুন", "No connection; try later"));
+          }}
+          className="mx-auto -mt-2 block min-h-11 px-3 text-[11px] font-semibold text-emerald-700 disabled:opacity-60"
+        >
+          {checking ? t("নতুন ভার্সন আনা হচ্ছে…", "Bringing it in…") : t("নতুন ভার্সন এসেছে · এখনই আনুন", "A new version is out · Get it now")}
+        </button>
+      )}
 
       {editingName && (
         <NameSheet

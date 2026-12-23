@@ -8,8 +8,6 @@ import { updateHeld } from "@/lib/update-hold";
 import { useAppUI } from "./AppUI";
 import { useT } from "./LangProvider";
 
-export { updateNow } from "@/lib/new-version";
-
 /**
  * Asked at most this often: on every move to another screen, when the app comes back to the
  * screen, and every half hour. A tiny question, so a new version is heard of soon after it is
@@ -26,10 +24,9 @@ async function check() {
   if (ready || preparingStarted() || document.visibilityState !== "visible" || !navigator.onLine || Date.now() - last < CHECK_GAP) return;
   last = Date.now();
   if (!(await newerBuild())) return;
-  // Ready even when not every page could be kept: the reload is out of sight, and the pages still
-  // missing come over the network then.
-  await prepareOnce();
-  ready = true;
+  // Ready once the new Home and this page are kept and the old version's pages are gone, so the
+  // reload opens the new app; if they couldn't be had, asked again at the next check.
+  ready = await prepareOnce();
 }
 
 /**

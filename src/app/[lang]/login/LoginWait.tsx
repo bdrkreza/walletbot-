@@ -9,8 +9,8 @@ import { useT } from "@/components/LangProvider";
  * What the login screen shows once the password has gone off to be checked: the wallet from the
  * first screen in the middle, with three orbits turning round it, each carrying a kind of
  * spending's colour (food, groceries, bills, as the first screen's chips). When the account
- * opens, the orbits close in on the wallet, a check appears on it, and it greets the person by
- * name while Home loads. A slow network is said after a few seconds, so the wait is never silent.
+ * opens, a check appears on the wallet and it greets the person by name, the orbits still turning
+ * until Home is on the screen, so the wait always shows it is moving. A slow network is said after a few seconds, so the wait is never silent.
  *
  * It covers the whole login screen (its parent `<main>` is the positioned box), so nothing can
  * be tapped twice while it waits. With reduced motion asked for, nothing turns (globals.css).
