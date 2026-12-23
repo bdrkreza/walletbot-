@@ -387,15 +387,16 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
               className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
             />
           </label>
-          <label className={`${row} items-start`}>
-            <span className={`${rowLabel} pt-0.5`}>{t("নোট", "Note")}</span>
+          {/* The whole row is the field: a tap anywhere on it writes, and it grows with what is written. */}
+          <label className="block cursor-text px-4 py-3.5">
+            <span className="block text-sm font-semibold text-slate-500">{t("নোট", "Note")}</span>
             <textarea
               value={note}
               maxLength={150}
-              rows={note.length > 30 ? 3 : 1}
+              rows={1}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t("কী কী খেয়েছেন, কোথায়…", "What you had, where…")}
-              className="min-w-0 flex-1 resize-none bg-transparent text-right text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+              className="mt-1 block w-full resize-none overflow-hidden bg-transparent text-sm font-semibold leading-relaxed text-slate-900 [field-sizing:content] placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
             />
           </label>
           {!fromTx && (
