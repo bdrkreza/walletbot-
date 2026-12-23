@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { cleanShop } from "@/lib/shops";
 import { budgetWarnings } from "@/lib/budget-alert";
 import { getCatalog } from "@/lib/custom-categories";
 import { actionLang } from "@/lib/i18n-action";
@@ -152,6 +153,8 @@ export async function POST(request: Request) {
       occurred_on: e.date,
       wallet: isWallet(e.wallet) ? e.wallet : "cash",
       subcategory: catalog.validSub(category, e.subcategory),
+      // Where it was bought, when the message or the receipt said (lib/shops).
+      shop: e.type === "expense" ? cleanShop(e.shop) || null : null,
     };
   });
 

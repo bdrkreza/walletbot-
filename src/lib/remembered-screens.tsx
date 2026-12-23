@@ -81,6 +81,8 @@ export function forgetScreens() {
     localStorage.removeItem("walletbot:power");
     // The trip that is on (lib/running-trip): another account's would mark this one's expenses.
     localStorage.removeItem("walletbot:trip");
+    // The shops' names offered in the add-entry sheet (lib/recent-shops).
+    localStorage.removeItem("walletbot:shops");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith(PREFIX)) localStorage.removeItem(key);

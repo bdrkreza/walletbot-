@@ -45,6 +45,7 @@ import {
   Trophy,
   Plane,
   Luggage,
+  Store,
   type LucideIcon,
   CalendarCheck,
   ShieldCheck,
@@ -138,6 +139,7 @@ const ACTIONS = (t: T): Action[] => [
   { label: t("ইচ্ছের তালিকা", "Wish list"), icon: Hourglass, tone: "bg-amber-50 text-amber-700", href: "/wishlist" },
   { label: t("বিদ্যুৎ বিল", "Electricity"), icon: Zap, tone: "bg-amber-50 text-amber-600", href: "/power" },
   { label: t("ভ্রমণ", "Travel"), icon: Luggage, tone: "bg-sky-50 text-sky-700", href: "/trip" },
+  { label: t("দোকান ধরে খরচ", "By shop"), icon: Store, tone: "bg-teal-50 text-teal-700", href: "/shops" },
 ];
 
 /** How long a tap shows the main balance. */
@@ -1031,6 +1033,7 @@ function HomeView({
                           wallet: r.wallet,
                           date: r.occurred_on,
                           note: r.note ?? "",
+                          shop: r.shop,
                           updated: r.updated_at,
                         };
                         const edit = () => (queued ? editQueued(queued) : openEntry(r.kind, entry));

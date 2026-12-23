@@ -6,7 +6,7 @@ import type { TransferRow, TxRow } from "./queries";
 import { tagQuery, tagsIn } from "./tags";
 import { isWallet, walletLabel, walletMeta, type WalletId } from "./wallets";
 
-/** Whether a transaction matches search text: its note, category, type or wallet, in Bangla or English. */
+/** Whether a transaction matches search text: its note, category, type, wallet or shop, in Bangla or English. */
 export function matchesQuery(r: TxRow, query: string, catalog: Catalog, lang: Lang): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -15,7 +15,7 @@ export function matchesQuery(r: TxRow, query: string, catalog: Catalog, lang: La
   if (tag) return tagsIn(r.note).includes(tag);
   const cat = catOf(r);
   const w = walletMeta(r.wallet);
-  const texts = [r.note ?? "", cat, nameIn(cat, "bn"), catalog.subName(cat, r.sub) ?? "", w.label];
+  const texts = [r.note ?? "", cat, nameIn(cat, "bn"), catalog.subName(cat, r.sub) ?? "", w.label, r.shop ?? ""];
   if (lang === "en") texts.push(nameIn(cat, "en"), catalog.subName(cat, r.sub, "en") ?? "", walletLabel(w, "en"));
   // Amounts too: "500" finds every ৳500 entry.
   const digits = q.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));

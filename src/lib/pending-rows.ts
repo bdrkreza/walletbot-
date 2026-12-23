@@ -1,5 +1,6 @@
 import { ownItems, type QueuedItem, changedRow } from "./offline-queue";
 import type { TxRow } from "./queries";
+import { cleanShop } from "./shops";
 import { walletMeta } from "./wallets";
 
 /**
@@ -46,6 +47,8 @@ export function withPending(
         wallet: walletMeta(e.wallet).id,
         sub: e.sub ?? null,
         category: { name, color: colorFor(name) },
+        // Left out when the change doesn't say: the saved row's stays (below).
+        ...(e.shop !== undefined ? { shop: e.mode === "expense" ? cleanShop(e.shop) || null : null } : {}),
       },
     });
   }
@@ -59,7 +62,7 @@ export function withPending(
     if (deleted.has(r.id)) continue;
     const changed = waiting.get(r.id)?.row;
     if (!changed) rows.push(r);
-    else if (inRange(changed)) rows.push(changed);
+    else if (inRange(changed)) rows.push(changed.shop === undefined && r.shop !== undefined ? { ...changed, shop: r.shop } : changed);
   }
   rows.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
   return { rows, waiting };

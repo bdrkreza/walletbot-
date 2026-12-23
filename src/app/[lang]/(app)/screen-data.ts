@@ -63,6 +63,8 @@ import type { Warranty } from "@/lib/warranty";
 import type WishlistClient from "./wishlist/WishlistClient";
 import type PowerClient from "./power/PowerClient";
 import type TripClient from "./trip/TripClient";
+import type ShopsClient from "./shops/ShopsClient";
+import { periodStart, SHOP_PERIODS, type ShopPeriod, type ShopPurchase } from "@/lib/shops";
 import { cleanPeople, type RunningTrip, type Trip } from "@/lib/trip";
 import type HomeClient from "./HomeClient";
 import { dueReminders } from "@/lib/dues";
@@ -869,6 +871,36 @@ export async function familyData(supabase: Db): Promise<Props<typeof FamilyClien
   };
 }
 
+/** How far back the shops screen looks (/shops): a year, its longest period. */
+const SHOP_DAYS = 365;
+
+/**
+ * Spending by shop (/shops): the year's entries (with their shop; the screen counts the
+ * expenses) and the price book's purchases with the shop each was bought at, for where things
+ * cost less. `ready` is false while the shop's column hasn't been made.
+ */
+export async function shopsData(supabase: Db): Promise<Props<typeof ShopsClient>> {
+  const today = todayDhaka();
+  const from = addDays(today, -(SHOP_DAYS - 1));
+  const [rows, notes] = await Promise.all([
+    getTransactionsBetween(supabase, from, addDays(today, 1)),
+    supabase.from("price_notes").select("item, qty, unit, transactions!inner(amount, occurred_on, shop)").gte("transactions.occurred_on", from).not("transactions.shop", "is", null).limit(3000),
+  ]);
+  const ready = !notes.error || !/shop/.test(notes.error.message);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const purchases: ShopPurchase[] = (notes.data ?? []).flatMap((r: any) => {
+    const tx = Array.isArray(r.transactions) ? r.transactions[0] : r.transactions;
+    return tx ? [{ item: r.item, qty: Number(r.qty), unit: r.unit, amount: Number(tx.amount), date: tx.occurred_on, shop: tx.shop ?? null }] : [];
+  });
+  // Only the expenses with a shop go to the screen (a year of them all is a lot to keep); those
+  // without are summed here for each of its periods.
+  const expenses = rows.filter((r) => r.kind === "expense");
+  const unnamed = Object.fromEntries(
+    SHOP_PERIODS.map((p) => [p, Math.round(expenses.filter((r) => !r.shop && r.occurred_on >= periodStart(p, today)).reduce((sum, r) => sum + r.amount, 0))]),
+  ) as Record<ShopPeriod, number>;
+  return { rows: expenses.filter((r) => r.shop), unnamed, purchases, today, ready };
+}
+
 /** Every screen warmScreens can hand over, by the name it is remembered under. */
 export const WARM_SCREENS = {
   dues: (db: Db) => duesData(db),
@@ -899,6 +931,7 @@ export const WARM_SCREENS = {
   wishlist: (db: Db) => wishlistData(db),
   power: (db: Db) => powerData(db),
   trip: (db: Db) => tripData(db),
+  shops: (db: Db) => shopsData(db),
   home: (db: Db, lang: Lang) => homeData(db, lang),
 } satisfies Record<string, (db: Db, lang: Lang) => Promise<object>>;
 

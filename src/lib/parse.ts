@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ALL_CATEGORIES, BASE_CATALOG, type Catalog } from "./categories";
+import { cleanShop } from "./shops";
 import { isWallet, WALLET_IDS, type WalletId } from "./wallets";
 import { tFor, type Lang } from "./i18n";
 import { isUnit, priceNote, UNITS, type Unit } from "./prices";
@@ -25,6 +26,8 @@ export interface ParsedEntry {
   item?: string;
   qty?: number;
   unit?: Unit | "";
+  /** For an expense, the shop or place it was bought at (lib/shops); "" when not said. Older cards do not have it. */
+  shop?: string;
 }
 
 /** A question about the user's own money, answered from their records (lib/chat-answer.ts). */
@@ -134,6 +137,9 @@ ${CATEGORY_LIST}
 - item, qty, unit: for an expense that is one thing bought by weight or count with its own amount ("চাল ৫ কেজি ৪২০", "ডিম ২ হালি ১০০", "সয়াবিন তেল ২ লিটার ৩৮০", "৫০০ গ্রাম রসুন ৮০"):
   item is the thing's plain Bangla name (চাল, মসুর ডাল, আলু, পেঁয়াজ, সয়াবিন তেল, ডিম, মুরগি, গরুর মাংস), qty the quantity, unit "kg", "g", "l", "ml", "pc", "dozen" or "hali" (হালি, 4).
   Otherwise, and for several things with one amount, item "", qty 0, unit "".
+- shop: for an expense, the shop, market, restaurant or app it was bought at, when the message names one
+  ("স্বপ্ন থেকে চাল ৫০০" -> "স্বপ্ন", "আগোরায় বাজার" -> "আগোরা", "কারওয়ান বাজারে মাছ" -> "কারওয়ান বাজার", "Daraz থেকে জুতা" -> "Daraz", "ফুডপান্ডায় বিরিয়ানি" -> "ফুডপান্ডা"):
+  its own name only (no "থেকে", "-এ", "দোকান" added), Bangla names in Bangla script, brands as usually written. Not a person, not a wallet (bKash, নগদ, ব্যাংক). Otherwise "".
   Words starting with # in the message are the user's tags (#ঈদ, #trip): keep each one unchanged at the end of the note of every entry it belongs to (e.g. "রিকশা ভাড়া #trip").
 - person: the other person's name for debts, always written in Bangla script (e.g. "sakib" -> "সাকিব"), otherwise null.
   A <dues> block, when there is one, lists the user's open dues: when the message is about one of those people, write the name exactly as it is there.
@@ -186,8 +192,9 @@ const SCHEMA = {
           item: { type: "string" },
           qty: { type: "number" },
           unit: { type: "string", enum: ["", ...Object.keys(UNITS)] },
+          shop: { type: "string" },
         },
-        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet", "item", "qty", "unit"],
+        required: ["type", "amount", "category", "subcategory", "note", "person", "date", "wallet", "item", "qty", "unit", "shop"],
         additionalProperties: false,
       },
     },
@@ -290,6 +297,7 @@ function clean(raw: string, catalog: Catalog): ParseResult {
           const p = e.type === "expense" ? priceNote(e.item, e.qty, e.unit) : null;
           return p && isUnit(e.unit) ? { item: p.item, qty: e.qty, unit: e.unit } : { item: "", qty: 0, unit: "" as const };
         })(),
+        shop: e.type === "expense" ? cleanShop(e.shop) : "",
       })),
     reply: typeof parsed.reply === "string" ? parsed.reply : "",
     // Short, distinct, at most three: they are buttons, and each one sends a message.
@@ -482,7 +490,7 @@ const RECEIPT_NOTE = `
 
 The message is a photo: a shop receipt, a bill, or a bKash / Nagad / bank message or app screenshot.
 Read it and make entries. Usually that is one expense for the total paid (not one per line item), unless it clearly shows several separate payments.
-For the note, name the shop or the main items on it (e.g. "স্বপ্ন: চাল, ডাল, তেল"), under 80 characters.
+For the note, name the shop or the main items on it (e.g. "স্বপ্ন: চাল, ডাল, তেল"), under 80 characters. Set shop to the shop's name printed on it.
 Use the date printed on it when there is one, else today. For a bKash/Nagad/bank screenshot, set wallet to that account; money received is income.
 If no amount can be read, return no entries and say so in reply.`;
 

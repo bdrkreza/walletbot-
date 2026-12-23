@@ -19,7 +19,7 @@ import { isWallet } from "./wallets";
 import { wipeLocalCopies } from "./local-db-wipe";
 
 /** Raise when a collection's shape changes: the old copy is thrown away and fetched again. */
-const VERSION = 1;
+const VERSION = 2;
 /** Rows asked for at a time. */
 const PAGE = 1000;
 /**
@@ -40,6 +40,8 @@ interface TxDoc {
   wallet: string;
   sub: string | null;
   category_id: string | null;
+  /** The shop it was bought at (/shops), since VERSION 2. */
+  shop: string | null;
   updated_at: string;
 }
 
@@ -76,6 +78,7 @@ const txSchema: RxJsonSchema<TxDoc> = {
     wallet: str(10),
     sub: maybeStr,
     category_id: maybeStr,
+    shop: maybeStr,
     updated_at: str(40),
   },
   required: ["id", "kind", "amount", "occurred_on", "created_at", "wallet", "updated_at"],
@@ -146,6 +149,7 @@ const toTxDoc = (r: any): TxDoc => ({
   wallet: isWallet(r.wallet) ? r.wallet : "cash",
   sub: typeof r.subcategory === "string" ? r.subcategory : null,
   category_id: r.category_id ?? null,
+  shop: typeof r.shop === "string" ? r.shop : null,
   updated_at: r.updated_at,
 });
 
@@ -155,7 +159,7 @@ const toCatDoc = (r: any): CatDoc => ({ id: r.id, name: r.name, color: r.color, 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TABLES: Record<"categories" | "transactions", { cols: string; doc: (r: any) => TxDoc | CatDoc }> = {
   categories: { cols: "id, name, color, kind, updated_at", doc: toCatDoc },
-  transactions: { cols: "id, kind, amount, note, source, occurred_on, created_at, wallet, subcategory, category_id, updated_at", doc: toTxDoc },
+  transactions: { cols: "id, kind, amount, note, source, occurred_on, created_at, wallet, subcategory, category_id, updated_at, shop", doc: toTxDoc },
 };
 
 /** A time from the server, quoted for a PostgREST filter (it holds ":" and "+"). */
@@ -191,7 +195,8 @@ async function runSync(db: LocalDb): Promise<boolean> {
 
   // Categories first, so every entry's category is there when the entries arrive.
   for (const table of ["categories", "transactions"] as const) {
-    const { cols, doc } = TABLES[table];
+    const { doc } = TABLES[table];
+    let { cols } = TABLES[table];
     const target = table === "categories" ? db.cats : db.tx;
     // Pages in (updated_at, id) order: the next page starts strictly after the last row.
     let after: { at: string; id: string } | null = null;
@@ -200,6 +205,11 @@ async function runSync(db: LocalDb): Promise<boolean> {
       if (after) query = query.or(`updated_at.gt.${q(after.at)},and(updated_at.eq.${q(after.at)},id.gt.${after.id})`);
       else if (since) query = query.gte("updated_at", since);
       const { data, error } = await query;
+      // The shop's column not made yet (its migration): fetched without it.
+      if (table === "transactions" && cols.includes("shop") && /shop/.test(error?.message ?? "") && (error?.code === "42703" || error?.code === "PGRST204")) {
+        cols = cols.replace(", shop", "");
+        continue;
+      }
       if (error) return false;
       const rows = (data ?? []) as unknown as { id: string; updated_at: string }[];
       if (rows.length) {
@@ -259,6 +269,7 @@ export function watchEntries(db: LocalDb, from: string, to: string, onRows: (row
           wallet: isWallet(d.wallet) ? d.wallet : "cash",
           sub: d.sub ?? null,
           category: cat ? { name: cat.name, color: cat.color } : null,
+          shop: d.shop ?? null,
           updated_at: d.updated_at,
         };
       }),

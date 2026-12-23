@@ -48,6 +48,7 @@ export function useRowActions(waiting: Map<string, { row: TxRow; item: QueuedIte
       wallet: row.wallet,
       date: row.occurred_on,
       note: row.note ?? "",
+      shop: row.shop,
       updated: row.updated_at,
     });
   };

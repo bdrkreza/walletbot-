@@ -941,7 +941,7 @@ function ChatView({
                                 <p className="truncate text-[11px] text-muted">
                                   {debt
                                     ? `${payback ? t("খোলা হিসাব মিটবে", "Settles the open due") : t("বাকি/পাওনা তালিকায়", "Goes to the dues list")} · ${e.wallet ? walletLabel(walletMeta(e.wallet), lang) : t("ওয়ালেটে নয়", "No wallet")}`
-                                    : [quantityLine(e, t, (n) => bn(n, lang), (n) => taka(n, lang)) ?? catalog.categoryLabel(e.category, e.subcategory, lang), walletLabel(walletMeta(e.wallet), lang), TYPE_LABEL(t)[e.type]].join(" · ")}
+                                    : [quantityLine(e, t, (n) => bn(n, lang), (n) => taka(n, lang)) ?? catalog.categoryLabel(e.category, e.subcategory, lang), e.shop || null, walletLabel(walletMeta(e.wallet), lang), TYPE_LABEL(t)[e.type]].filter(Boolean).join(" · ")}
                                 </p>
                               </div>
                               <span

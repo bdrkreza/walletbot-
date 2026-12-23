@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cleanShop } from "@/lib/shops";
 import { createClient } from "@/lib/supabase/server";
 import { getCatalog } from "@/lib/custom-categories";
 import { budgetWarnings } from "@/lib/budget-alert";
@@ -70,6 +71,11 @@ export interface EntryInput {
   item?: string;
   qty?: number;
   unit?: string;
+  /**
+   * For an expense: the shop or place it was bought at (/shops). Left out of an edit, the entry
+   * keeps the one it has (a screen that doesn't know it never clears it); empty clears it.
+   */
+  shop?: string | null;
 }
 
 /** A `base` time as sent by a phone, or null for anything else. */
@@ -168,6 +174,8 @@ export async function saveEntry(input: EntryInput): Promise<ActionResult> {
     occurred_on: input.date,
     wallet,
     subcategory: catalog.validSub(category, input.sub),
+    // An income has no shop; an expense's is set when the phone sent one (lib/shops).
+    ...(kind === "income" ? { shop: null } : input.shop !== undefined ? { shop: cleanShop(input.shop) || null } : {}),
   };
 
   if (input.id) {
