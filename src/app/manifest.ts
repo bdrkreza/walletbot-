@@ -20,8 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // A shortcut, a share or a link opens in the app already running, as on Android, instead of
     // starting a second window of it.
     launch_handler: { client_mode: ["navigate-existing", "auto"] },
-    // The splash screen's one colour, light and dark theme alike, and the app's own opening screen
-    // continues in it (SPLASH). Light: under Android's splash the phone's button bar stays white in
+    // The splash screen's one colour, light and dark theme alike (SPLASH). Light: under Android's splash the phone's button bar stays white in
     // light mode, so a dark colour here only put a dark screen over a white bar.
     // No theme_color: Chrome paints the installed app's button bar from it, one colour for both
     // themes (chrome://webapks; two <meta name="theme-color"> per phone mode changed nothing, 0.36.3),

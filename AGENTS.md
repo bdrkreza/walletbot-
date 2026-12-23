@@ -197,7 +197,7 @@ Key components: `AppUI.tsx` (toasts with undo, the add-entry sheet, wallet picke
 `Sheet.tsx` (bottom sheet with focus trapping), `CategoryPicker.tsx`, `CategoryForm.tsx`,
 `AiScreen.tsx` (chat and voice frame), `HeaderBar.tsx`/`AppHeader.tsx` (header and notifications bell),
 `BottomNav.tsx`, `PageSkeleton.tsx` (one loading shape per screen), `ErrorScreen.tsx`,
-`UpdateNotice.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `AppSplash.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
+`UpdateNotice.tsx`, `InstallPrompt.tsx`, `AppLock.tsx`, `ViewportFit.tsx` (keyboard on iPhone).
 `Sheet.tsx` also holds `Modal` and `FloatCard`; all three close on back, darken the status bar,
 and `Sheet`/`FloatCard` close when pulled down. A `Sheet` with more in it than it shows also grows to
 full screen when pulled up by its top bar. Mounted once for the whole app and working on
