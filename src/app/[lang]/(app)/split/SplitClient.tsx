@@ -1,7 +1,7 @@
 "use client";
 
 import { onlineOnly } from "@/lib/offline-run";
-import { ArrowLeft, Camera, ChevronRight, Info, Minus, Plus, Send, Share2, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, Camera, ChartPie, Check, ChevronDown, MessagesSquare, Minus, PenLine, Plus, Send, Share2, Trash2, UserPlus, Users, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
@@ -15,7 +15,7 @@ import type { Lang } from "@/lib/i18n";
 import { Sheet } from "@/components/Sheet";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
-import { bn, money, shortDate } from "@/lib/format";
+import { bn, money } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/image";
 import { radioKeys } from "@/lib/radio-keys";
 import { isStandIn, standInName } from "@/lib/split-names";
@@ -26,21 +26,20 @@ import {
   MAX_PEOPLE,
   ME,
   personKey,
-  roundShares,
   settle,
   shares as shareOut,
   splitProblem,
   type Extras,
   type HadItem,
   type Person,
-  type RoundTo,
   type SplitItem,
   type SplitMode,
   type Transfer,
 } from "@/lib/split-bill";
 import { isWallet, type WalletId } from "@/lib/wallets";
-import { deleteSplitGroup, forgetSplit, savePayNote, saveSplitGroup, splitBill } from "./actions";
+import { deleteSplitGroup, savePayNote, saveSplitGroup, splitBill } from "./actions";
 import { focusOnOpen } from "@/lib/focus";
+import SplitTalk, { type TalkResult } from "./SplitTalk";
 import { shareText } from "@/lib/share";
 import { Recall, useRememberScreen } from "@/lib/remembered-screens";
 
@@ -103,12 +102,12 @@ const num = (s: string) => {
   return v !== null && Number.isFinite(v) ? v : 0;
 };
 
-function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Props) {
+function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
   const router = useRouter();
-  const { toast, confirm } = useAppUI();
+  const { toast } = useAppUI();
   const fromTx = prefill?.tx ?? null;
   const fresh = () => ({
     title: prefill?.title ?? "",
@@ -140,13 +139,12 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [items, setItems] = useState<SplitItem[]>([]);
   const [extras, setExtras] = useState(EMPTY_EXTRAS);
-  const [roundTo, setRoundTo] = useState<RoundTo>(0);
   const [error, setError] = useState("");
   const [pending, startSave] = useTransition();
   const [reading, setReading] = useState(false);
   const [groupSheet, setGroupSheet] = useState(false);
   const [noteSheet, setNoteSheet] = useState(false);
-  const [openPast, setOpenPast] = useState<string | null>(null);
+  const [open, setOpen] = useState<null | "mode" | "people" | "payer" | "talk">(null);
   const photo = useRef<HTMLInputElement>(null);
 
   const validCategory = catalog.names("expense").includes(category) ? category : "অন্যান্য";
@@ -171,7 +169,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
     items,
     extras: extraValues,
   });
-  const parts = mode === "custom" ? raw : roundShares(keys, raw, roundTo);
+  const parts = raw;
   const shareOf = (k: string) => {
     const i = keys.indexOf(k);
     return i >= 0 ? (parts[i] ?? 0) : 0;
@@ -182,6 +180,51 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
   const paidSum = persons.reduce((a, p) => a + p.paid, 0);
   const problem = hasTotal && people.length ? splitProblem(totalValue, persons) : null;
   const transfers = hasTotal && !problem ? settle(persons) : [];
+  const paidLeft = Math.round((totalValue - paidSum) * 100) / 100;
+
+  /** What the talk worked out goes into the form, to be checked and saved as usual. */
+  function fromTalk(r: TalkResult) {
+    setTotal(String(r.total));
+    if (r.title) setTitle(r.title);
+    setPeople(r.names);
+    setMeIn(r.meIn);
+    setItems([]);
+    setCustom({});
+    setPaidBy({});
+    if (r.payer.kind === "many") setPayer("many");
+    else pickPayer(r.payer.kind === "one" ? r.payer.name : ME);
+    const w = Object.entries(r.weights);
+    setMode(w.length ? "ratio" : "equal");
+    setWeights(Object.fromEntries(w.map(([k, v]) => [k, String(v)])));
+    setError("");
+    // Several paid: what each paid is asked for next, in its own sheet.
+    setOpen(r.payer.kind === "many" ? "payer" : null);
+  }
+
+  /** One person paid all of it. */
+  function pickPayer(k: string) {
+    if (k === ME) setPayer("me");
+    else {
+      setPayer("other");
+      setOtherPayer(k);
+    }
+  }
+  /** Between one payer and several: what was already said carries over. */
+  function payMany(on: boolean) {
+    if (on) {
+      if (payer === "many") return;
+      setPaidBy(payerName ? { [payerName]: hasTotal ? String(totalValue) : "" } : {});
+      setPayer("many");
+    } else {
+      const top = everyone.filter((k) => num(paidBy[k] ?? "") > 0).sort((a, b) => num(paidBy[b] ?? "") - num(paidBy[a] ?? ""))[0];
+      pickPayer(top ?? ME);
+    }
+  }
+  /** Ticking someone who paid gives them what is still unpaid, to change if it was less. */
+  function tickPaid(k: string) {
+    if (k in paidBy) setPaidBy(Object.fromEntries(Object.entries(paidBy).filter(([x]) => x !== k)));
+    else setPaidBy({ ...paidBy, [k]: paidLeft > 0 ? String(paidLeft) : "" });
+  }
 
   /** The whole split in a few lines, for the group's chat. */
   function splitText() {
@@ -205,6 +248,7 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
     setPeople(people.filter((x) => x !== p));
     setItems(items.map((it) => ({ ...it, who: it.who.filter((w) => w !== p) })));
     if (otherPayer === p) setOtherPayer("");
+    if (p in paidBy) setPaidBy(Object.fromEntries(Object.entries(paidBy).filter(([x]) => x !== p)));
   }
   function removeStandIn() {
     const last = people.findLast(isStandIn);
@@ -245,7 +289,6 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
     setWeights({});
     setItems([]);
     setExtras(EMPTY_EXTRAS);
-    setRoundTo(0);
     setError("");
   }
 
@@ -331,255 +374,141 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
     ["ratio", t("অনুপাতে", "Ratio")],
     ["items", t("জিনিস ধরে", "By item")],
   ];
-  const PAYERS: [Payer, string][] = [
-    ["me", t("আমি", "Me")],
-    ["other", t("অন্য কেউ", "Someone else")],
-    ["many", t("কয়েকজন মিলে", "Several")],
-  ];
+  const MODE_HINTS: Record<SplitMode, string> = {
+    equal: t("সবাই সমান", "Everyone the same"),
+    custom: t("প্রত্যেকের ভাগ লিখে দিন, বাকিটা আপনার", "Type each part; the rest is yours"),
+    ratio: t("যেমন একজন দ্বিগুণ", "Say, one has twice as much"),
+    items: t("কে কী খেয়েছেন, রসিদের ছবি থেকেও", "Who had what, even from a bill's photo"),
+  };
+  const modeName = MODES.find(([v]) => v === mode)?.[1] ?? "";
+  const payers = everyone.filter((k) => k in paidBy);
+  const payerText = fromTx
+    ? t("আমি", "Me")
+    : payer === "many"
+      ? payers.length > 1
+        ? t(`${bn(payers.length, lang)} জন মিলে`, `${payers.length} together`)
+        : payers.length === 1
+          ? label(payers[0])
+          : t("বাছুন", "Choose")
+      : payerName
+        ? label(payerName)
+        : t("বাছুন", "Choose");
 
   return (
     <div className="space-y-4 px-4 pb-24 pt-3">
       <Link href="/dues" className="-mb-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700">
         <ArrowLeft className="h-3.5 w-3.5" /> {t("বাকি ও পাওনা", "Dues")}
       </Link>
-      <h2 className="text-lg font-bold text-slate-900">{t("বিল ভাগ করুন", "Split a bill")}</h2>
-
-      {fromTx && (
-        <p className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800">
-          {t(
-            `হোমের খরচ থেকে: পুরো ${money(prefill!.total)} আপনি দিয়েছেন। সেভ করলে খরচটা আপনার ভাগ হয়ে যাবে, বাকিদের ভাগ পাওনায়।`,
-            `From Home's expense: you paid all ${money(prefill!.total)}. Saving makes that expense your part, and the others' parts money owed to you.`,
-          )}
-        </p>
-      )}
-
-      <form autoComplete="off" onSubmit={submit} className="space-y-4">
-        {mode === "items" ? (
-          <div className="text-center">
-            <p className="font-num text-5xl font-extrabold text-slate-900">{money(bill.total)}</p>
-            <p className="mt-1 text-[11px] text-slate-500">{t("জিনিসের দাম আর যোগ-বিয়োগ থেকে", "From the items and what is added or taken off")}</p>
-          </div>
-        ) : (
-          <div className="flex items-baseline justify-center gap-1">
-            <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
-            <input
-              {...focusOnOpen(!prefill)}
-              inputMode="decimal"
-              aria-label={t("মোট বিল", "Bill total")}
-              value={total}
-              readOnly={!!fromTx}
-              onChange={(e) => setTotal(e.target.value)}
-              placeholder="0"
-              size={Math.max(total.length, 1)}
-              className="font-num min-w-[1ch] max-w-full bg-transparent text-center text-5xl font-extrabold text-slate-900 placeholder:text-slate-300 focus:outline-hidden"
-            />
-          </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-slate-900">{t("বিল ভাগ করুন", "Split a bill")}</h2>
+        {!fromTx && (
+          <button
+            type="button"
+            onClick={() => setOpen("talk")}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-emerald-50 px-3 text-xs font-bold text-emerald-700"
+          >
+            <MessagesSquare className="h-4 w-4" aria-hidden="true" />
+            {t("কথা বলে ভাগ", "Talk it through")}
+          </button>
         )}
+      </div>
 
-        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100">
-          <label className={row}>
-            <span className={rowLabel}>{t("কিসের", "For")}</span>
+      <form autoComplete="off" onSubmit={submit} className="space-y-3">
+        {/* How much, with its category beside it; what it was for on the line under. */}
+        <div className={`${CARD} px-4 pb-1.5 pt-3.5`}>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-slate-500">{t("মোট", "Total")}</span>
+              {mode === "items" ? (
+                <p className="font-num truncate text-4xl font-extrabold text-emerald-700">{money(bill.total)}</p>
+              ) : (
+                <div className="flex items-baseline gap-1">
+                  <span className="font-num text-2xl font-extrabold text-slate-300">৳</span>
+                  <input
+                    {...focusOnOpen(!prefill)}
+                    inputMode="decimal"
+                    aria-label={t("মোট বিল", "Bill total")}
+                    value={total}
+                    readOnly={!!fromTx}
+                    onChange={(e) => setTotal(e.target.value)}
+                    placeholder="0"
+                    className="font-num min-w-0 flex-1 bg-transparent text-4xl font-extrabold text-emerald-700 placeholder:text-slate-300 focus:outline-hidden"
+                  />
+                </div>
+              )}
+            </div>
+            {!fromTx && (
+              <button
+                type="button"
+                onClick={() => setPicking(true)}
+                aria-label={t(`খাত: ${nameIn(validCategory, lang)}`, `Category: ${nameIn(validCategory, lang)}`)}
+                className="inline-flex min-h-9 max-w-[48%] shrink-0 items-center gap-1 rounded-full bg-emerald-50 pl-1.5 pr-2.5 text-xs font-bold text-emerald-700"
+              >
+                <CatIcon name={validCategory} size="sm" />
+                <span className="truncate">
+                  {nameIn(validCategory, lang)}
+                  {sub && <span className="font-semibold"> › {catalog.subName(validCategory, sub, lang)}</span>}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <label className="mt-2 flex min-h-12 cursor-text items-center gap-2.5 border-t border-slate-100">
+            <PenLine className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             <input
               value={title}
               maxLength={60}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={t("যেমন: রেস্টুরেন্ট, পিকনিক", "e.g. Dinner, picnic")}
-              className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+              aria-label={t("কিসের বিল", "What for")}
+              placeholder={t("কিসের বিল? যেমন: রাতের খাবার", "What for? e.g. Dinner")}
+              className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
             />
           </label>
-          {/* The whole row is the field: a tap anywhere on it writes, and it grows with what is written. */}
-          <label className="block cursor-text px-4 py-3.5">
-            <span className="block text-sm font-semibold text-slate-500">{t("নোট", "Note")}</span>
-            <textarea
-              value={note}
-              maxLength={150}
-              rows={1}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t("কী কী খেয়েছেন, কোথায়…", "What you had, where…")}
-              className="mt-1 block w-full resize-none overflow-hidden bg-transparent text-sm font-semibold leading-relaxed text-slate-900 [field-sizing:content] placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
-            />
-          </label>
-          {!fromTx && (
-            <>
-              <button type="button" onClick={() => setPicking(true)} className={`${row} hover:bg-slate-50`}>
-                <span className={rowLabel}>{t("খাত", "Category")}</span>
-                <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
-                  <CatIcon name={validCategory} size="sm" />
-                  <span className="truncate text-sm font-bold text-slate-900">
-                    {nameIn(validCategory, lang)}
-                    {sub && <span className="font-semibold text-slate-500"> › {catalog.subName(validCategory, sub, lang)}</span>}
-                  </span>
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-              </button>
-              <WalletChoice label={t("ওয়ালেট", "Wallet")} value={wallet} open={walletOpen} onOpen={setWalletOpen} onChange={setWallet} />
-              <label className={row}>
-                <span className={rowLabel}>{t("তারিখ", "Date")}</span>
-                <input
-                  type="date"
-                  value={date}
-                  max={today}
-                  onChange={(e) => e.target.value && setDate(e.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 focus:outline-hidden"
-                />
-              </label>
-            </>
-          )}
         </div>
 
-        <section className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-slate-100">
-          <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
-            <Users className="h-4 w-4 text-slate-400" /> {t("কার কার সাথে", "Split with")}
-          </h3>
-          <div className="flex gap-2">
-            <input
-              value={name}
-              maxLength={60}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  add(name);
-                }
-              }}
-              placeholder={t("নাম লিখে যোগ করুন", "Type a name and add")}
-              aria-label={t("নাম", "Name")}
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
-            />
-            <ContactButton multiple onPick={addMany} className="w-11 ring-1 ring-slate-200" />
-            <button type="button" onClick={() => add(name)} aria-label={t("যোগ করুন", "Add")} className="rounded-xl bg-emerald-600 px-3 text-white hover:bg-emerald-700">
-              <Plus className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-xs font-semibold text-slate-500">{t("নাম ছাড়া কতজন", "How many without names")}</span>
-            <div className="flex items-center rounded-xl bg-slate-50 ring-1 ring-slate-200" role="group" aria-label={t("নাম ছাড়া কতজন", "How many without names")}>
-              <button type="button" onClick={removeStandIn} disabled={standIns === 0} aria-label={t("একজন কম", "One fewer")} className="rounded-l-xl p-2 text-slate-600 hover:text-emerald-700 disabled:opacity-40">
-                <Minus className="h-4 w-4" />
+        {/* The three choices, each opening its own sheet. */}
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              ["mode", ChartPie, "bg-emerald-50 text-emerald-700", t("কীভাবে ভাগ", "How"), modeName],
+              ["people", Users, "bg-indigo-50 text-indigo-600", t("কারা", "Who"), t(`${bn(keys.length, lang)} জন`, `${keys.length} ${keys.length === 1 ? "person" : "people"}`)],
+              ["payer", Wallet, "bg-amber-50 text-amber-700", t("কে দিল", "Paid by"), payerText],
+            ] as const
+          ).map(([k, Icon, tint, l, v]) => {
+            const locked = k === "payer" && !!fromTx;
+            const inner = (
+              <>
+                <span className="flex items-center justify-center gap-1.5">
+                  <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${tint}`}>
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <span className="truncate text-[11px] font-semibold text-slate-500">{l}</span>
+                </span>
+                <span className="mt-1.5 block truncate text-sm font-bold text-slate-900">{v}</span>
+              </>
+            );
+            return locked ? (
+              <div key={k} className={`${CARD} px-2 py-3 text-center`}>
+                {inner}
+              </div>
+            ) : (
+              <button key={k} type="button" onClick={() => setOpen(k)} className={`${CARD} px-2 py-3 text-center`}>
+                {inner}
               </button>
-              <span aria-live="polite" className="font-num w-8 text-center text-sm font-bold text-slate-900">
-                {bn(standIns, lang)}
-              </span>
-              <button type="button" onClick={addStandIn} disabled={people.length >= MAX_PEOPLE} aria-label={t("একজন বেশি", "One more")} className="rounded-r-xl p-2 text-slate-600 hover:text-emerald-700 disabled:opacity-40">
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-          {(groups.length > 0 || known.some((k) => !people.some((p) => personKey(p) === personKey(k)))) && (
-            <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
-              {groups.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => addMany(g.people)}
-                  className="shrink-0 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-600 ring-1 ring-indigo-200"
-                >
-                  <Users className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                  {g.name} ({bn(g.people.length, lang)})
-                </button>
-              ))}
-              {known
-                .filter((k) => !people.some((p) => personKey(p) === personKey(k)))
-                .map((k) => (
-                  <button key={k} type="button" onClick={() => add(k)} className="shrink-0 rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:text-emerald-700 hover:ring-emerald-300">
-                    + {k}
-                  </button>
-                ))}
-            </div>
-          )}
+            );
+          })}
+        </div>
 
-          <ul className="divide-y divide-slate-100">
-            <li className="flex items-center gap-2 py-2.5">
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-slate-800">
-                <input type="checkbox" checked={meIn} onChange={(e) => setMeIn(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
-                {t("আমিও ভাগে আছি", "I share in it too")}
-              </label>
-            </li>
-            {people.map((p) => (
-              <li key={p} className="flex items-center gap-2 py-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{p}</span>
-                <button type="button" onClick={() => removePerson(p)} aria-label={t(`${p} বাদ দিন`, `Remove ${p}`)} className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
-                  <X className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {people.filter((p) => !isStandIn(p)).length >= 2 && ready && (
-            <button type="button" onClick={() => setGroupSheet(true)} className="min-h-10 text-xs font-bold text-indigo-600">
-              {t("এই নামগুলো দল হিসেবে রাখুন", "Keep these names as a group")}
-            </button>
-          )}
-          {groups.length > 0 && people.filter((p) => !isStandIn(p)).length < 2 && (
-            <button type="button" onClick={() => setGroupSheet(true)} className="min-h-10 text-xs font-bold text-slate-500">
-              {t("দলগুলো সাজান", "Manage groups")}
-            </button>
-          )}
-        </section>
-
-        {!fromTx && (
-          <section className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">{t("বিল কে দিল", "Who paid")}</h3>
-            <div role="radiogroup" aria-label={t("বিল কে দিল", "Who paid")} className={`${segBox} grid-cols-3`} onKeyDown={(e) => radioKeys(e)}>
-              {PAYERS.map(([v, l]) => (
-                <button key={v} type="button" role="radio" aria-checked={payer === v} tabIndex={payer === v ? 0 : -1} onClick={() => setPayer(v)} className={seg(payer === v)}>
-                  {l}
-                </button>
-              ))}
-            </div>
-            {payer === "other" &&
-              (people.length === 0 ? (
-                <p className="text-xs text-slate-500">{t("আগে ওপরে নাম যোগ করুন।", "Add names above first.")}</p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("কে দিলেন", "Who paid")}>
-                  {people.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      role="radio"
-                      aria-checked={otherPayer === p}
-                      onClick={() => setOtherPayer(p)}
-                      className={`min-h-9 rounded-full px-3 text-xs font-bold ring-1 ${otherPayer === p ? "bg-emerald-600 text-white ring-emerald-600" : "bg-slate-50 text-slate-700 ring-slate-200"}`}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            {payer === "many" && (
-              <ul className="divide-y divide-slate-100">
-                {everyone.map((k) => (
-                  <li key={k} className="flex items-center gap-2 py-2">
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{label(k)}</span>
-                    <input
-                      inputMode="decimal"
-                      value={paidBy[k] ?? ""}
-                      onChange={(e) => setPaidBy({ ...paidBy, [k]: e.target.value })}
-                      placeholder="0"
-                      aria-label={t(`${label(k)} কত দিলেন`, `What ${label(k)} paid`)}
-                      className={smallInput}
-                    />
-                  </li>
-                ))}
-                {hasTotal && Math.round((totalValue - paidSum) * 100) !== 0 && (
-                  <li className={`pt-2 text-xs font-semibold ${totalValue - paidSum < 0 ? "text-rose-600" : "text-amber-700"}`}>
-                    {totalValue - paidSum > 0 ? t(`আরও ${money(totalValue - paidSum)} কে দিল, তা বাকি`, `${money(totalValue - paidSum)} still to account for`) : t(`মোটের চেয়ে ${money(paidSum - totalValue)} বেশি`, `${money(paidSum - totalValue)} more than the total`)}
-                  </li>
-                )}
-              </ul>
+        {fromTx && (
+          <p className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800">
+            {t(
+              `হোমের খরচ থেকে: পুরো ${money(prefill!.total)} আপনি দিয়েছেন। সেভ করলে খরচটা আপনার ভাগ হয়ে যাবে, বাকিদের ভাগ পাওনায়।`,
+              `From Home's expense: you paid all ${money(prefill!.total)}. Saving makes that expense your part, and the others' parts money owed to you.`,
             )}
-          </section>
+          </p>
         )}
 
-        <section className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-slate-100">
-          <h3 className="text-sm font-bold text-slate-900">{t("কীভাবে ভাগ", "How to share")}</h3>
-          <div role="radiogroup" aria-label={t("কীভাবে ভাগ", "How to share")} className={`${segBox} grid-cols-4`} onKeyDown={(e) => radioKeys(e)}>
-            {MODES.filter(([v]) => !(fromTx && v === "items")).map(([v, l]) => (
-              <button key={v} type="button" role="radio" aria-checked={mode === v} tabIndex={mode === v ? 0 : -1} onClick={() => setMode(v)} className={seg(mode === v)}>
-                {l}
-              </button>
-            ))}
-          </div>
-
+        <section className={`${CARD} space-y-3 px-4 pb-3 pt-1`}>
           {mode === "items" && (
             <div className="space-y-3">
               <input ref={photo} type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && void readPhoto(e.target.files[0])} />
@@ -692,19 +621,40 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
               </li>
             ))}
           </ul>
-          {meIn && mode !== "custom" && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">{t("অন্যদের ভাগ গোল করুন", "Round the others' parts")}</span>
-              <div role="radiogroup" aria-label={t("গোল করা", "Rounding")} className={`${segBox} grid-cols-3`} onKeyDown={(e) => radioKeys(e)}>
-                {([0, 5, 10] as RoundTo[]).map((r) => (
-                  <button key={r} type="button" role="radio" aria-checked={roundTo === r} tabIndex={roundTo === r ? 0 : -1} onClick={() => setRoundTo(r)} className={`${seg(roundTo === r)} min-h-8 px-2.5`}>
-                    {r === 0 ? t("না", "No") : money(r)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <button type="button" onClick={() => setOpen("people")} className="flex min-h-12 w-full items-center gap-2 border-t border-slate-100 text-sm font-bold text-emerald-700">
+            <UserPlus className="h-4 w-4" aria-hidden="true" /> {t("মানুষ যোগ করুন", "Add people")}
+          </button>
         </section>
+
+        <div className={`${CARD} divide-y divide-slate-100`}>
+          {/* The whole row is the field: a tap anywhere on it writes, and it grows with what is written. */}
+          <label className="block cursor-text px-4 py-3.5">
+            <span className="block text-sm font-semibold text-slate-500">{t("নোট", "Note")}</span>
+            <textarea
+              value={note}
+              maxLength={150}
+              rows={1}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t("কী কী খেয়েছেন, কোথায়…", "What you had, where…")}
+              className="mt-1 block w-full resize-none overflow-hidden bg-transparent text-sm font-semibold leading-relaxed text-slate-900 [field-sizing:content] placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
+            />
+          </label>
+          {!fromTx && (
+            <>
+              <WalletChoice label={t("ওয়ালেট", "Wallet")} value={wallet} open={walletOpen} onOpen={setWalletOpen} onChange={setWallet} />
+              <label className={row}>
+                <span className={rowLabel}>{t("তারিখ", "Date")}</span>
+                <input
+                  type="date"
+                  value={date}
+                  max={today}
+                  onChange={(e) => e.target.value && setDate(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-right text-sm font-bold text-slate-900 focus:outline-hidden"
+                />
+              </label>
+            </>
+          )}
+        </div>
 
         {hasTotal && people.length > 0 && !problem && (
           <section className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -770,43 +720,228 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
         </button>
       </form>
 
-      {splits.length > 0 && (
-        <section>
-          <h3 className="mb-1.5 px-1 text-xs font-bold text-slate-500">{t("আগের ভাগগুলো", "Past splits")}</h3>
-          <div className={`${CARD} divide-y divide-slate-100`}>
-            {splits.map((s) => {
-              const owed = s.dues.filter((d) => d.direction === "lent");
-              const open = owed.filter((d) => d.settled === false);
-              return (
-                <button key={s.id} type="button" onClick={() => setOpenPast(s.id)} className="block w-full bg-white px-4 py-3 text-left">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-bold text-slate-900">{s.title || t("বিল", "Bill")}</span>
-                    <span className="font-num shrink-0 text-sm font-bold text-slate-900">{money(s.total)}</span>
-                  </span>
-                  <span className="mt-0.5 flex justify-between gap-2 text-[11px] text-slate-500">
-                    <span>
-                      {shortDate(s.date, lang)} · {t(`${bn(s.people.length, lang)} জন`, `${s.people.length} people`)}
-                    </span>
-                    {owed.length > 0 && (
-                      <span className={open.length ? "font-semibold text-amber-700" : "font-semibold text-emerald-700"}>
-                        {open.length ? t(`${bn(open.length, lang)} জন এখনো দেননি`, `${open.length} yet to pay`) : t("সবাই দিয়েছেন", "All paid")}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
+      {open === "talk" && <SplitTalk onDone={fromTalk} onClose={() => setOpen(null)} />}
+
+      {open === "mode" && (
+        <Sheet title={t("কীভাবে ভাগ", "How to share")} onClose={() => setOpen(null)}>
+          <div role="radiogroup" aria-label={t("কীভাবে ভাগ", "How to share")} className="divide-y divide-slate-100 px-5 pb-5 pt-1" onKeyDown={(e) => radioKeys(e)}>
+            {MODES.filter(([v]) => !(fromTx && v === "items")).map(([v, l]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={mode === v}
+                tabIndex={mode === v ? 0 : -1}
+                onClick={() => {
+                  setMode(v);
+                  setOpen(null);
+                }}
+                className="flex min-h-14 w-full items-center gap-3 py-2.5 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-sm font-bold ${mode === v ? "text-emerald-700" : "text-slate-900"}`}>{l}</span>
+                  <span className="block text-xs text-slate-500">{MODE_HINTS[v]}</span>
+                </span>
+                {mode === v && <Check className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />}
+              </button>
+            ))}
           </div>
-        </section>
+        </Sheet>
       )}
 
-      <p className="flex gap-2 rounded-2xl bg-slate-50 p-3.5 text-[11px] leading-relaxed text-slate-500">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        {t(
-          "আপনার ভাগ খরচে যায়। অন্যরা আপনাকে যা দেবে তা পাওনায়, আপনি যাকে দেবেন তা দেনায়: দুটোই বাকি ও পাওনা পাতায় থাকে। অন্য দুজনের মধ্যে দেনা-পাওনা শুধু দেখানো হয়, আপনার হিসাবে লেখা হয় না।",
-          "Your part goes to expenses. What others owe you goes to money owed to you, what you owe to money you owe: both on the dues page. Payments between two others are shown, not written in your accounts.",
-        )}
-      </p>
+      {open === "people" && (
+        <Sheet title={t("কার কার সাথে", "Split with")} onClose={() => setOpen(null)}>
+          <div className="space-y-3 px-5 pb-5 pt-3">
+              <div className="flex gap-2">
+                <input
+                  value={name}
+                  maxLength={60}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      add(name);
+                    }
+                  }}
+                  placeholder={t("নাম লিখে যোগ করুন", "Type a name and add")}
+                  aria-label={t("নাম", "Name")}
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <ContactButton multiple onPick={addMany} className="w-11 ring-1 ring-slate-200" />
+                <button type="button" onClick={() => add(name)} aria-label={t("যোগ করুন", "Add")} className="rounded-xl bg-emerald-600 px-3 text-white hover:bg-emerald-700">
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 text-xs font-semibold text-slate-500">{t("নাম ছাড়া কতজন", "How many without names")}</span>
+                <div className="flex items-center rounded-xl bg-slate-50 ring-1 ring-slate-200" role="group" aria-label={t("নাম ছাড়া কতজন", "How many without names")}>
+                  <button type="button" onClick={removeStandIn} disabled={standIns === 0} aria-label={t("একজন কম", "One fewer")} className="rounded-l-xl p-2 text-slate-600 hover:text-emerald-700 disabled:opacity-40">
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span aria-live="polite" className="font-num w-8 text-center text-sm font-bold text-slate-900">
+                    {bn(standIns, lang)}
+                  </span>
+                  <button type="button" onClick={addStandIn} disabled={people.length >= MAX_PEOPLE} aria-label={t("একজন বেশি", "One more")} className="rounded-r-xl p-2 text-slate-600 hover:text-emerald-700 disabled:opacity-40">
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              {(groups.length > 0 || known.some((k) => !people.some((p) => personKey(p) === personKey(k)))) && (
+                <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
+                  {groups.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => addMany(g.people)}
+                      className="shrink-0 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-600 ring-1 ring-indigo-200"
+                    >
+                      <Users className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                      {g.name} ({bn(g.people.length, lang)})
+                    </button>
+                  ))}
+                  {known
+                    .filter((k) => !people.some((p) => personKey(p) === personKey(k)))
+                    .map((k) => (
+                      <button key={k} type="button" onClick={() => add(k)} className="shrink-0 rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:text-emerald-700 hover:ring-emerald-300">
+                        + {k}
+                      </button>
+                    ))}
+                </div>
+              )}
+
+              <ul className="divide-y divide-slate-100">
+                <li className="flex items-center gap-2 py-2.5">
+                  <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-slate-800">
+                    <input type="checkbox" checked={meIn} onChange={(e) => setMeIn(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                    {t("আমিও ভাগে আছি", "I share in it too")}
+                  </label>
+                </li>
+                {people.map((p) => (
+                  <li key={p} className="flex items-center gap-2 py-2">
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{p}</span>
+                    <button type="button" onClick={() => removePerson(p)} aria-label={t(`${p} বাদ দিন`, `Remove ${p}`)} className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {people.filter((p) => !isStandIn(p)).length >= 2 && ready && (
+                <button type="button" onClick={() => setGroupSheet(true)} className="min-h-10 text-xs font-bold text-indigo-600">
+                  {t("এই নামগুলো দল হিসেবে রাখুন", "Keep these names as a group")}
+                </button>
+              )}
+              {groups.length > 0 && people.filter((p) => !isStandIn(p)).length < 2 && (
+                <button type="button" onClick={() => setGroupSheet(true)} className="min-h-10 text-xs font-bold text-slate-500">
+                  {t("দলগুলো সাজান", "Manage groups")}
+                </button>
+              )}
+            <button type="button" onClick={() => setOpen(null)} className="mt-1 min-h-12 w-full rounded-2xl bg-slate-100 text-sm font-bold text-slate-700">
+              {t("ঠিক আছে", "Done")}
+            </button>
+          </div>
+        </Sheet>
+      )}
+
+      {open === "payer" && (
+        <Sheet title={t("বিল কে দিল", "Who paid")} onClose={() => setOpen(null)}>
+          <div className="px-5 pb-5 pt-3">
+            <div role="radiogroup" aria-label={t("একজন না কয়েকজন", "One or several")} className={`${segBox} grid-cols-2`} onKeyDown={(e) => radioKeys(e)}>
+              {(
+                [
+                  [false, t("একজন দিয়েছে", "One person")],
+                  [true, t("কয়েকজন মিলে", "Several")],
+                ] as const
+              ).map(([many, l]) => {
+                const on = (payer === "many") === many;
+                return (
+                  <button key={l} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => payMany(many)} className={`${seg(on)} min-h-11 text-sm`}>
+                    {l}
+                  </button>
+                );
+              })}
+            </div>
+            {payer !== "many" ? (
+              <>
+                <div role="radiogroup" aria-label={t("কে দিল", "Who paid")} className="mt-4 flex flex-wrap gap-2">
+                  {everyone.map((k) => {
+                    const on = payerName === k;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => pickPayer(k)}
+                        className={`inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-sm font-bold ${on ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"}`}
+                      >
+                        {on && <Check className="h-4 w-4" aria-hidden="true" />}
+                        {label(k)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {people.length === 0 ? (
+                  <p className="mt-3 text-xs text-slate-500">{t("অন্য কেউ দিলে আগে তার নাম যোগ করুন।", "If someone else paid, add their name first.")}</p>
+                ) : (
+                  payerName && (
+                    <p className="mt-3 text-sm text-slate-500">
+                      {t(`${label(payerName)} পুরো `, `${label(payerName)} paid all `)}
+                      <b className="font-num text-slate-900">{money(totalValue)}</b>
+                      {t(" দিয়েছেন", "")}
+                    </p>
+                  )
+                )}
+              </>
+            ) : (
+              <>
+                <p className="mt-3 text-xs text-slate-500">{t("যারা দিয়েছেন তাদের টিক দিন", "Tick those who paid")}</p>
+                <ul className="divide-y divide-slate-100">
+                  {everyone.map((k) => {
+                    const on = k in paidBy;
+                    return (
+                      <li key={k} className="flex min-h-14 items-center gap-2">
+                        <button type="button" role="checkbox" aria-checked={on} onClick={() => tickPaid(k)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left">
+                          <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 ${on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300"}`}>
+                            {on && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />}
+                          </span>
+                          <span className="truncate text-sm font-semibold text-slate-900">{label(k)}</span>
+                        </button>
+                        {on && (
+                          <input
+                            inputMode="decimal"
+                            value={paidBy[k] ?? ""}
+                            onChange={(e) => setPaidBy({ ...paidBy, [k]: e.target.value })}
+                            placeholder="0"
+                            aria-label={t(`${label(k)} কত দিলেন`, `What ${label(k)} paid`)}
+                            className={`${smallInput} w-28 py-2.5`}
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full ${paidLeft < 0 ? "bg-rose-500" : "bg-emerald-600"}`}
+                    style={{ width: `${hasTotal ? Math.min(100, (paidSum / totalValue) * 100) : 0}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 flex justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    {t("দেওয়া", "Paid")} <b className="font-num text-slate-900">{money(paidSum)}</b> / <span className="font-num">{money(totalValue)}</span>
+                  </span>
+                  <b aria-live="polite" className={paidLeft === 0 ? "text-emerald-700" : paidLeft < 0 ? "text-rose-600" : "text-amber-700"}>
+                    {paidLeft === 0 ? t("মিলে গেছে ✓", "Adds up ✓") : paidLeft > 0 ? t(`বাকি ${money(paidLeft)}`, `${money(paidLeft)} left`) : t(`বেশি ${money(-paidLeft)}`, `${money(-paidLeft)} over`)}
+                  </b>
+                </p>
+              </>
+            )}
+            <button type="button" onClick={() => setOpen(null)} className="mt-4 min-h-12 w-full rounded-2xl bg-slate-100 text-sm font-bold text-slate-700">
+              {t("ঠিক আছে", "Done")}
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {picking && (
         <CategoryPicker
@@ -824,25 +959,6 @@ function SplitView({ today, known, groups, payNote, splits, ready, prefill }: Pr
 
       {groupSheet && <GroupSheet groups={groups} people={people.filter((p) => !isStandIn(p))} onClose={() => setGroupSheet(false)} />}
       {noteSheet && <PayNoteSheet note={payNote} onClose={() => setNoteSheet(false)} />}
-      {openPast && (
-        <PastSheet
-          split={splits.find((s) => s.id === openPast)!}
-          payNote={payNote}
-          onClose={() => setOpenPast(null)}
-          onForget={(s) =>
-            confirm({
-              title: t("তালিকা থেকে সরাবেন?", "Remove from the list?"),
-              message: t("এই ভাগের পাওনা-দেনা আর খরচ যেমন আছে থাকবে, শুধু এই তালিকা থেকে সরবে।", "Its dues and expense stay as they are; it only leaves this list."),
-              confirmLabel: t("হ্যাঁ, সরান", "Yes, remove"),
-              onConfirm: async () => {
-                setOpenPast(null);
-                const r = await onlineOnly(t, () => forgetSplit(s.id));
-                toast(r.message);
-              },
-            })
-          }
-        />
-      )}
     </div>
   );
 }
@@ -990,106 +1106,6 @@ function PayNoteSheet({ note, onClose }: { note: string; onClose: () => void }) 
   );
 }
 
-/** A split from before: who had what, who paid back, and a reminder to those who haven't. */
-function PastSheet({ split, payNote, onClose, onForget }: { split: PastSplit; payNote: string; onClose: () => void; onForget: (s: PastSplit) => void }) {
-  const t = useT();
-  const lang = useLang();
-  const { toast } = useAppUI();
-  const who = (p: { name: string; me: boolean }) => (p.me ? t("আমি", "Me") : p.name);
-  const titleText = split.title || t("বিল", "Bill");
-  // The items' names back as keys: the user as ME; those sharing, as when it was split.
-  const asKey = (n: string) => (n === "" ? ME : n);
-  const items: SplitItem[] = split.items.map((it, i) => ({ id: String(i), name: it.name, price: it.price, who: it.who.map(asKey) }));
-  const sharing = split.people.filter((p) => !p.me || p.share > 0).map((p) => (p.me ? ME : p.name));
-  const whoText = (who: string[]) => (who.length ? who.map((w) => (w === "" ? t("আমি", "Me") : w)).join(", ") : t("সবাই", "Everyone"));
-  return (
-    <Sheet title={titleText} onClose={onClose}>
-      <div className="space-y-3 px-5 pb-5 pt-3">
-        <p className="text-xs text-slate-600">
-          {shortDate(split.date, lang)} · {t("মোট", "Total")} <span className="font-num font-bold text-slate-900">{money(split.total)}</span>
-        </p>
-        {split.note && <p className="whitespace-pre-line rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{split.note}</p>}
-        <ul className={`${CARD} divide-y divide-slate-100`}>
-          {split.people.map((p, i) => (
-            <li key={i} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
-              <span className="min-w-0 truncate font-semibold text-slate-800">{who(p)}</span>
-              <span className="shrink-0 text-right">
-                <span className="font-num block font-bold text-slate-900">{money(p.share)}</span>
-                {p.paid > 0 && <span className="block text-[10px] text-slate-500">{t(`দিয়েছেন ${money(p.paid)}`, `paid ${money(p.paid)}`)}</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {split.items.length > 0 && (
-          <div>
-            <h4 className="mb-1 px-1 text-xs font-bold text-slate-500">{t("কে কী নিয়েছিল", "Who had what")}</h4>
-            <ul className={`${CARD} divide-y divide-slate-100`}>
-              {split.items.map((it, i) => (
-                <li key={i} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-slate-800">{it.name}</span>
-                    <span className="block truncate text-[11px] text-slate-500">{whoText(it.who)}</span>
-                  </span>
-                  <span className="font-num shrink-0 font-bold text-slate-900">{money(it.price)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {split.dues.length > 0 && (
-          <ul className="space-y-1.5">
-            {split.dues.map((d, i) => (
-              <li key={i} className="flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">
-                  {d.direction === "lent" ? t(`${d.name} → আমি`, `${d.name} → me`) : t(`আমি → ${d.name}`, `Me → ${d.name}`)}
-                  <span className="font-num ml-1 font-bold">{money(d.amount)}</span>
-                </span>
-                <span className={`shrink-0 text-[11px] font-bold ${d.settled ? "text-emerald-700" : d.settled === false ? "text-amber-700" : "text-slate-400"}`}>
-                  {d.settled ? t("শোধ", "Paid") : d.settled === false ? t("বাকি", "Open") : t("মুছে গেছে", "Gone")}
-                </span>
-                {d.direction === "lent" && d.settled === false && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const text = [
-                        t(`${d.name}, ${titleText} (${shortDate(split.date, lang)})-এর আপনার ভাগ ${money(d.amount)} এখনো বাকি।`, `${d.name}, your part of the ${titleText} (${shortDate(split.date, lang)}), ${money(d.amount)}, is still open.`),
-                        ...hadLines(itemsFor(d.name, sharing, items), t, lang),
-                        ...(payNote ? [t(`পাঠাতে: ${payNote}`, `Send to: ${payNote}`)] : []),
-                        t("ধন্যবাদ!", "Thanks!"),
-                      ].join("\n");
-                      const r = await shareText(text);
-                      if (r === "copied") toast(t("কপি হয়েছে", "Copied"));
-                    }}
-                    aria-label={t(`${d.name}-কে মনে করিয়ে দিন`, `Remind ${d.name}`)}
-                    className="rounded-lg p-1.5 text-amber-700 hover:bg-amber-100"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {split.transfers.length > 0 && (
-          <p className="text-[11px] text-slate-500">
-            {t("অন্যদের মধ্যে: ", "Between others: ")}
-            {split.transfers.map((x) => `${x.from} → ${x.to} ${money(x.amount)}`).join(" · ")}
-          </p>
-        )}
-        <div className="flex gap-2">
-          <Link href="/dues" className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-800">
-            {t("বাকি ও পাওনায় দেখুন", "See in dues")}
-          </Link>
-          <button type="button" onClick={() => onForget(split)} className="min-h-11 rounded-full bg-rose-50 px-4 text-xs font-bold text-rose-600">
-            {t("তালিকা থেকে সরান", "Remove")}
-          </button>
-        </div>
-      </div>
-    </Sheet>
-  );
-}
-
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
 export default function SplitClient({ prefill, ...props }: Props) {
   // What a link handed over is not kept: only the screen's own figures are.
   useRememberScreen("split", props);
