@@ -25,6 +25,7 @@ const KIND_ICON: Record<NoticeKind, LucideIcon> = {
   insight: Lightbulb,
   warranty: ShieldCheck,
   wish: Hourglass,
+  restock: CalendarClock,
 };
 
 const TONE: Record<NoticeView["tone"], string> = {

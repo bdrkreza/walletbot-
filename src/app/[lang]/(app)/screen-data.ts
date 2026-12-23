@@ -62,6 +62,7 @@ import { isMetal, readRates, zakatMetals, type MetalRates } from "@/lib/gold";
 import type { Warranty } from "@/lib/warranty";
 import type WishlistClient from "./wishlist/WishlistClient";
 import type { Wish, WishState } from "@/lib/wishlist";
+import { findRestock, RESTOCK_DAYS, type Restock, type RestockRow } from "@/lib/restock";
 import type { LedgerEntry } from "@/lib/ledger";
 import type { Remittance } from "@/lib/remittance";
 import { incomeYearOf, rulesFor, schemeInvestment } from "@/lib/tax";
@@ -566,10 +567,35 @@ export async function challengesData(supabase: Db): Promise<Props<typeof Challen
  * The shopping list (/shopping): its things, oldest first, and what a unit of each thing bought
  * before last cost, for the estimates. `missing` while the table's migration hasn't run.
  */
+/**
+ * What will be needed again soon (lib/restock): the year's expenses, each with its price-book
+ * line where there is one, and the repeating entries, whose spending is left out. A failure only
+ * leaves the card out.
+ */
+export async function restockData(supabase: Db, today = todayDhaka()): Promise<Restock[]> {
+  const from = addDays(today, -RESTOCK_DAYS);
+  const cols = "occurred_on, amount, note, categories(name)";
+  const read = (withBook: boolean) =>
+    supabase.from("transactions").select(withBook ? `${cols}, price_notes(item, qty, unit)` : cols).eq("kind", "expense").gte("occurred_on", from).lte("occurred_on", today).limit(10_000);
+  let got = await read(true);
+  if (got.error) got = await read(false);
+  if (got.error) return [];
+  const { data: recurring } = await supabase.from("recurring").select("kind, category, amount, active");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows: RestockRow[] = ((got.data ?? []) as any[]).map((r) => {
+    const book = Array.isArray(r.price_notes) ? r.price_notes[0] : r.price_notes;
+    const cat = Array.isArray(r.categories) ? r.categories[0] : r.categories;
+    return { date: r.occurred_on, amount: Number(r.amount), category: cat?.name ?? "", note: r.note ?? null, item: book?.item ?? null, qty: book ? Number(book.qty) : null, unit: book?.unit ?? null };
+  });
+  const live = (recurring ?? []).filter((x) => x.active !== false).map((x) => ({ kind: String(x.kind), category: String(x.category), amount: Number(x.amount) }));
+  return findRestock(rows, today, live);
+}
+
 export async function shoppingData(supabase: Db): Promise<Props<typeof ShoppingClient>> {
-  const [listed, book] = await Promise.all([
+  const [listed, book, restock] = await Promise.all([
     supabase.from("shopping_items").select("id, name, qty, unit, done, amount, tx").order("created_at").limit(500),
     pricesData(supabase),
+    restockData(supabase),
   ]);
   if (listed.error && !missingTable(listed.error)) throw new Error(listed.error.message);
   const items: ShoppingItem[] = (listed.data ?? []).map((r) => ({
@@ -581,7 +607,7 @@ export async function shoppingData(supabase: Db): Promise<Props<typeof ShoppingC
     amount: r.amount === null ? null : Number(r.amount),
     tx: (r.tx as string | null) ?? null,
   }));
-  return { items, prices: unitPrices(book.purchases), today: todayDhaka(), missing: !!listed.error };
+  return { items, prices: unitPrices(book.purchases), restock, today: todayDhaka(), missing: !!listed.error };
 }
 
 /**

@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { monthEnd, monthLabel, taka, todayDhaka } from "@/lib/format";
 import { isAllowedAccount } from "@/lib/allowlist";
-import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent, warrantyEvent, wishEvent } from "@/lib/notifications";
+import { billEvent, depositEvent, insightEvent, monthEvent, noticeView, reminderEvent, restockEvent, warrantyEvent, wishEvent } from "@/lib/notifications";
+import { addDays as plusDays, findRestock, neededTomorrow, RESTOCK_DAYS, type RestockRow } from "@/lib/restock";
 import { endsTonight } from "@/lib/wishlist";
 import { noticeTonight } from "@/lib/warranty";
 import { weekOf, type SpendRow } from "@/lib/insights";
@@ -285,6 +286,66 @@ export async function GET(request: Request) {
         const event = wishEvent(today, x.name, x.count);
         const view = noticeView({ id: "", kind: "wish", data: event.data, at: "", read: false }, lang);
         const payload = JSON.stringify({ title: view.title, body: view.body, url: "/wishlist", tag: "wish" });
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) gone.push(s.id);
+        }
+      },
+    );
+  }
+
+  // Something bought again and again that will be needed tomorrow, going by the gaps between the
+  // times it was bought (lib/restock). Once per account per night; a failure only skips it.
+  {
+    const today = todayDhaka();
+    const cols = "user_id, occurred_on, amount, note, categories(name)";
+    const read = (withBook: boolean) =>
+      admin
+        .from("transactions")
+        .select(withBook ? `${cols}, price_notes(item, qty, unit)` : cols)
+        .in("user_id", users)
+        .eq("kind", "expense")
+        .gte("occurred_on", plusDays(today, -RESTOCK_DAYS))
+        .lte("occurred_on", today)
+        .limit(100_000);
+    let got = await read(true);
+    if (got.error) got = await read(false);
+    if (got.error) console.error("reading entries for restock failed", got.error.message);
+    const { data: recurring } = await admin.from("recurring").select("user_id, kind, category, amount, active").in("user_id", users);
+    const byUser = new Map<string, RestockRow[]>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const r of (got.data ?? []) as any[]) {
+      const book = Array.isArray(r.price_notes) ? r.price_notes[0] : r.price_notes;
+      const cat = Array.isArray(r.categories) ? r.categories[0] : r.categories;
+      const row: RestockRow = { date: r.occurred_on, amount: Number(r.amount), category: cat?.name ?? "", note: r.note ?? null, item: book?.item ?? null, qty: book ? Number(book.qty) : null, unit: book?.unit ?? null };
+      const list = byUser.get(r.user_id);
+      if (list) list.push(row);
+      else byUser.set(r.user_id, [row]);
+    }
+    const due = new Map<string, { name: string; count: number }>();
+    for (const [user_id, rows] of byUser) {
+      const live = (recurring ?? []).filter((x) => x.user_id === user_id && x.active !== false).map((x) => ({ kind: String(x.kind), category: String(x.category), amount: Number(x.amount) }));
+      const soon = neededTomorrow(findRestock(rows, today, live));
+      if (soon.length) due.set(user_id, { name: soon[0].name, count: soon.length });
+    }
+    if (due.size) {
+      const { error: e } = await admin.from("notifications").upsert(
+        [...due].map(([user_id, x]) => ({ ...restockEvent(today, x.name, x.count), user_id })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      );
+      if (e) console.error("saving restock notifications failed", e.message);
+    }
+    await inBatches(
+      subs.filter((s) => due.has(s.user_id)),
+      SEND_AT_ONCE,
+      async (s) => {
+        const lang = s.lang === "en" ? "en" : "bn";
+        const x = due.get(s.user_id)!;
+        const event = restockEvent(today, x.name, x.count);
+        const view = noticeView({ id: "", kind: "restock", data: event.data, at: "", read: false }, lang);
+        const payload = JSON.stringify({ title: view.title, body: view.body, url: "/shopping", tag: "restock" });
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12, timeout: 10_000 });
         } catch (e) {
