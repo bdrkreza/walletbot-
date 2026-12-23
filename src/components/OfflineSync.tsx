@@ -32,6 +32,7 @@ import { useLang, useT } from "./LangProvider";
 import OfflineQueueSheet from "./OfflineQueueSheet";
 import { noteSent } from "@/lib/sent-items";
 import { isStaleAppError, mendWithNewVersion } from "@/lib/new-version";
+import { SAVED_EVENT } from "@/lib/saved-event";
 
 /** Sends at most one tab's worth at a time: other tabs leave it to the one sending, and the
  * service worker (public/sw.js, same name) waits for it. */
@@ -291,6 +292,8 @@ export default function OfflineSync() {
       setStalled(waiting);
       // Still waiting: the phone tries again in the background, even if the app is closed now.
       if (waiting) askForSync();
+      // Saved: Next dropped the screens it had fetched ahead, and the tabs fetch theirs again (BottomNav).
+      if (sent || liveSent) window.dispatchEvent(new Event(SAVED_EVENT));
       if (sent) {
         // The kept pages don't have these yet.
         warmPages({ core: true });

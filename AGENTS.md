@@ -214,7 +214,7 @@ blurred while away, so recent apps shows no balances). `BottomNav` moves between
 with `replace`, so back from any tab goes to Home and back from Home leaves the app; tapping the
 open tab scrolls it to the top. The tapped button lights and breathes while its screen is on the way (`NavPending`, `useLinkStatus`),
 and `WarmScreens` prefetches every main screen's shell (`AHEAD`) a moment after the app opens, so a tap switches at
-once even on a slow network: a new main screen goes in that list.
+once even on a slow network: a new main screen goes in that list. Next drops those frames after every save (a Server Action's `revalidatePath`) and after a few minutes, so the bottom bar fetches its tabs' again after a save (`SAVED_EVENT`, said by `OfflineSync`), on every move, when the app is back in view and every minute (`useTabsReady` in `BottomNav`; a frame still kept is not asked for again).
 Used per screen: `PageTransition.tsx` (fade through between screens), `SwipeRow.tsx` (push a row
 sideways to edit or delete; `onLongPress` opens the row's menu on press and hold or right-click), `FileLink.tsx` (a CSV link that opens the share sheet on a phone),
 `ContactButton.tsx` (names from the phone's contacts). The calendar and the year page turn their period by a sideways swipe

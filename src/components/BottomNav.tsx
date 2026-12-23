@@ -1,13 +1,14 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { haptic } from "@/lib/haptic";
 import { bigSlot, getNavLayout, getServerNavLayout, subscribeNavLayout, type NavLayout } from "@/lib/nav-layout";
 import { useAppUI } from "./AppUI";
 import { useT } from "./LangProvider";
 import { activeSlot, navWidgets, type NavWidgetInfo } from "./nav-widgets";
+import { SAVED_EVENT } from "@/lib/saved-event";
 
 /** The Navigation API's history list (Chrome), for the one question below. */
 type NavHistory = { canGoBack: boolean; currentEntry: { index: number } | null; entries: () => { url: string | null }[] };
@@ -32,7 +33,54 @@ function toTop() {
 export default function BottomNav() {
   // The server can't know this phone's choice: it draws the usual bar, and the chosen one follows.
   const layout = useSyncExternalStore(subscribeNavLayout, getNavLayout, getServerNavLayout);
+  const t = useT();
+  const all = navWidgets(t);
+  const hrefs = layout.slots.map((id) => all[id]?.href).filter((h): h is string => !!h);
+  useTabsReady(hrefs.join(" "));
   return <NavBar layout={layout} />;
+}
+
+/** How often the tabs' frames are looked at while the app is on screen. */
+const TABS_EVERY = 60_000;
+
+/**
+ * Keeps every tab's frame on the phone, so a tap on the bar switches at once, without waiting for
+ * the server (far away, in Sydney). Next drops the frames it fetched ahead after every save (the
+ * Server Actions' revalidatePath) and after a few minutes, and a tab tapped then waited for the
+ * network with the old screen up. Asked again after a save, on every move, when the app comes
+ * back into view or online, and every minute: a frame still kept costs nothing (router.prefetch
+ * asks only for what is missing).
+ */
+function useTabsReady(list: string) {
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    const hrefs = ["/", ...list.split(" ").filter(Boolean)];
+    const warm = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      for (const href of new Set(hrefs)) router.prefetch(href);
+    };
+    // After a save, once its answer (and with it the dropped frames) is in.
+    let soon = 0;
+    const afterSave = () => {
+      window.clearTimeout(soon);
+      soon = window.setTimeout(warm, 400);
+    };
+    const onShow = () => document.visibilityState === "visible" && warm();
+    const timer = window.setInterval(warm, TABS_EVERY);
+    const first = window.setTimeout(warm, 400);
+    window.addEventListener(SAVED_EVENT, afterSave);
+    window.addEventListener("online", warm);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(first);
+      window.clearTimeout(soon);
+      window.removeEventListener(SAVED_EVENT, afterSave);
+      window.removeEventListener("online", warm);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [router, list, pathname]);
 }
 
 /**
