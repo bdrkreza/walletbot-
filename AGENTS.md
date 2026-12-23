@@ -92,7 +92,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) and spending by shop (`shops.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`), stale-version errors (`new-version.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) and spending by shop (`shops.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -385,8 +385,13 @@ migration has run, as `queries.ts` does for optional columns.
   (`lib/update-hold.ts`, `useHoldUpdate`: the chat and voice screens while they wait), so the new app opens
   at once from the phone, each screen scrolled where it was (`keepScrollForReload`), and says so once
   (`UpdatedNote`). The account page's "নতুন ভার্সন খুঁজুন" brings it in at once (`updateNow`). A new place
-  where a reload would lose something (a long job, a recording) holds it with `useHoldUpdate`. Vercel's
-  Skew Protection (project settings) keeps the old version's in-app page changes working meanwhile. `public/sw.js` opens the same
+  where a reload would lose something (a long job, a recording) holds it with `useHoldUpdate`. The steps
+  are in `lib/new-version.ts`. A new version is looked for on every move to another screen (at most every
+  2 minutes), so the old app talks to the new server only briefly: Vercel's Skew Protection, which would
+  keep that working, is a paid plan's. Meanwhile an error of the old version against the new server (a
+  script gone, a Server Action unknown: `isStaleAppError`) puts the new version in at once instead of
+  showing an error (`mendWithNewVersion`: the error screen, window errors, the offline queue's sends;
+  only when the server is indeed newer, at most once a minute). `public/sw.js` opens the same
   IndexedDB store as `lib/idb-kv.ts` with its own copy of the code: keep the names the same.
 - Security: RLS on every table; the service role only in server code after an explicit check;
   AI endpoints check the allowlist and `guardAi`; length limits on text columns; CSV export

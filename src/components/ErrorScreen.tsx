@@ -1,7 +1,8 @@
 "use client";
 
 import { RotateCw, WifiOff } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { isStaleAppError, mendWithNewVersion } from "@/lib/new-version";
 import { useT } from "./LangProvider";
 
 /**
@@ -10,10 +11,20 @@ import { useT } from "./LangProvider";
  */
 export default function ErrorScreen({ error, retry }: { error: unknown; retry: () => void }) {
   const t = useT();
+  // Broken only because a new version is out (a file of this one gone): the new one is put in
+  // instead, and nothing is said meanwhile (lib/new-version).
+  const stale = isStaleAppError(error);
+  const [mending, setMending] = useState(stale);
 
   useEffect(() => {
     console.error(error);
-  }, [error]);
+    if (!stale) return;
+    void mendWithNewVersion().then((mended) => {
+      if (!mended) setMending(false);
+    });
+  }, [error, stale]);
+
+  if (mending) return <div aria-busy="true" className="flex-1" />;
 
   return (
     <div role="alert" className="flex min-h-full flex-1 flex-col items-center justify-center gap-3 px-8 py-16 text-center">
