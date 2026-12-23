@@ -24,6 +24,11 @@ export interface RecurringInput {
   day: number;
   /** When the day has already passed this month, add this month's entry now too. */
   addNow: boolean;
+  /**
+   * This month's was already written down by hand (one found by lib/repeats): start next month,
+   * even if its day is still to come, so it isn't added twice.
+   */
+  paidThisMonth?: boolean;
   /** For a new one kept offline: its id, made on the phone (lib/client-id). */
   clientId?: string;
 }
@@ -63,7 +68,7 @@ export async function saveRecurring(input: RecurringInput): Promise<ActionResult
 
   const { error } = input.id
     ? await supabase.from("recurring").update(row).eq("id", input.id)
-    : await supabase.from("recurring").insert({ ...row, ...rowId(input.clientId), last_month: passed && !input.addNow ? month : null });
+    : await supabase.from("recurring").insert({ ...row, ...rowId(input.clientId), last_month: (passed && !input.addNow) || input.paidThisMonth === true ? month : null });
   if (error && !sentBefore(error, input.clientId)) {
     if (missingTable(error)) {
       return { ok: false, message: t("ডাটাবেস আপডেট বাকি: npm run db:migrate চালান।", "Database update pending: run npm run db:migrate.") };

@@ -23,6 +23,7 @@ import { userName } from "@/lib/user";
 import { summarizeRows } from "@/lib/dashboard-summary";
 import type { createClient } from "@/lib/supabase/server";
 import { upcoming } from "@/lib/upcoming";
+import { findRepeats, REPEAT_MONTHS } from "@/lib/repeats";
 import { forecast, forecastItems, horizon, usualDay } from "@/lib/forecast";
 import type { WalletId } from "@/lib/wallets";
 import type AnalyticsClient from "./dashboard/AnalyticsClient";
@@ -269,8 +270,18 @@ export async function emiData(supabase: Db): Promise<Props<typeof EmiClient>> {
 }
 
 export async function recurringData(supabase: Db): Promise<Props<typeof RecurringClient>> {
-  const { items, missing } = await getRecurring(supabase);
-  return { items, missing, today: todayDhaka() };
+  const today = todayDhaka();
+  const [{ items, missing }, rows] = await Promise.all([
+    getRecurring(supabase),
+    getTransactionsBetween(supabase, `${shiftMonth(today.slice(0, 7), -(REPEAT_MONTHS - 1))}-01`, addDays(today, 1)),
+  ]);
+  // Spending that comes every month and no repeating entry covers yet (lib/repeats).
+  const repeats = findRepeats(
+    rows.filter((r) => r.kind === "expense").map((r) => ({ date: r.occurred_on, amount: r.amount, category: catOf(r), sub: r.sub, note: r.note, wallet: r.wallet })),
+    today,
+    items,
+  );
+  return { items, missing, today, repeats };
 }
 
 export async function eventsData(supabase: Db): Promise<Props<typeof EventsClient>> {

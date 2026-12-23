@@ -170,7 +170,8 @@ export function applyRecurring<P extends { items: Recurring[] }>(p: P, item: Que
         wallet: wallet(r.wallet),
         note: r.note || null,
         day: Number(r.day),
-        lastMonth: old?.lastMonth ?? null,
+        // One found by lib/repeats whose month is already written down starts next month.
+        lastMonth: old?.lastMonth ?? (r.paidThisMonth ? currentMonth() : null),
         active: old?.active ?? true,
       })),
     };

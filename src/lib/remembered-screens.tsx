@@ -75,6 +75,8 @@ export function forgetScreens() {
     // The income tax screen's figures (income not written in the app, tax paid): the account's own.
     localStorage.removeItem("walletbot:tax");
     localStorage.removeItem("walletbot:fx-rates");
+    // Bills put away as not repeating: their keys hold the notes written (lib/repeats).
+    localStorage.removeItem("walletbot:repeats-hidden");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith(PREFIX)) localStorage.removeItem(key);

@@ -45,7 +45,7 @@ Features (route → what it does):
 | `/emi` | Installments (কিস্তি) |
 | `/split` | Split a bill: your share as an expense, the others' shares as dues |
 | `/bills` | What is coming in the next 30 days in one list: repeating expenses, installments and dues with a pay-back date, late ones first, with what to keep ready (`lib/upcoming.ts`; read-only, rows open the screen they belong to). On top, what will be left at the month's end (`ForecastCard`, `lib/forecast.ts`): the wallets' real balances (or this month's income less spending when none is set), less a usual day (the last 60 days, the heaviest tenth left out) and the items with a day, plus the salary and repeating income to come; money owed to you told apart; a warning on the day it runs short; behind "আয় গোপন" |
-| `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`) |
+| `/recurring` | Repeating entries; auto salary (`AutoSalary`, `lib/salary.ts`); on top, spending that seems to come every month and no repeating entry covers (`RepeatFinder`, `lib/repeats.ts`: the same category and note at about the same amount, once a month, 3 months or more, seen in the last 45 days), made repeating in one tap (`paidThisMonth` starts it next month when this month's is written already) or put away (`walletbot:repeats-hidden`) |
 | `/goals` | Savings goals |
 | `/worth` | Net worth: wallets, assets written down (savings, gold, property), savings schemes at today's value, and dues |
 | `/deposits` | Savings schemes: DPS, FDR and sanchayapatra, with what is in, what each is worth now, the next installment, profit payment or end, and what it comes to (`lib/deposits.ts`, estimates; tax at source taken off). Their days go in `/bills` (`save`, `mature`) and the night before in a `deposit` notification |
@@ -87,7 +87,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), split shares (`split-shares.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`) and the month-end forecast (`forecast.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`) and bills found to repeat (`repeats.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
