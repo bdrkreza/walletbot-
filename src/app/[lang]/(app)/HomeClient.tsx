@@ -54,6 +54,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransiti
 import { useAppUI } from "@/components/AppUI";
 import CatIcon from "@/components/CatIcon";
 import WalletBalanceSheet from "@/components/WalletBalanceSheet";
+import CashCountSheet from "@/components/CashCountSheet";
 import WalletIcon from "@/components/WalletIcon";
 import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
@@ -223,6 +224,7 @@ function HomeView({
   }, []);
   const [wallet, setWallet] = useState<WalletId | "all">("all");
   const [balanceOpen, setBalanceOpen] = useState(false);
+  const [countOpen, setCountOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [moreActions, setMoreActions] = useState(false);
@@ -588,9 +590,9 @@ function HomeView({
 
       {/* Wallets */}
       <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white px-2 pb-3 pt-3.5">
-        <div className="mb-3 flex items-center justify-between gap-2 px-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">{t("ওয়ালেট ও অ্যাকাউন্ট", "Wallets & accounts")}</h3>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
             {wallet !== "all" && (
               <button type="button" onClick={() => setWallet("all")} className="text-[11px] font-semibold text-emerald-600 hover:underline">
                 {t("সব দেখুন", "Show all")}
@@ -600,6 +602,11 @@ function HomeView({
               <Link href="/balance" className="text-[11px] font-semibold text-emerald-600 hover:underline">
                 {t("গ্রাফ", "Graph")}
               </Link>
+            )}
+            {!month && (
+              <button type="button" onClick={() => setCountOpen(true)} className="text-[11px] font-semibold text-emerald-600 hover:underline">
+                {t("নগদ গুনুন", "Count cash")}
+              </button>
             )}
             {!month && (
               <button type="button" onClick={() => setBalanceOpen(true)} className="text-[11px] font-semibold text-emerald-600 hover:underline">
@@ -1143,6 +1150,7 @@ function HomeView({
       </div>
 
       {balanceOpen && <WalletBalanceSheet totals={totals} lows={lows} onClose={() => setBalanceOpen(false)} />}
+      {countOpen && <CashCountSheet app={totals.cash} low={lows.cash} onClose={() => setCountOpen(false)} />}
     </div>
   );
 }
