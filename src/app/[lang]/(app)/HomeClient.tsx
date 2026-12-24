@@ -247,7 +247,6 @@ function HomeView({
   const [openKey, setOpenKey] = useState<string | null>();
   const [menuFor, setMenuFor] = useState<string | null>(null);
   useBackClose(() => setMenuFor(null), menuFor !== null);
-  const fabSmall = useScrollShrink();
 
   const shown = (n: number) => (hidden ? "৳ •••••" : money(n));
   // With "আয় গোপন" on, an income entry's amount stays dots even when the eye is open.
@@ -1217,27 +1216,39 @@ function HomeView({
       {/* Floating "নতুন হিসাব"; sticky so it stays above the bottom nav while scrolling. Scrolled
           away from the top, either way, it folds to a round "+", so its label doesn't cover the
           cards; back at the top it shows the label again. */}
-      <div className={`pointer-events-none sticky bottom-4 z-10 flex justify-end ${picked ? "invisible" : ""}`}>
-        <button
-          type="button"
-          onClick={() => openEntry()}
-          aria-label={t("নতুন হিসাব", "New entry")}
-          className={`pointer-events-auto inline-flex h-12 items-center rounded-2xl bg-emerald-600 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition-all duration-200 ease-out hover:bg-emerald-700 active:scale-95 ${
-            fabSmall ? "px-3.5" : "gap-1.5 px-4"
-          }`}
-        >
-          <Plus className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-          <span
-            aria-hidden="true"
-            className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${fabSmall ? "max-w-0 opacity-0" : "max-w-32 opacity-100"}`}
-          >
-            {t("নতুন হিসাব", "New entry")}
-          </span>
-        </button>
-      </div>
+      <NewEntryButton hidden={!!picked} onOpen={openEntry} />
 
       {balanceOpen && <WalletBalanceSheet totals={totals} lows={lows} onClose={() => setBalanceOpen(false)} />}
       {countOpen && <CashCountSheet app={totals.cash} low={lows.cash} onClose={() => setCountOpen(false)} />}
+    </div>
+  );
+}
+
+/**
+ * The floating "নতুন হিসাব". A screen of its own for its folding, so scrolling (this screen, or
+ * another while Home is kept hidden) redraws this button only and not the whole of Home.
+ */
+function NewEntryButton({ hidden, onOpen }: { hidden: boolean; onOpen: () => void }) {
+  const t = useT();
+  const small = useScrollShrink();
+  return (
+    <div className={`pointer-events-none sticky bottom-4 z-10 flex justify-end ${hidden ? "invisible" : ""}`}>
+      <button
+        type="button"
+        onClick={() => onOpen()}
+        aria-label={t("নতুন হিসাব", "New entry")}
+        className={`pointer-events-auto inline-flex h-12 items-center rounded-2xl bg-emerald-600 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition-all duration-200 ease-out hover:bg-emerald-700 active:scale-95 ${
+          small ? "px-3.5" : "gap-1.5 px-4"
+        }`}
+      >
+        <Plus className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+        <span
+          aria-hidden="true"
+          className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${small ? "max-w-0 opacity-0" : "max-w-32 opacity-100"}`}
+        >
+          {t("নতুন হিসাব", "New entry")}
+        </span>
+      </button>
     </div>
   );
 }

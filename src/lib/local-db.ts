@@ -213,8 +213,13 @@ async function runSync(db: LocalDb): Promise<boolean> {
       if (error) return false;
       const rows = (data ?? []) as unknown as { id: string; updated_at: string }[];
       if (rows.length) {
+        // Only rows that changed: the overlap fetches the last minutes again on every sync, and
+        // writing those back unchanged told every screen watching the copy to draw itself again.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (target as RxCollection<any>).bulkUpsert(rows.map((r) => doc(r)));
+        const coll = target as RxCollection<any>;
+        const had = await coll.findByIds(rows.map((r) => r.id)).exec();
+        const changed = rows.filter((r) => had.get(r.id)?.updated_at !== r.updated_at);
+        if (changed.length) await coll.bulkUpsert(changed.map((r) => doc(r)));
         const end = rows[rows.length - 1];
         after = { at: end.updated_at, id: end.id };
         if (Date.parse(end.updated_at) > Date.parse(newest || "1970-01-01")) newest = end.updated_at;

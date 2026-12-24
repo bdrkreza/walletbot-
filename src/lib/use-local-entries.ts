@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { monthRange } from "./format";
 import { sessionUserId } from "./offline-queue";
 import { isKeptCopy, subscribeKeptCopy } from "./page-copy";
 import type { TxRow } from "./queries";
+import { sameRows } from "./same-rows";
 
 /**
  * The entries from `from` to `to` (dates, `to` not included) from the copy kept on the phone
@@ -21,14 +22,40 @@ import type { TxRow } from "./queries";
  * Anything that fails (no IndexedDB, RxDB not loading, the sync failing) leaves the server's.
  * `fromServer` is what the page got from the server (rows, or figures worked out from them): only
  * whether it changed matters, so pass the prop itself, not something rebuilt on every render.
+ * When it is the rows themselves and the copy holds just the same, the server's are kept: the
+ * screen isn't drawn again for a copy that says what is on it already (every screen opened, the
+ * copy catching up, was drawing the whole screen once or twice more).
  */
 export function useLocalRange(from: string, to: string, fromServer: unknown): TxRow[] | null {
-  const [localRows, setLocalRows] = useState<TxRow[] | null>(null);
-  const [useLocal, setUseLocal] = useState(false);
+  // What shows: the copy's rows, or null for the server's.
+  const [shown, setShown] = useState<TxRow[] | null>(null);
   const keptCopy = useSyncExternalStore(subscribeKeptCopy, isKeptCopy, () => false);
   // The copy, once open, and how to fetch into it.
   const local = useRef<{ sync: () => Promise<boolean>; synced: boolean } | null>(null);
   const first = useRef(true);
+  // The copy's latest rows, whether it is as new as the server's, and the server's own.
+  const state = useRef<{ rows: TxRow[] | null; useLocal: boolean; server: unknown }>({ rows: null, useLocal: false, server: fromServer });
+  /** Works out what should show, and changes it only when that looks different. */
+  const decide = useCallback(() => {
+    const { rows, useLocal, server } = state.current;
+    let next = useLocal && rows ? rows : null;
+    if (next && Array.isArray(server) && sameRows(next, server as TxRow[])) next = null;
+    setShown((prev) => (prev === next || (prev && next && sameRows(prev, next)) ? prev : next));
+  }, []);
+  const setLocalRows = useCallback(
+    (rows: TxRow[]) => {
+      state.current.rows = rows;
+      decide();
+    },
+    [decide],
+  );
+  const setUseLocal = useCallback(
+    (on: boolean) => {
+      state.current.useLocal = on;
+      decide();
+    },
+    [decide],
+  );
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -71,15 +98,16 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
       stop?.();
       stopLive?.();
     };
-  }, [from, to]);
+  }, [from, to, setLocalRows, setUseLocal]);
 
   // The kept page was found out only after opening: the copy is newer than its figures.
   useEffect(() => {
     if (keptCopy && local.current?.synced) setUseLocal(true);
-  }, [keptCopy]);
+  }, [keptCopy, setUseLocal]);
 
   // New figures from the server (a save, a delete, a refresh): shown at once, the copy catches up.
   useEffect(() => {
+    state.current.server = fromServer;
     if (first.current) {
       first.current = false;
       return;
@@ -94,7 +122,7 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
     return () => {
       live = false;
     };
-  }, [fromServer]);
+  }, [fromServer, setUseLocal]);
 
   // Back in the app: fetch what changed meanwhile.
   useEffect(() => {
@@ -109,7 +137,7 @@ export function useLocalRange(from: string, to: string, fromServer: unknown): Tx
     };
   }, []);
 
-  return useLocal && localRows ? localRows : null;
+  return shown;
 }
 
 /** A month's entries (YYYY-MM), from the phone's copy when it is as new, else the server's rows. */
