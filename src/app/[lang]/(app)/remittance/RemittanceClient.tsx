@@ -16,7 +16,7 @@ import { bn, money, monthLabel, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { runOrKeep } from "@/lib/offline-run";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { CURRENCIES, currencyOf, INCENTIVE, inTaka, lastRates, remitSummary, type Remittance } from "@/lib/remittance";
 import { applyRemittances } from "@/lib/waiting-apply";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
@@ -455,16 +455,11 @@ function RemitSheet({ remit, rates, today, onClose, onSaved }: { remit: Remittan
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function RemittanceClient(props: import("react").ComponentProps<typeof RemittanceView>) {
-  useRememberScreen("remittance", props);
-  return <RemittanceShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function RemittanceClient({ data }: { data: Promise<import("react").ComponentProps<typeof RemittanceView>> }) {
+  return <KeptScreen screen={"remittance"} data={data} view={remittanceView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function RemittanceRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="remittance" fallback={children} view={(props: import("react").ComponentProps<typeof RemittanceView>) => <RemittanceShown {...props} />} />;
-}
+const remittanceView = (props: import("react").ComponentProps<typeof RemittanceView>) => <RemittanceShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function RemittanceShown(props: import("react").ComponentProps<typeof RemittanceView>) {

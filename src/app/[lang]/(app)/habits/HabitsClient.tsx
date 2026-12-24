@@ -8,7 +8,7 @@ import { nameIn } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { HABIT_PERIODS, habits, lift, MIN_DAYS, WEEKEND, type HabitPeriod, type HabitSpend, type Habits, type MonthPart } from "@/lib/habits";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
 
@@ -301,13 +301,8 @@ function HabitsView({ spends, today }: Props) {
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function HabitsClient(props: Props) {
-  useRememberScreen("habits", props);
-  return <HabitsView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function HabitsClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen={"habits"} data={data} view={habitsView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function HabitsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="habits" fallback={children} view={(props: Props) => <HabitsView {...props} />} />;
-}
+const habitsView = (props: Props) => <HabitsView {...props} />;

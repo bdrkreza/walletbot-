@@ -3,23 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { recurringData } from "../screen-data";
-import RecurringClient, { RecurringRecall } from "./RecurringClient";
+import RecurringClient from "./RecurringClient";
 
 export default function RecurringPage() {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <RecurringRecall>
-            <PageSkeleton variant="recurring" />
-          </RecurringRecall>
-        }>
-        <RecurringList />
+      <Suspense fallback={<PageSkeleton variant="recurring" />}>
+        <RecurringClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function RecurringList() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <RecurringClient {...await recurringData(supabase)} />;
+  return recurringData(supabase);
 }

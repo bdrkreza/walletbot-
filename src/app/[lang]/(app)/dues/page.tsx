@@ -3,24 +3,21 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { duesData } from "../screen-data";
-import DuesClient, { DuesRecall } from "./DuesClient";
+import DuesClient from "./DuesClient";
 
 export default function DuesPage({ searchParams }: { searchParams: Promise<{ old?: string }> }) {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <DuesRecall>
-            <PageSkeleton variant="dues" />
-          </DuesRecall>
-        }>
-        <Dues searchParams={searchParams} />
+      <Suspense fallback={<PageSkeleton variant="dues" />}>
+        <DuesClient data={figures({ searchParams })} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Dues({ searchParams }: { searchParams: Promise<{ old?: string }> }) {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures({ searchParams }: { searchParams: Promise<{ old?: string }> }) {
   const supabase = await createClient();
   const older = !!(await searchParams).old;
-  return <DuesClient {...await duesData(supabase, older)} />;
+  return duesData(supabase, older);
 }

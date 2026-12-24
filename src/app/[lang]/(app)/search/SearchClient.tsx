@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -524,13 +524,8 @@ function FilterSheet({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function SearchClient(props: import("react").ComponentProps<typeof SearchView>) {
-  useRememberScreen("search", props);
-  return <SearchView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function SearchClient({ data }: { data: Promise<import("react").ComponentProps<typeof SearchView>> }) {
+  return <KeptScreen screen={"search"} data={data} view={searchView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function SearchRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen={"search"} fallback={children} view={(props: import("react").ComponentProps<typeof SearchView>) => <SearchView {...props} />} />;
-}
+const searchView = (props: import("react").ComponentProps<typeof SearchView>) => <SearchView key={`${props.from}:${props.to}`} {...props} />;

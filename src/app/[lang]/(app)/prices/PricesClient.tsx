@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useLang, useT } from "@/components/LangProvider";
 import { bn, dayLabel, money } from "@/lib/format";
 import { priceBook, unitLabel, type ItemPrices, type Purchase } from "@/lib/prices";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
 
@@ -141,13 +141,8 @@ function Item({ b, open, onToggle }: { b: ItemPrices; open: boolean; onToggle: (
     </li>
   );
 }
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function PricesClient(props: import("react").ComponentProps<typeof PricesView>) {
-  useRememberScreen("prices", props);
-  return <PricesView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function PricesClient({ data }: { data: Promise<import("react").ComponentProps<typeof PricesView>> }) {
+  return <KeptScreen screen={"prices"} data={data} view={pricesView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function PricesRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="prices" fallback={children} view={(props: import("react").ComponentProps<typeof PricesView>) => <PricesView {...props} />} />;
-}
+const pricesView = (props: import("react").ComponentProps<typeof PricesView>) => <PricesView {...props} />;

@@ -83,9 +83,14 @@ export default function HeaderBar({
     const main = document.querySelector<HTMLElement>("main[data-pull]");
     if (!main || ai) return;
     const check = () => setScrolled(main.scrollTop > 2);
-    check();
+    // At the next frame, when the new screen is laid out for drawing anyway: read at once, its
+    // scroll made the browser lay the whole screen out an extra time on every tab switch.
+    const first = requestAnimationFrame(check);
     main.addEventListener("scroll", check, { passive: true });
-    return () => main.removeEventListener("scroll", check);
+    return () => {
+      cancelAnimationFrame(first);
+      main.removeEventListener("scroll", check);
+    };
   }, [pathname, ai]);
   const raised = scrolled && !ai;
   useEffect(() => setHeaderScrolled(raised), [raised]);

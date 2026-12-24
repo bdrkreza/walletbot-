@@ -18,7 +18,7 @@ import { cleanCode, INVITE_HOURS, ledgerCategories, ledgerMonth, MAX_MEMBERS, ty
 import { enqueue } from "@/lib/offline-queue";
 import { onlineOnly, runOrKeep } from "@/lib/offline-run";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { shareText } from "@/lib/share";
 import { applyFamily } from "@/lib/waiting-apply";
 import { WALLETS, walletLabel, type WalletId } from "@/lib/wallets";
@@ -586,16 +586,11 @@ function AddSheet({ ledger, today, onClose, onSaved }: { ledger: Ledger; today: 
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function FamilyClient(props: Props) {
-  useRememberScreen("family", props);
-  return <FamilyShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function FamilyClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen={"family"} data={data} view={familyView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function FamilyRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="family" fallback={children} view={(props: Props) => <FamilyShown {...props} />} />;
-}
+const familyView = (props: Props) => <FamilyShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function FamilyShown(props: Props) {

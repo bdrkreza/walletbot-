@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { habitsData } from "../screen-data";
-import HabitsClient, { HabitsRecall } from "./HabitsClient";
+import HabitsClient from "./HabitsClient";
 
 export default function HabitsPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <HabitsRecall>
-            <PageSkeleton variant="habits" />
-          </HabitsRecall>
-        }
-      >
-        <Habits />
+      <Suspense fallback={<PageSkeleton variant="habits" />}>
+        <HabitsClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Habits() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <HabitsClient {...await habitsData(supabase)} />;
+  return habitsData(supabase);
 }

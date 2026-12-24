@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowDownLeft, ArrowLeft, CalendarClock, CalendarPlus, ChevronRight, Landmark, PiggyBank, Users, type LucideIcon } from "lucide-react";
 import FileLink from "@/components/FileLink";
 import Link from "next/link";
@@ -149,13 +149,8 @@ function BillsViewScreen({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function BillsView(props: import("react").ComponentProps<typeof BillsViewScreen>) {
-  useRememberScreen("bills", props);
-  return <BillsViewScreen {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function BillsView({ data }: { data: Promise<import("react").ComponentProps<typeof BillsViewScreen>> }) {
+  return <KeptScreen screen={"bills"} data={data} view={billsView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function BillsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen={"bills"} fallback={children} view={(props: import("react").ComponentProps<typeof BillsViewScreen>) => <BillsViewScreen {...props} />} />;
-}
+const billsView = (props: import("react").ComponentProps<typeof BillsViewScreen>) => <BillsViewScreen {...props} />;

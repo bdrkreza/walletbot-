@@ -22,7 +22,7 @@ import { useSpeech } from "@/lib/useSpeech";
 import { WALLETS, walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { cancelChatMessage } from "../chat-actions";
 import { undoSaved, type SettledStep } from "../entry-actions";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 
 const bnTaka = (n: number, lang: Lang) => `৳ ${num(Math.round(Math.abs(n)), lang)}`;
 
@@ -496,13 +496,8 @@ function EntryEditor({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function VoiceClient(props: import("react").ComponentProps<typeof VoiceView>) {
-  useRememberScreen("voice", props);
-  return <VoiceView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function VoiceClient({ data }: { data: Promise<import("react").ComponentProps<typeof VoiceView>> }) {
+  return <KeptScreen screen={"voice"} data={data} view={voiceView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function VoiceRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="voice" fallback={children} view={(props: import("react").ComponentProps<typeof VoiceView>) => <VoiceView {...props} />} />;
-}
+const voiceView = (props: import("react").ComponentProps<typeof VoiceView>) => <VoiceView {...props} />;

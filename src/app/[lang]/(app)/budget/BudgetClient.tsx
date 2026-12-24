@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { CalendarHeart, ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
@@ -12,7 +12,7 @@ import { CategoryTile, GroupHeader } from "@/components/CategoryPicker";
 import { Modal, Sheet } from "@/components/Sheet";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
-import { bn, money, taka } from "@/lib/format";
+import { bn, money, numberFormat, taka } from "@/lib/format";
 import type { T } from "@/lib/i18n";
 import type { SaveBudgetResult } from "./actions";
 import { runOrKeep } from "@/lib/offline-run";
@@ -40,7 +40,7 @@ const BRAND = "#12805a";
 const CARD = "card-shadow rounded-2xl border border-slate-900/6 bg-white";
 
 /** Latin digits with Indian grouping, no taka sign: "12,000". */
-const num = (n: number) => Math.round(n).toLocaleString("en-IN");
+const num = (n: number) => numberFormat("en-IN").format(Math.round(n));
 
 /** Colours per level: CSS variables (globals.css), so dark mode gets its own. */
 const LEVEL = {
@@ -924,16 +924,11 @@ function EditSheet({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function BudgetClient(props: import("react").ComponentProps<typeof BudgetView>) {
-  useRememberScreen("budget", props);
-  return <BudgetShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function BudgetClient({ data }: { data: Promise<import("react").ComponentProps<typeof BudgetView>> }) {
+  return <KeptScreen screen="budget" data={data} view={budgetView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function BudgetRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="budget" fallback={children} view={(props: import("react").ComponentProps<typeof BudgetView>) => <BudgetShown {...props} />} />;
-}
+const budgetView = (props: import("react").ComponentProps<typeof BudgetView>) => <BudgetShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function BudgetShown(props: import("react").ComponentProps<typeof BudgetView>) {

@@ -7,7 +7,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { parseAmountInput } from "@/lib/budget";
 import { money, shortDate } from "@/lib/format";
 import type { zakatMetals } from "@/lib/gold";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 
 /** Nisab, in vori (1 vori = 1 tola = 11.664 g): 7.5 of gold or 52.5 of silver. */
 const NISAB_GOLD_VORI = 7.5;
@@ -179,13 +179,8 @@ function ZakatView({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function ZakatClient(props: import("react").ComponentProps<typeof ZakatView>) {
-  useRememberScreen("zakat", props);
-  return <ZakatView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function ZakatClient({ data }: { data: Promise<import("react").ComponentProps<typeof ZakatView>> }) {
+  return <KeptScreen screen={"zakat"} data={data} view={zakatView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function ZakatRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="zakat" fallback={children} view={(props: import("react").ComponentProps<typeof ZakatView>) => <ZakatView {...props} />} />;
-}
+const zakatView = (props: import("react").ComponentProps<typeof ZakatView>) => <ZakatView {...props} />;

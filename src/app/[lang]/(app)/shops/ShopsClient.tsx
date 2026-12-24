@@ -15,7 +15,7 @@ import { unitLabel } from "@/lib/prices";
 import type { TxRow } from "@/lib/queries";
 import { rememberShops } from "@/lib/recent-shops";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { cheaperAt, periodStart, SHOP_PERIODS, shopKey, shopTotals, type ShopPeriod, type ShopPurchase } from "@/lib/shops";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
@@ -201,18 +201,18 @@ function ShopsView({ rows: savedRows, unnamed, purchases, today, ready }: Props)
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function ShopsClient(props: Props) {
-  useRememberScreen("shops", props);
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function ShopsClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen="shops" data={data} view={shopsView} />;
+}
+const shopsView = (props: Props, kept: boolean) => <ShopsFresh props={props} kept={kept} />;
+
+function ShopsFresh({ props, kept }: { props: Props; kept: boolean }) {
   // The shops written on any phone, offered in this one's add-entry sheet (lib/recent-shops).
   useEffect(() => {
+    if (kept) return;
     const newest = [...props.rows].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
     rememberShops(newest.map((r) => r.shop ?? "").filter(Boolean));
-  }, [props.rows]);
+  }, [kept, props.rows]);
   return <ShopsView {...props} />;
-}
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function ShopsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="shops" fallback={children} view={(props: Props) => <ShopsView {...props} />} />;
 }

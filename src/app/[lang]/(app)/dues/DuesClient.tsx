@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Send, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -970,16 +970,11 @@ function DueBadge({ state, date, lent }: { state: DueState | null; date: string;
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function DuesClient(props: import("react").ComponentProps<typeof DuesView>) {
-  useRememberScreen("dues", props);
-  return <DuesShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function DuesClient({ data }: { data: Promise<import("react").ComponentProps<typeof DuesView>> }) {
+  return <KeptScreen screen={"dues"} data={data} view={duesView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function DuesRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="dues" fallback={children} view={(props: import("react").ComponentProps<typeof DuesView>) => <DuesShown {...props} />} />;
-}
+const duesView = (props: import("react").ComponentProps<typeof DuesView>) => <DuesShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function DuesShown(props: import("react").ComponentProps<typeof DuesView>) {

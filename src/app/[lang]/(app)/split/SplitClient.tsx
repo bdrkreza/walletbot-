@@ -41,7 +41,7 @@ import { deleteSplitGroup, savePayNote, saveSplitGroup, splitBill } from "./acti
 import { focusOnOpen } from "@/lib/focus";
 import SplitTalk, { type TalkResult } from "./SplitTalk";
 import { shareText } from "@/lib/share";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 
 /** A split saved before, as the list of past splits shows it. */
 export interface PastSplit {
@@ -1106,20 +1106,14 @@ function PayNoteSheet({ note, onClose }: { note: string; onClose: () => void }) 
   );
 }
 
-export default function SplitClient({ prefill, ...props }: Props) {
-  // What a link handed over is not kept: only the screen's own figures are.
-  useRememberScreen("split", props);
-  return <SplitView {...props} prefill={prefill} key={prefill ? JSON.stringify(prefill) : "plain"} />;
+/**
+ * The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens).
+ * What a link hands over comes with an address of its own, and such a view is never kept.
+ */
+export default function SplitClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen="split" data={data} view={splitView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function SplitRecall({ children }: { children: import("react").ReactNode }) {
-  return (
-    <Recall
-      screen="split"
-      fallback={children}
-      // A screen kept by an older version has only today and known: the rest starts empty.
-      view={(props: Pick<Props, "today" | "known"> & Partial<Props>) => <SplitView groups={[]} payNote="" splits={[]} ready {...props} prefill={null} />}
-    />
-  );
-}
+// A screen kept by an older version has only today and known: the rest starts empty.
+const splitView = (props: Pick<Props, "today" | "known"> & Partial<Props>) => (
+  <SplitView groups={[]} payNote="" splits={[]} ready {...props} prefill={props.prefill ?? null} key={props.prefill ? JSON.stringify(props.prefill) : "plain"} />
+);

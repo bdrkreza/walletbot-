@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { tripData } from "../screen-data";
-import TripClient, { TripRecall } from "./TripClient";
+import TripClient from "./TripClient";
 
 export default function TripPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <TripRecall>
-            <PageSkeleton variant="trip" />
-          </TripRecall>
-        }
-      >
-        <Trip />
+      <Suspense fallback={<PageSkeleton variant="trip" />}>
+        <TripClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Trip() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <TripClient {...await tripData(supabase)} />;
+  return tripData(supabase);
 }

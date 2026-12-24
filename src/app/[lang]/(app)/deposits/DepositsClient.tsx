@@ -15,7 +15,7 @@ import { bn, money, shortDate } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import { runOrKeep } from "@/lib/offline-run";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { applyDeposits } from "@/lib/waiting-apply";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
@@ -380,16 +380,11 @@ function DepositSheet({ deposit, today, onClose, onSaved }: { deposit: Deposit |
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function DepositsClient(props: import("react").ComponentProps<typeof DepositsView>) {
-  useRememberScreen("deposits", props);
-  return <DepositsShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function DepositsClient({ data }: { data: Promise<import("react").ComponentProps<typeof DepositsView>> }) {
+  return <KeptScreen screen={"deposits"} data={data} view={depositsView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function DepositsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="deposits" fallback={children} view={(props: import("react").ComponentProps<typeof DepositsView>) => <DepositsShown {...props} />} />;
-}
+const depositsView = (props: import("react").ComponentProps<typeof DepositsView>) => <DepositsShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function DepositsShown(props: import("react").ComponentProps<typeof DepositsView>) {

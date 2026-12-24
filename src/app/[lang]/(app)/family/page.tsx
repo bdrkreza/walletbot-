@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { familyData } from "../screen-data";
-import FamilyClient, { FamilyRecall } from "./FamilyClient";
+import FamilyClient from "./FamilyClient";
 
 export default function FamilyPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <FamilyRecall>
-            <PageSkeleton variant="family" />
-          </FamilyRecall>
-        }
-      >
-        <Family />
+      <Suspense fallback={<PageSkeleton variant="family" />}>
+        <FamilyClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Family() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <FamilyClient {...await familyData(supabase)} />;
+  return familyData(supabase);
 }

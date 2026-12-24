@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, TrendingDown, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -193,13 +193,8 @@ function BalanceView({ days, points, tracked }: { days: number; points: { date: 
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function BalanceClient(props: import("react").ComponentProps<typeof BalanceView>) {
-  useRememberScreen("balance", props);
-  return <BalanceView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function BalanceClient({ data }: { data: Promise<import("react").ComponentProps<typeof BalanceView>> }) {
+  return <KeptScreen screen={"balance"} data={data} view={balanceView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function BalanceRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="balance" fallback={children} view={(props: import("react").ComponentProps<typeof BalanceView>) => <BalanceView {...props} />} />;
-}
+const balanceView = (props: import("react").ComponentProps<typeof BalanceView>) => <BalanceView {...props} />;

@@ -1,5 +1,5 @@
 import type { DueState } from "./dues";
-import { bn, monthLabel, shortDate, taka } from "./format";
+import { bn, dateFormat, monthLabel, shortDate, taka } from "./format";
 import { tFor, type Lang } from "./i18n";
 import { nameIn } from "./categories";
 import { walletLabel, walletMeta } from "./wallets";
@@ -242,7 +242,7 @@ export function noticeView(n: Notice, lang: Lang): NoticeView {
 }
 
 const TZ = "Asia/Dhaka";
-const dhakaDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(ms));
+const dhakaDay = (ms: number) => dateFormat("en-CA", { timeZone: TZ }).format(new Date(ms));
 
 /** "সকাল ১০:৩০" (or "10:30 am") today, "গতকাল" yesterday, else a short date. */
 export function noticeTime(at: string, lang: Lang, now = Date.now()): string {
@@ -250,7 +250,7 @@ export function noticeTime(at: string, lang: Lang, now = Date.now()): string {
   if (Number.isNaN(ms)) return "";
   const day = dhakaDay(ms);
   if (day === dhakaDay(now)) {
-    const [hour, minute] = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TZ })
+    const [hour, minute] = dateFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TZ })
       .format(new Date(ms))
       .split(":")
       .map(Number);

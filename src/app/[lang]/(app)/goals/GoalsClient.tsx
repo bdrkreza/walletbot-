@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Minus, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -345,16 +345,11 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function GoalsClient(props: import("react").ComponentProps<typeof GoalsView>) {
-  useRememberScreen("goals", props);
-  return <GoalsShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function GoalsClient({ data }: { data: Promise<import("react").ComponentProps<typeof GoalsView>> }) {
+  return <KeptScreen screen={"goals"} data={data} view={goalsView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function GoalsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="goals" fallback={children} view={(props: import("react").ComponentProps<typeof GoalsView>) => <GoalsShown {...props} />} />;
-}
+const goalsView = (props: import("react").ComponentProps<typeof GoalsView>) => <GoalsShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function GoalsShown(props: import("react").ComponentProps<typeof GoalsView>) {

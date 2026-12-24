@@ -11,23 +11,20 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { userContact, userName } from "@/lib/user";
 import type { DeviceInfo } from "@/lib/devices";
-import AccountClient, { AccountRecall, type RecoveryInfo } from "./AccountClient";
+import AccountClient, { type RecoveryInfo } from "./AccountClient";
 
 export default function AccountPage() {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <AccountRecall>
-            <PageSkeleton variant="account" />
-          </AccountRecall>
-        }>
-        <Account />
+      <Suspense fallback={<PageSkeleton variant="account" />}>
+        <AccountClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Account() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
   const lang = await getLang();
   const t = tFor(lang);
@@ -61,28 +58,24 @@ async function Account() {
     recovery = recoveryView(data as RecoveryRow | null);
   }
 
-  return (
-    <AccountClient
-      recovery={recovery}
-      devices={devices}
-      name={userName(user)}
-      contact={userContact(user)}
-      method={
-        phone
+  return {
+    recovery,
+    devices,
+    name: userName(user),
+    contact: userContact(user),
+    method:
+      phone
           ? t("ফোন নম্বর দিয়ে লগইন", "Signed in with phone")
           : user?.app_metadata?.provider === "google"
             ? t("Google দিয়ে লগইন", "Signed in with Google")
-            : t("ইমেইল দিয়ে লগইন", "Signed in with email")
-      }
-      budgetText={settings?.monthlyBudget ? money(settings.monthlyBudget) : t("দেওয়া নেই", "Not set")}
-      salaryText={
-        settings?.salaryAmount && settings.salaryDay
+            : t("ইমেইল দিয়ে লগইন", "Signed in with email"),
+    budgetText: settings?.monthlyBudget ? money(settings.monthlyBudget) : t("দেওয়া নেই", "Not set"),
+    salaryText:
+      settings?.salaryAmount && settings.salaryDay
           ? t(
               `${money(settings.salaryAmount)} · প্রতি মাসের ${bn(settings.salaryDay)} তারিখে`,
               `${money(settings.salaryAmount)} · on day ${settings.salaryDay} of each month`,
             )
-          : t("চালু নেই", "Off")
-      }
-    />
-  );
+          : t("চালু নেই", "Off"),
+  };
 }

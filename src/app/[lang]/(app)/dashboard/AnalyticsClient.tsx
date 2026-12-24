@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { BarChart3, CalendarDays, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -440,13 +440,8 @@ function AiSummary({ start, end }: { start: string; end: string }) {
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function AnalyticsClient(props: import("react").ComponentProps<typeof AnalyticsView>) {
-  useRememberScreen("dashboard", props);
-  return <AnalyticsView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function AnalyticsClient({ data }: { data: Promise<import("react").ComponentProps<typeof AnalyticsView>> }) {
+  return <KeptScreen screen={"dashboard"} data={data} view={analyticsView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function AnalyticsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="dashboard" fallback={children} view={(props: import("react").ComponentProps<typeof AnalyticsView>) => <AnalyticsView {...props} />} />;
-}
+const analyticsView = (props: import("react").ComponentProps<typeof AnalyticsView>) => <AnalyticsView key={`${props.data.start}:${props.data.end}`} {...props} />;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarClock, ChevronRight, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useState, useTransition } from "react";
@@ -365,16 +365,11 @@ function RecurringSheet({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function RecurringClient(props: import("react").ComponentProps<typeof RecurringView>) {
-  useRememberScreen("recurring", props);
-  return <RecurringShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function RecurringClient({ data }: { data: Promise<import("react").ComponentProps<typeof RecurringView>> }) {
+  return <KeptScreen screen={"recurring"} data={data} view={recurringView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function RecurringRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="recurring" fallback={children} view={(props: import("react").ComponentProps<typeof RecurringView>) => <RecurringShown {...props} />} />;
-}
+const recurringView = (props: import("react").ComponentProps<typeof RecurringView>) => <RecurringShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function RecurringShown(props: import("react").ComponentProps<typeof RecurringView>) {

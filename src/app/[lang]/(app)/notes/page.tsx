@@ -4,19 +4,13 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { todayDhaka } from "@/lib/format";
 import { missingColumn, missingTable } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import NotesClient, { NotesRecall, type Note } from "./NotesClient";
+import NotesClient, { type Note } from "./NotesClient";
 
 export default function NotesPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <NotesRecall>
-            <PageSkeleton variant="notes" />
-          </NotesRecall>
-        }
-      >
-        <Notes />
+      <Suspense fallback={<PageSkeleton variant="notes" />}>
+        <NotesClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
@@ -24,7 +18,8 @@ export default function NotesPage() {
 
 const BASE = "id, title, body, done_at, created_at, updated_at";
 
-async function Notes() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
   const read = (columns: string) => supabase.from("notes").select(columns).order("updated_at", { ascending: false }).limit(1000);
   // Folder colours the user picked; none before their migration has run.
@@ -46,5 +41,5 @@ async function Notes() {
   }));
   const { data: colorRows } = await colorsRead;
   const colors = Object.fromEntries(((colorRows ?? []) as { name: string; color: string }[]).map((r) => [r.name, r.color]));
-  return <NotesClient notes={notes} colors={colors} missing={!!error} ready={ready} today={todayDhaka()} />;
+  return { notes, colors, missing: !!error, ready, today: todayDhaka() };
 }

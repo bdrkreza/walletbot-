@@ -101,7 +101,7 @@ import type YearClient from "./year/YearClient";
  * Called after createClient(), so the clock is read at request time.
  */
 type Db = Awaited<ReturnType<typeof createClient>>;
-type Props<C> = C extends (props: infer P) => unknown ? P : never;
+type Props<C> = C extends (props: infer P) => unknown ? (P extends { data: Promise<infer D> } ? D : P) : never;
 
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
