@@ -7,7 +7,7 @@ import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { focusOnOpen } from "@/lib/focus";
 import { bn, money, shortDate } from "@/lib/format";
@@ -480,5 +480,5 @@ const shoppingView = (props: import("react").ComponentProps<typeof ShoppingView>
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function ShoppingShown(props: import("react").ComponentProps<typeof ShoppingView>) {
-  return <ShoppingView {...useWaitingItems(props, applyShopping)} />;
+  return useWaitingView(props, applyShopping, ShoppingView);
 }

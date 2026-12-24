@@ -3,8 +3,9 @@
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
+import { memo, useEffect, useMemo, useState } from "react";
 import FileLink from "@/components/FileLink";
 import RangeCalendar from "@/components/RangeCalendar";
 import { Sheet } from "@/components/Sheet";
@@ -34,19 +35,32 @@ const addDays = (date: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-function SearchView({
+type SearchProps = { rows: TxRow[]; transfers: TransferRow[]; from: string; to: string; today: string };
+
+/**
+ * Reads the address for the search. Kept hidden behind another screen, the address is that
+ * screen's: the search keeps the last of its own, and isn't worked out and drawn again on every
+ * move elsewhere (as it was, some 10 to 20 ms each on a phone, and with another screen's filters).
+ */
+function SearchView(props: SearchProps) {
+  const pathname = usePathname();
+  const address = useSearchParams().toString();
+  const [own, setOwn] = useState({ pathname, address });
+  const onIt = pathname.endsWith("/search");
+  if (onIt && (own.pathname !== pathname || own.address !== address)) setOwn({ pathname, address });
+  const shown = onIt ? { pathname, address } : own;
+  return <SearchBody {...props} pathname={shown.pathname} address={shown.address} />;
+}
+
+const SearchBody = memo(function SearchBody({
   rows: serverRows,
   transfers,
   from,
   to,
   today,
-}: {
-  rows: TxRow[];
-  transfers: TransferRow[];
-  from: string;
-  to: string;
-  today: string;
-}) {
+  pathname,
+  address,
+}: SearchProps & { pathname: string; address: string }) {
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
@@ -56,9 +70,8 @@ function SearchView({
   // With what waits on this phone to be sent laid over (components/use-pending-rows).
   const { rows, waiting } = usePendingRows(kept, from, addDays(to, 1));
   const { edit: editTx, remove: removeTx } = useRowActions(waiting);
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
+  const router = useStableRouter();
+  const params = useMemo(() => new URLSearchParams(address), [address]);
 
   const [query, setQuery] = useState(params.get("q") ?? "");
   const f = { ...filtersFrom((k) => params.get(k)), q: query };
@@ -363,7 +376,7 @@ function SearchView({
       )}
     </div>
   );
-}
+});
 
 const field =
   "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30";

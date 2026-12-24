@@ -8,7 +8,7 @@ import { useCatalog } from "@/components/CatalogProvider";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { nameIn } from "@/lib/categories";
 import { focusOnOpen } from "@/lib/focus";
@@ -594,6 +594,6 @@ const familyView = (props: Props) => <FamilyShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function FamilyShown(props: Props) {
-  return <FamilyView {...useWaitingItems(props, applyFamily)} />;
+  return useWaitingView(props, applyFamily, FamilyView);
 }
 

@@ -7,7 +7,7 @@ import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { bn, money, monthLabel, shortDate, shortMonth } from "@/lib/format";
 import type { T } from "@/lib/i18n";
@@ -396,5 +396,5 @@ const powerView = (props: import("react").ComponentProps<typeof PowerView>) => <
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function PowerShown(props: import("react").ComponentProps<typeof PowerView>) {
-  return <PowerView {...useWaitingItems(props, applyPower)} />;
+  return useWaitingView(props, applyPower, PowerView);
 }

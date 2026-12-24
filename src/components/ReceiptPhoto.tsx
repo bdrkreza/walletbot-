@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useRef, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useT } from "@/components/LangProvider";
@@ -15,7 +15,7 @@ import { shrinkPhoto } from "@/lib/image";
  */
 export default function ReceiptPhoto({ id, url }: { id: string; url: string | null }) {
   const t = useT();
-  const router = useRouter();
+  const router = useStableRouter();
   const { toast, confirm } = useAppUI();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

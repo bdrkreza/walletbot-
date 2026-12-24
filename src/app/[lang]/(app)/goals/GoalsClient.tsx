@@ -12,7 +12,7 @@ import { CUSTOM_COLORS } from "@/lib/categories";
 import { bn, money, shortDate } from "@/lib/format";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyGoals } from "@/lib/waiting-apply";
 
 export interface Goal {
@@ -353,5 +353,5 @@ const goalsView = (props: import("react").ComponentProps<typeof GoalsView>) => <
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function GoalsShown(props: import("react").ComponentProps<typeof GoalsView>) {
-  return <GoalsView {...useWaitingItems(props, applyGoals)} />;
+  return useWaitingView(props, applyGoals, GoalsView);
 }

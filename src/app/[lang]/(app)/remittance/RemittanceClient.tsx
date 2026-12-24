@@ -9,7 +9,7 @@ import { useLang, useT } from "@/components/LangProvider";
 import { IncomeGate } from "@/components/PrivateIncome";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { focusOnOpen } from "@/lib/focus";
 import { bn, money, monthLabel, shortDate } from "@/lib/format";
@@ -463,6 +463,6 @@ const remittanceView = (props: import("react").ComponentProps<typeof RemittanceV
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function RemittanceShown(props: import("react").ComponentProps<typeof RemittanceView>) {
-  return <RemittanceView {...useWaitingItems(props, applyRemittances)} />;
+  return useWaitingView(props, applyRemittances, RemittanceView);
 }
 

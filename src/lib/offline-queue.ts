@@ -187,11 +187,43 @@ export async function sessionUserId(): Promise<string | null> {
   } catch {
     // Storage blocked: only the live session counts.
   }
+  setKnownUser(id);
   return id;
+}
+
+/**
+ * Who is signed in, as known now without waiting: the id last seen in this browser until
+ * sessionUserId has read the session. Screens read it at once (components/use-session-user), so
+ * finding it out again each time a screen opens doesn't draw the screen once more.
+ */
+let knownUser: string | null | undefined;
+const userListeners = new Set<() => void>();
+
+export function readKnownUser(): string | null {
+  if (knownUser === undefined) {
+    try {
+      knownUser = localStorage.getItem(ME_KEY);
+    } catch {
+      knownUser = null;
+    }
+  }
+  return knownUser;
+}
+
+export function subscribeKnownUser(fn: () => void) {
+  userListeners.add(fn);
+  return () => void userListeners.delete(fn);
+}
+
+function setKnownUser(id: string | null) {
+  if (id === readKnownUser()) return;
+  knownUser = id;
+  for (const fn of userListeners) fn();
 }
 
 /** On logout: this browser no longer belongs to that account. */
 export function forgetSessionUser() {
+  setKnownUser(null);
   try {
     localStorage.removeItem(ME_KEY);
   } catch {

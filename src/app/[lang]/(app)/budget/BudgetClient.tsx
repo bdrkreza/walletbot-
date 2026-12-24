@@ -17,7 +17,7 @@ import type { T } from "@/lib/i18n";
 import type { SaveBudgetResult } from "./actions";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyBudget } from "@/lib/waiting-apply";
 
 export interface BudgetRow {
@@ -932,5 +932,5 @@ const budgetView = (props: import("react").ComponentProps<typeof BudgetView>) =>
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function BudgetShown(props: import("react").ComponentProps<typeof BudgetView>) {
-  return <BudgetView {...useWaitingItems(props, applyBudget)} />;
+  return useWaitingView(props, applyBudget, BudgetView);
 }

@@ -2,7 +2,7 @@
 
 import { ArrowLeft, FileSpreadsheet, Upload } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useRef, useState } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
@@ -16,7 +16,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 export default function ImportClient() {
   const t = useT();
   const lang = useLang();
-  const router = useRouter();
+  const router = useStableRouter();
   const { toast } = useAppUI();
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");

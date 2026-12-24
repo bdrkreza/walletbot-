@@ -3,7 +3,7 @@
 import { useHoldUpdate } from "@/lib/update-hold";
 import { tagForTrip } from "@/lib/running-trip";
 import { Pencil, Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useState } from "react";
 import { AiControls, AiScreen, Wave } from "@/components/AiScreen";
 import { useAppUI } from "@/components/AppUI";
@@ -60,7 +60,7 @@ interface SavedIds {
 }
 
 function VoiceView({ dateLine, todayRows }: { dateLine: string; todayRows: TxRow[] }) {
-  const router = useRouter();
+  const router = useStableRouter();
   const catalog = useCatalog();
   const t = useT();
   const lang = useLang();

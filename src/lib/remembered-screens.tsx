@@ -16,6 +16,17 @@ const PREFIX = "walletbot:screen:";
 /** Past this a screen isn't kept on disk (storage is small); in memory it still is. */
 const MAX_CHARS = 400_000;
 const memory = new Map<string, unknown>();
+/** Figures as text, worked out once per object: to keep on disk, and to see whether fresh ones say anything new. */
+const asText = new WeakMap<object, string>();
+function textOf(props: unknown): string {
+  if (!props || typeof props !== "object") return JSON.stringify(props) ?? "";
+  let text = asText.get(props);
+  if (text === undefined) {
+    text = JSON.stringify(props);
+    asText.set(props, text);
+  }
+  return text;
+}
 
 function account(): string | null {
   try {
@@ -30,7 +41,7 @@ function remember(screen: string, props: unknown) {
   try {
     const owner = account();
     if (!owner) return;
-    const raw = JSON.stringify({ owner, props });
+    const raw = `{"owner":${JSON.stringify(owner)},"props":${textOf(props)}}`;
     if (raw.length > MAX_CHARS) localStorage.removeItem(PREFIX + screen);
     else localStorage.setItem(PREFIX + screen, raw);
   } catch {
@@ -137,13 +148,26 @@ export function KeptScreen<P extends object>({ screen, data, view }: { screen: s
     props = kept!;
     fromKept = true;
   }
+  // Figures that say just what the ones drawn last did (the usual case: nothing changed since
+  // the screen was last seen) go on with those, so the screen isn't drawn again for nothing (10
+  // to 50 ms a screen on a phone, every time it was opened).
+  const [before, setBefore] = useState<P | null>(null);
+  const same = !!before && before !== props && textOf(before) === textOf(props);
+  const drawn = same ? before! : props;
+  if (drawn !== before) setBefore(drawn);
 
   useEffect(() => {
     if (fromKept || !plain) return;
-    // After the screen is drawn, so keeping it never slows that.
-    const id = setTimeout(() => remember(screen, props), 300);
+    // After the screen is drawn, so keeping it never slows that; not at all when it says what is
+    // kept already.
+    const id = setTimeout(() => {
+      if (!kept || textOf(kept) !== textOf(props)) remember(screen, props);
+    }, 300);
     return () => clearTimeout(id);
-  }, [screen, props, fromKept, plain]);
+  }, [screen, props, fromKept, plain, kept]);
 
-  return useMemo(() => view(props, fromKept), [view, props, fromKept]);
+  // A view that doesn't ask whether it is the kept one isn't drawn again when the fresh one comes
+  // and says the same.
+  const asked = view.length > 1 && fromKept;
+  return useMemo(() => view(drawn, asked), [view, drawn, asked]);
 }

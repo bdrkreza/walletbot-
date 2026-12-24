@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ownItems, readQueue, serverQueue, sessionUserId, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import { createElement, useMemo, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { ownItems, readQueue, serverQueue, subscribeQueue, type QueuedItem } from "@/lib/offline-queue";
+import { useSessionUser } from "./use-session-user";
 import { readSent, serverSent, subscribeSent } from "@/lib/sent-items";
 
 /**
@@ -14,10 +15,7 @@ import { readSent, serverSent, subscribeSent } from "@/lib/sent-items";
 export function useWaitingItems<P>(props: P, apply: (props: P, item: QueuedItem) => P): P {
   const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
   const sent = useSyncExternalStore(subscribeSent, readSent, serverSent);
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => {
-    void sessionUserId().then(setMe);
-  }, []);
+  const me = useSessionUser();
   return useMemo(() => {
     const waiting = ownItems(queue, me);
     if (!waiting.length && !sent.length) return props;
@@ -25,4 +23,14 @@ export function useWaitingItems<P>(props: P, apply: (props: P, item: QueuedItem)
     const items = [...sent.filter((x) => !queued.has(x.item.id) && (!me || x.item.owner === me)).map((x) => x.item), ...waiting];
     return items.reduce(apply, props);
   }, [props, queue, sent, me, apply]);
+}
+
+/**
+ * The screen drawn from its figures with what waits laid over (useWaitingItems), and drawn again
+ * only when that changes: the queue being read again, or who is signed in being found out, with
+ * nothing waiting, used to draw the whole screen once more each time it opened.
+ */
+export function useWaitingView<P extends object>(props: P, apply: (props: P, item: QueuedItem) => P, View: ComponentType<P>): ReactNode {
+  const shown = useWaitingItems(props, apply);
+  return useMemo(() => createElement(View, shown), [View, shown]);
 }

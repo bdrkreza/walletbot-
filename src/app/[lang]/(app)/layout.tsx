@@ -19,6 +19,7 @@ import PullToRefresh from "@/components/PullToRefresh";
 import ScrollMemory from "@/components/ScrollMemory";
 import SilentUpdate, { UpdatedNote } from "@/components/SilentUpdate";
 import ViewportFit from "@/components/ViewportFit";
+import { StableRouter } from "@/lib/stable-router";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -30,6 +31,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <div data-app-shell className="relative flex h-full w-full flex-col overflow-hidden bg-shell sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         {/* The user's own categories: started here, read behind each screen's Suspense. */}
         <ViewportFit />
+        <StableRouter>
         <CatalogProvider custom={getCustomCategories()}>
           <AppUIProvider>
             <PhoneFrameBar />
@@ -56,6 +58,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <AppLock />
           </AppUIProvider>
         </CatalogProvider>
+        </StableRouter>
       </div>
     </div>
   );

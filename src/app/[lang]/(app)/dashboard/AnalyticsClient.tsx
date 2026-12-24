@@ -3,7 +3,7 @@
 import { KeptScreen } from "@/lib/remembered-screens";
 import { BarChart3, CalendarDays, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useMemo, useState, useTransition } from "react";
 import CatIcon from "@/components/CatIcon";
 import { useCatalog } from "@/components/CatalogProvider";
@@ -66,7 +66,7 @@ function rangeLabel(start: string, end: string, today: string, lang: Lang) {
 function AnalyticsView({ data }: { data: AnalyticsData }) {
   const t = useT();
   const lang = useLang();
-  const router = useRouter();
+  const router = useStableRouter();
   const [kind, setKind] = useState<Kind>("expense");
   const [openName, setOpenName] = useState<string | null>(null);
   const active = data.presets.find((p) => p.start === data.start && p.end === data.end)?.id ?? null;

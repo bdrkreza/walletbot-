@@ -51,7 +51,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { DeviceField } from "@/components/DeviceCheck";
@@ -210,7 +210,7 @@ function AccountView({
   }, []);
   const [editingName, setEditingName] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const router = useRouter();
+  const router = useStableRouter();
   // Hidden until read on the phone, so it never flashes up and away.
   const nudgeOff = useSyncExternalStore(subscribeNudge, nudgeHidden, () => true);
   const initials = name ? [...name].slice(0, 2).join("") : null;
@@ -419,7 +419,7 @@ function Devices({ devices }: { devices: DeviceInfo[] }) {
   const t = useT();
   const lang = useLang();
   const { confirm, toast } = useAppUI();
-  const router = useRouter();
+  const router = useStableRouter();
   const mine = useSyncExternalStore(
     () => () => {},
     () => deviceKey(),
@@ -1004,7 +1004,7 @@ function PasskeySheet({ onClose }: { onClose: () => void }) {
 /** A full backup file of the account, and restoring one (adds only what the account lacks). */
 function BackupRestore() {
   const t = useT();
-  const router = useRouter();
+  const router = useStableRouter();
   const { confirm, toast } = useAppUI();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

@@ -27,7 +27,7 @@ import { useWaitingDebts } from "@/components/use-pending-rows";
 import { haptic } from "@/lib/haptic";
 import { dequeue, keepDebtChange, readQueue, restoreQueued } from "@/lib/offline-queue";
 import type { DebtSet } from "../entry-actions";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyDues } from "@/lib/waiting-apply";
 
 type Debt = DebtRow & { settled: boolean };
@@ -978,5 +978,5 @@ const duesView = (props: import("react").ComponentProps<typeof DuesView>) => <Du
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function DuesShown(props: import("react").ComponentProps<typeof DuesView>) {
-  return <DuesView {...useWaitingItems(props, applyDues)} />;
+  return useWaitingView(props, applyDues, DuesView);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "./stable-router";
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject, type TouchEvent } from "react";
 
 /**
@@ -26,7 +26,7 @@ const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
  * give the card `touch-pan-y` so the page still scrolls up and down.
  */
 export function usePeriodSwipe(card: RefObject<HTMLElement | null>, hrefFor: (step: 1 | -1) => string | null) {
-  const router = useRouter();
+  const router = useStableRouter();
   const drag = useRef<{ x: number; y: number; t: number; dx: number; side: boolean | null } | null>(null);
   const swiped = useRef(false);
 

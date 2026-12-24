@@ -22,7 +22,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
@@ -216,7 +216,7 @@ function NotesView({
   const colors = { ...savedColors, ...picked };
   const folderTone = (name: string) => FOLDER_COLORS[colorOf(name, colors)];
   const lang = useLang();
-  const router = useRouter();
+  const router = useStableRouter();
   const { toast, confirm } = useAppUI();
   const [me, setMe] = useState<string | null>(null);
   const outbox = useSyncExternalStore(subscribeOutbox, readOutbox, serverOutbox);
@@ -1164,7 +1164,7 @@ function NoteEditor({
   const folderTone = useFolderTone();
   const lang = useLang();
   const { toast } = useAppUI();
-  const router = useRouter();
+  const router = useStableRouter();
   // Back on Android leaves the note as the arrow at the top does: saved first.
   useBackClose(() => void close());
   const [title, setTitle] = useState(note.title);

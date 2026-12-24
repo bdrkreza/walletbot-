@@ -2,13 +2,13 @@
 
 import { ArrowLeft, Info, Plus, Receipt, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { focusOnOpen } from "@/lib/focus";
 import { bn, money, shortDate } from "@/lib/format";
@@ -47,7 +47,7 @@ const TONE: Record<WarrantyState, { bar: string; text: string }> = {
 function WarrantyView({ warranties, today, missing, prefill }: { warranties: Warranty[]; today: string; missing: boolean; prefill?: WarrantyPrefill | null }) {
   const t = useT();
   const lang = useLang();
-  const router = useRouter();
+  const router = useStableRouter();
   const { toast, confirm } = useAppUI();
   const [editing, setEditing] = useState<Warranty | "new" | null>(prefill ? "new" : null);
   const [from, setFrom] = useState<WarrantyPrefill | null>(prefill ?? null);
@@ -320,5 +320,5 @@ const warrantyScreen = (props: import("react").ComponentProps<typeof WarrantyVie
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function WarrantyShown(props: import("react").ComponentProps<typeof WarrantyView>) {
-  return <WarrantyView {...useWaitingItems(props, applyWarranties)} />;
+  return useWaitingView(props, applyWarranties, WarrantyView);
 }
