@@ -18,7 +18,7 @@ import { bn, money, shortDate } from "@/lib/format";
 import { haptic } from "@/lib/haptic";
 import { runOrKeep } from "@/lib/offline-run";
 import type { TxRow } from "@/lib/queries";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { keepRunning } from "@/lib/running-trip";
 import { ME, MAX_PEOPLE, runningTrip, tripRows, tripSplit, tripSummary, type Trip } from "@/lib/trip";
 import { useIsOffline } from "@/lib/use-offline";
@@ -483,24 +483,19 @@ function TripSheet({ trip, today, onClose, onSaved }: { trip: Trip | null; today
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function TripClient(props: Props) {
-  useRememberScreen("trip", props);
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function TripClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen="trip" data={data} view={tripView} />;
+}
+const tripView = (props: Props, kept: boolean) => <TripShown props={props} kept={kept} />;
+
+/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
+function TripShown({ props, kept }: { props: Props; kept: boolean }) {
   const shown = useWaitingItems(props, applyTrips);
   // The trip on, as the server has it (with what waits here): new expenses on this phone follow it.
   const on = runningTrip(shown.trips);
   useEffect(() => {
-    if (!props.missing) keepRunning(on ? { id: on.id, name: on.name, tag: on.tag, start: on.start } : null);
-  }, [on, props.missing]);
+    if (!kept && !props.missing) keepRunning(on ? { id: on.id, name: on.name, tag: on.tag, start: on.start } : null);
+  }, [kept, on, props.missing]);
   return <TripView {...shown} />;
-}
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function TripRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="trip" fallback={children} view={(props: Props) => <TripShown {...props} />} />;
-}
-
-/** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
-function TripShown(props: Props) {
-  return <TripView {...useWaitingItems(props, applyTrips)} />;
 }

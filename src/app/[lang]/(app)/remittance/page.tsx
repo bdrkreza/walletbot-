@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { remittanceData } from "../screen-data";
-import RemittanceClient, { RemittanceRecall } from "./RemittanceClient";
+import RemittanceClient from "./RemittanceClient";
 
 export default function RemittancePage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <RemittanceRecall>
-            <PageSkeleton variant="remittance" />
-          </RemittanceRecall>
-        }
-      >
-        <Remittances />
+      <Suspense fallback={<PageSkeleton variant="remittance" />}>
+        <RemittanceClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Remittances() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <RemittanceClient {...await remittanceData(supabase)} />;
+  return remittanceData(supabase);
 }

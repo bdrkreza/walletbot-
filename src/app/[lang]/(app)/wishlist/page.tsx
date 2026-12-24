@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { wishlistData } from "../screen-data";
-import WishlistClient, { WishlistRecall } from "./WishlistClient";
+import WishlistClient from "./WishlistClient";
 
 export default function WishlistPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <WishlistRecall>
-            <PageSkeleton variant="wishlist" />
-          </WishlistRecall>
-        }
-      >
-        <Wishes />
+      <Suspense fallback={<PageSkeleton variant="wishlist" />}>
+        <WishlistClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Wishes() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <WishlistClient {...await wishlistData(supabase)} />;
+  return wishlistData(supabase);
 }

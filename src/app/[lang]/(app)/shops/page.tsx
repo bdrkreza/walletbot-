@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { shopsData } from "../screen-data";
-import ShopsClient, { ShopsRecall } from "./ShopsClient";
+import ShopsClient from "./ShopsClient";
 
 export default function ShopsPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <ShopsRecall>
-            <PageSkeleton variant="shops" />
-          </ShopsRecall>
-        }
-      >
-        <Shops />
+      <Suspense fallback={<PageSkeleton variant="shops" />}>
+        <ShopsClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Shops() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <ShopsClient {...await shopsData(supabase)} />;
+  return shopsData(supabase);
 }

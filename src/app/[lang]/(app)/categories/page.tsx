@@ -3,23 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { categoriesData } from "../screen-data";
-import CategoriesClient, { CategoriesRecall } from "./CategoriesClient";
+import CategoriesClient from "./CategoriesClient";
 
 export default function CategoriesPage() {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <CategoriesRecall>
-            <PageSkeleton variant="categories" />
-          </CategoriesRecall>
-        }>
-        <Categories />
+      <Suspense fallback={<PageSkeleton variant="categories" />}>
+        <CategoriesClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Categories() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <CategoriesClient {...await categoriesData(supabase)} />;
+  return categoriesData(supabase);
 }

@@ -3,23 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { goalsData } from "../screen-data";
-import GoalsClient, { GoalsRecall } from "./GoalsClient";
+import GoalsClient from "./GoalsClient";
 
 export default function GoalsPage() {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <GoalsRecall>
-            <PageSkeleton variant="goals" />
-          </GoalsRecall>
-        }>
-        <Goals />
+      <Suspense fallback={<PageSkeleton variant="goals" />}>
+        <GoalsClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Goals() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <GoalsClient {...await goalsData(supabase)} />;
+  return goalsData(supabase);
 }

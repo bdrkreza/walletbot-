@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Check, ChevronRight, Landmark, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -415,16 +415,11 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function EmiClient(props: import("react").ComponentProps<typeof EmiView>) {
-  useRememberScreen("emi", props);
-  return <EmiShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function EmiClient({ data }: { data: Promise<import("react").ComponentProps<typeof EmiView>> }) {
+  return <KeptScreen screen={"emi"} data={data} view={emiView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function EmiRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="emi" fallback={children} view={(props: import("react").ComponentProps<typeof EmiView>) => <EmiShown {...props} />} />;
-}
+const emiView = (props: import("react").ComponentProps<typeof EmiView>) => <EmiShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function EmiShown(props: import("react").ComponentProps<typeof EmiView>) {

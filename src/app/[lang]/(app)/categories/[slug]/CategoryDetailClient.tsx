@@ -1,6 +1,7 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { IncomeGate } from "@/components/PrivateIncome";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { useParams } from "next/navigation";
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Pencil, Receipt, Target } from "lucide-react";
 import Link from "next/link";
@@ -386,15 +387,13 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function CategoryDetailClient(props: import("react").ComponentProps<typeof CategoryDetailView>) {
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function CategoryDetailClient({ data }: { data: Promise<import("react").ComponentProps<typeof CategoryDetailView>> }) {
   const { slug } = useParams<{ slug: string }>();
-  useRememberScreen(`category:${slug}`, props);
-  return <CategoryDetailView {...props} />;
+  return <KeptScreen screen={`category:${slug}`} data={data} view={categoryDetailView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function CategoryDetailRecall({ children }: { children: import("react").ReactNode }) {
-  const { slug } = useParams<{ slug: string }>();
-  return <Recall screen={`category:${slug}`} fallback={children} view={(props: import("react").ComponentProps<typeof CategoryDetailView>) => <CategoryDetailView {...props} />} />;
-}
+const categoryDetailView = (props: import("react").ComponentProps<typeof CategoryDetailView>) => {
+  const detail = <CategoryDetailView key={props.month ?? "now"} {...props} />;
+  // An income category is income from top to bottom: with "আয় গোপন" on it is asked for first.
+  return props.kind === "income" ? <IncomeGate>{detail}</IncomeGate> : detail;
+};

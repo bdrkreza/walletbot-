@@ -33,7 +33,7 @@ import { haptic } from "@/lib/haptic";
 import type { Lang, T } from "@/lib/i18n";
 import { runOrKeep } from "@/lib/offline-run";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { applyChallenges } from "@/lib/waiting-apply";
 import type { ChallengeInput } from "./actions";
 
@@ -520,16 +520,11 @@ function ChallengeSheet({ from, today, onClose, onSaved }: { from: Challenge | P
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function ChallengesClient(props: import("react").ComponentProps<typeof ChallengesView>) {
-  useRememberScreen("challenges", props);
-  return <ChallengesShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function ChallengesClient({ data }: { data: Promise<import("react").ComponentProps<typeof ChallengesView>> }) {
+  return <KeptScreen screen={"challenges"} data={data} view={challengesView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function ChallengesRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="challenges" fallback={children} view={(props: import("react").ComponentProps<typeof ChallengesView>) => <ChallengesShown {...props} />} />;
-}
+const challengesView = (props: import("react").ComponentProps<typeof ChallengesView>) => <ChallengesShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function ChallengesShown(props: import("react").ComponentProps<typeof ChallengesView>) {

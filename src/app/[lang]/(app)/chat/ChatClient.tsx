@@ -16,7 +16,7 @@ import { shrinkPhoto } from "@/lib/image";
 import type { ParsedEntry } from "@/lib/parse";
 import type { HistoryMsg } from "@/lib/queries";
 import { takePendingMessage } from "@/lib/speech";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { useIsOffline } from "@/lib/use-offline";
 import { useSpeech } from "@/lib/useSpeech";
 import { walletLabel, walletMeta } from "@/lib/wallets";
@@ -1360,13 +1360,8 @@ function ChatView({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function ChatClient(props: import("react").ComponentProps<typeof ChatView>) {
-  useRememberScreen("chat", props);
-  return <ChatView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function ChatClient({ data }: { data: Promise<import("react").ComponentProps<typeof ChatView>> }) {
+  return <KeptScreen screen={"chat"} data={data} view={chatView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function ChatRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="chat" fallback={children} view={(props: import("react").ComponentProps<typeof ChatView>) => <ChatView {...props} kept />} />;
-}
+const chatView = (props: import("react").ComponentProps<typeof ChatView>, kept: boolean) => <ChatView {...props} kept={kept} />;

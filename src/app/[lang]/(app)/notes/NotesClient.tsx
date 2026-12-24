@@ -27,12 +27,12 @@ import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, 
 import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { FloatCard, Sheet } from "@/components/Sheet";
-import { bn, shortDate, taka } from "@/lib/format";
+import { bn, dateFormat, shortDate, taka } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { markSent, ownNotes, putNote, readOutbox, serverOutbox, subscribeOutbox, takeNote, type OutboxItem } from "@/lib/note-outbox";
 import { useIsOffline } from "@/lib/use-offline";
 import { sessionUserId } from "@/lib/offline-queue";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { radioKeys } from "@/lib/radio-keys";
 import { deleteForever, deleteNote, markNoteDone, removeFolder, renameFolder, restoreNote, saveNote, setFolderColor } from "./actions";
 import { focusField, focusOnOpen } from "@/lib/focus";
@@ -74,14 +74,14 @@ function daysLeft(deletedAt: string, today: string) {
 }
 const FOLDER_MAX = 40;
 
-const dhakaDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+const dhakaDay = (iso: string) => dateFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date(iso));
 const cleanName = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, FOLDER_MAX);
 
 /** "২:৫৭ AM" for today, "১২ ডিসে" before; as the phone's notes app shows it. */
 function when(iso: string, today: string, lang: Lang) {
   const day = dhakaDay(iso);
   if (day === today) {
-    return new Date(iso).toLocaleTimeString(lang === "en" ? "en-US" : "bn-BD", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
+    return dateFormat(lang === "en" ? "en-US" : "bn-BD", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso));
   }
   return shortDate(day, lang) + (day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${bn(Number(day.slice(0, 4)), lang).replace(/,/g, "")}`);
 }
@@ -1600,13 +1600,8 @@ function NoteEditor({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function NotesClient(props: import("react").ComponentProps<typeof NotesView>) {
-  useRememberScreen("notes", props);
-  return <NotesView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function NotesClient({ data }: { data: Promise<import("react").ComponentProps<typeof NotesView>> }) {
+  return <KeptScreen screen={"notes"} data={data} view={notesView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function NotesRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="notes" fallback={children} view={(props: import("react").ComponentProps<typeof NotesView>) => <NotesView {...props} />} />;
-}
+const notesView = (props: import("react").ComponentProps<typeof NotesView>) => <NotesView {...props} />;

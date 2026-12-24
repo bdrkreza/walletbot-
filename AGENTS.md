@@ -344,13 +344,16 @@ migration has run, as `queries.ts` does for optional columns.
   becomes an ordinary waiting item (`unlive`). A screen visited in the last 3 minutes opens from
   the client cache (`staleTimes.dynamic`), and `PageSkeleton` fades in only after 450 ms
   (`.skeleton-late`). Background refreshes say nothing on screen.
-  The main screens remember what they last showed (`lib/remembered-screens.tsx`): each client
-  file's default export wraps its view with `useRememberScreen`, and exports a `…Recall` that the
-  page's `<Suspense fallback>` puts around its `PageSkeleton`, so the screen is drawn at once from
-  the kept props and the fresh ones replace them. Only a screen's plain view (no query) is kept,
+  The main screens remember what they last showed (`lib/remembered-screens.tsx`): each
+  page hands its client file the figures unawaited (`<XClient data={figures()} />`, `figures` an async
+  function returning the props, inside `<Suspense fallback={<PageSkeleton …/>}>`), and the client's
+  default export draws them through `KeptScreen` with a view function made once in the file (not
+  in render), so the screen is drawn at once from the kept props and the fresh ones replace them in the
+  same place (React changes only what differs, nothing is built twice). Only a screen's plain view (no query) is kept,
   per account, wiped on logout and on the login page. A new main screen does the same.
   A screen that does something once when it opens (the chat sends a message handed over to it, notes
-  sends those written offline) takes `kept`, set on the kept view, and leaves that to the fresh one.
+  sends those written offline) takes `kept`, the view function's second argument, and leaves that to
+  the fresh one.
   Home is fetched during the login's welcome (`handHome` in the login page, `homeData`), so it opens drawn.
   So the first visit after login doesn't load either, `components/WarmScreens.tsx` asks
   `/api/warm` once per visit, when idle, for the screens not kept yet, and keeps them

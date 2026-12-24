@@ -31,7 +31,7 @@ import { focusOnOpen } from "@/lib/focus";
 import { bn, money, monthLabel, shiftMonth, shortDate, shortMonth, taka } from "@/lib/format";
 import { runOrKeep } from "@/lib/offline-run";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { shareText } from "@/lib/share";
 import { applyBusiness } from "@/lib/waiting-apply";
 
@@ -515,16 +515,11 @@ function BizSheet({
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function BusinessClient(props: Props) {
-  useRememberScreen("business", props);
-  return <BusinessShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function BusinessClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen={"business"} data={data} view={businessView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function BusinessRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="business" fallback={children} view={(props: Props) => <BusinessShown {...props} />} />;
-}
+const businessView = (props: Props) => <BusinessShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function BusinessShown(props: Props) {

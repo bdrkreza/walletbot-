@@ -15,7 +15,7 @@ import { bn, money, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import { runOrKeep } from "@/lib/offline-run";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { applyWarranties } from "@/lib/waiting-apply";
 import { LENGTHS, MAX_MONTHS, warrantyOrder, warrantyView, type Warranty, type WarrantyState } from "@/lib/warranty";
 
@@ -309,17 +309,14 @@ function WarrantySheet({ item, prefill, today, onClose, onSaved }: { item: Warra
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function WarrantyClient({ prefill, ...props }: import("react").ComponentProps<typeof WarrantyView>) {
-  // What an entry handed over is not kept: only the list is.
-  useRememberScreen("warranty", props);
-  return <WarrantyShown {...props} prefill={prefill} />;
+/**
+ * The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens).
+ * What an entry hands over comes with an address of its own, and such a view is never kept.
+ */
+export default function WarrantyClient({ data }: { data: Promise<import("react").ComponentProps<typeof WarrantyView>> }) {
+  return <KeptScreen screen="warranty" data={data} view={warrantyScreen} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function WarrantyRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="warranty" fallback={children} view={(props: import("react").ComponentProps<typeof WarrantyView>) => <WarrantyShown {...props} />} />;
-}
+const warrantyScreen = (props: import("react").ComponentProps<typeof WarrantyView>) => <WarrantyShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function WarrantyShown(props: import("react").ComponentProps<typeof WarrantyView>) {

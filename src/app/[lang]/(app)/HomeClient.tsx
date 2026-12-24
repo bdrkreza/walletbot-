@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import {
   AlarmClock,
   AlertTriangle,
@@ -1322,22 +1322,17 @@ function SpentTile({ label, value, href }: { label: string; value: string; href:
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function HomeClient(props: import("react").ComponentProps<typeof HomeView>) {
-  useRememberScreen("home", props);
-  // The trip on, as the server has it: this phone marks new expenses with its tag (lib/running-trip).
-  useEffect(() => {
-    if (props.trip !== undefined) keepRunning(props.trip);
-  }, [props.trip]);
-  return <HomeShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function HomeClient({ data }: { data: Promise<import("react").ComponentProps<typeof HomeView>> }) {
+  return <KeptScreen screen="home" data={data} view={homeView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function HomeRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="home" fallback={children} view={(props: import("react").ComponentProps<typeof HomeView>) => <HomeShown {...props} />} />;
-}
+const homeView = (props: import("react").ComponentProps<typeof HomeView>, kept: boolean) => <HomeShown key={props.month ?? "now"} props={props} kept={kept} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
-function HomeShown(props: import("react").ComponentProps<typeof HomeView>) {
+function HomeShown({ props, kept }: { props: import("react").ComponentProps<typeof HomeView>; kept: boolean }) {
+  // The trip on, as the server has it: this phone marks new expenses with its tag (lib/running-trip).
+  useEffect(() => {
+    if (!kept && props.trip !== undefined) keepRunning(props.trip);
+  }, [kept, props.trip]);
   return <HomeView {...useWaitingItems(props, applyHome)} />;
 }

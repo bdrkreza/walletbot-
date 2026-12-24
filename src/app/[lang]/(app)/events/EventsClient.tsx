@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarHeart, Hash, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -303,16 +303,11 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function EventsClient(props: import("react").ComponentProps<typeof EventsView>) {
-  useRememberScreen("events", props);
-  return <EventsShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function EventsClient({ data }: { data: Promise<import("react").ComponentProps<typeof EventsView>> }) {
+  return <KeptScreen screen={"events"} data={data} view={eventsView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function EventsRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="events" fallback={children} view={(props: import("react").ComponentProps<typeof EventsView>) => <EventsShown {...props} />} />;
-}
+const eventsView = (props: import("react").ComponentProps<typeof EventsView>) => <EventsShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function EventsShown(props: import("react").ComponentProps<typeof EventsView>) {

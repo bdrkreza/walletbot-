@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { powerData } from "../screen-data";
-import PowerClient, { PowerRecall } from "./PowerClient";
+import PowerClient from "./PowerClient";
 
 export default function PowerPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <PowerRecall>
-            <PageSkeleton variant="power" />
-          </PowerRecall>
-        }
-      >
-        <Power />
+      <Suspense fallback={<PageSkeleton variant="power" />}>
+        <PowerClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Power() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <PowerClient {...await powerData(supabase)} />;
+  return powerData(supabase);
 }

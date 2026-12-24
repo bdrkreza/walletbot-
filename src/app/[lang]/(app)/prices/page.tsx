@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { pricesData } from "../screen-data";
-import PricesClient, { PricesRecall } from "./PricesClient";
+import PricesClient from "./PricesClient";
 
 export default function PricesPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <PricesRecall>
-            <PageSkeleton variant="prices" />
-          </PricesRecall>
-        }
-      >
-        <Prices />
+      <Suspense fallback={<PageSkeleton variant="prices" />}>
+        <PricesClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Prices() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <PricesClient {...await pricesData(supabase)} />;
+  return pricesData(supabase);
 }

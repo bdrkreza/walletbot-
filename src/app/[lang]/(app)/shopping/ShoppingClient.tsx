@@ -17,7 +17,7 @@ import { enqueue } from "@/lib/offline-queue";
 import { runOrKeep } from "@/lib/offline-run";
 import { unitLabel } from "@/lib/prices";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { shareText } from "@/lib/share";
 import { estimate, listEstimate, listText, parseItem, suggestions, type ShoppingItem, type UnitPrice } from "@/lib/shopping";
 import { applyShopping } from "@/lib/waiting-apply";
@@ -472,16 +472,11 @@ function EditSheet({ item, onClose, onSaved }: { item: ShoppingItem; onClose: ()
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function ShoppingClient(props: import("react").ComponentProps<typeof ShoppingView>) {
-  useRememberScreen("shopping", props);
-  return <ShoppingShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function ShoppingClient({ data }: { data: Promise<import("react").ComponentProps<typeof ShoppingView>> }) {
+  return <KeptScreen screen={"shopping"} data={data} view={shoppingView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function ShoppingRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="shopping" fallback={children} view={(props: import("react").ComponentProps<typeof ShoppingView>) => <ShoppingShown {...props} />} />;
-}
+const shoppingView = (props: import("react").ComponentProps<typeof ShoppingView>) => <ShoppingShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function ShoppingShown(props: import("react").ComponentProps<typeof ShoppingView>) {

@@ -10,7 +10,7 @@ import { nameIn } from "@/lib/categories";
 import { bn, money, monthLabel } from "@/lib/format";
 import type { Lang, T } from "@/lib/i18n";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { SALARY_CATEGORY } from "@/lib/salary";
 import { isPayer, NOT_TAXED_AT_FIRST, PAYERS, rulesFor, taxFor, wholeYear, type Payer } from "@/lib/tax";
 
@@ -336,13 +336,8 @@ function AmountRow({ id, label, value, onChange }: { id: string; label: string; 
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function TaxClient(props: import("react").ComponentProps<typeof TaxView>) {
-  useRememberScreen("tax", props);
-  return <TaxView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function TaxClient({ data }: { data: Promise<import("react").ComponentProps<typeof TaxView>> }) {
+  return <KeptScreen screen={"tax"} data={data} view={taxView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function TaxRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="tax" fallback={children} view={(props: import("react").ComponentProps<typeof TaxView>) => <TaxView {...props} />} />;
-}
+const taxView = (props: import("react").ComponentProps<typeof TaxView>) => <TaxView {...props} />;

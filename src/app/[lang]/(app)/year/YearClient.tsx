@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -266,13 +266,8 @@ function YearView({ year, thisYear, rows: serverRows }: { year: number; thisYear
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function YearClient(props: import("react").ComponentProps<typeof YearView>) {
-  useRememberScreen("year", props);
-  return <YearView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function YearClient({ data }: { data: Promise<import("react").ComponentProps<typeof YearView>> }) {
+  return <KeptScreen screen={"year"} data={data} view={yearView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function YearRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="year" fallback={children} view={(props: import("react").ComponentProps<typeof YearView>) => <YearView {...props} />} />;
-}
+const yearView = (props: import("react").ComponentProps<typeof YearView>) => <YearView key={props.year} {...props} />;

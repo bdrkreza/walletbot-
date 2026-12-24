@@ -5,9 +5,29 @@ const TZ = "Asia/Dhaka";
 /** Locale for Intl formatting: Bangla digits and names, or English. */
 const locale = (lang: Lang) => (lang === "en" ? "en-IN" : "bn-BD");
 
+/**
+ * Making a formatter is slow, using one is fast, and a screen shows hundreds of amounts and
+ * dates: `toLocaleString` makes a new one every time, which on a phone cost a tab switch some
+ * 60 ms. So each is made once, the first time it is needed, and kept.
+ */
+const formatters = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+export function numberFormat(locale: string, options: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
+  const key = `n ${locale} ${JSON.stringify(options)}`;
+  let f = formatters.get(key) as Intl.NumberFormat | undefined;
+  if (!f) formatters.set(key, (f = new Intl.NumberFormat(locale, options)));
+  return f;
+}
+export function dateFormat(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {
+  const key = `d ${locale} ${JSON.stringify(options)}`;
+  let f = formatters.get(key) as Intl.DateTimeFormat | undefined;
+  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(locale, options)));
+  return f;
+}
+
+const BN_NUM = { bn: null as Intl.NumberFormat | null, en: null as Intl.NumberFormat | null };
 /** A number in the page's language: Bangla digits, or Latin with Indian grouping. */
 export const bn = (n: number, lang: Lang = "bn") =>
-  n.toLocaleString(locale(lang), { maximumFractionDigits: 2 });
+  (BN_NUM[lang === "en" ? "en" : "bn"] ??= new Intl.NumberFormat(locale(lang), { maximumFractionDigits: 2 })).format(n);
 
 export const taka = (n: number, lang: Lang = "bn") => `৳ ${bn(n, lang)}`;
 
@@ -15,8 +35,9 @@ export const taka = (n: number, lang: Lang = "bn") => `৳ ${bn(n, lang)}`;
  * Card amounts in the app's look: Latin digits, Indian grouping, e.g. "৳ 12,500". Paisa show
  * when there are any ("৳ 10.5"), so the amounts in a list add up to the total shown under them.
  */
+let MONEY: Intl.NumberFormat | null = null;
 export const money = (n: number) =>
-  `${n < 0 ? "-" : ""}৳ ${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  `${n < 0 ? "-" : ""}৳ ${(MONEY ??= new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 })).format(Math.abs(n))}`;
 
 const SHORT_MONTHS = ["জানু", "ফেব্রু", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
 const SHORT_MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -31,8 +52,7 @@ export const shortMonth = (month: string, lang: Lang = "bn") =>
   `${shortMonths(lang)[Number(month.slice(5, 7)) - 1]} '${bn(Number(month.slice(2, 4)), lang)}`.replace(/,/g, "");
 
 /** Today as YYYY-MM-DD in Dhaka time. */
-export const todayDhaka = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+export const todayDhaka = () => dateFormat("en-CA", { timeZone: TZ }).format(new Date());
 
 /** Current month as YYYY-MM in Dhaka time. */
 export const currentMonth = () => todayDhaka().slice(0, 7);
@@ -66,11 +86,7 @@ export function monthEnd(month: string) {
 }
 
 export function monthLabel(month: string, lang: Lang = "bn") {
-  return new Date(`${month}-01T12:00:00Z`).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return dateFormat(lang === "en" ? "en-GB" : "bn-BD", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T12:00:00Z`));
 }
 
 export function dayLabel(date: string, lang: Lang = "bn") {
@@ -79,12 +95,9 @@ export function dayLabel(date: string, lang: Lang = "bn") {
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
   if (date === today) return lang === "en" ? "Today" : "আজ";
   if (date === yesterday.toISOString().slice(0, 10)) return lang === "en" ? "Yesterday" : "গতকাল";
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD", {
-    day: "numeric",
-    month: "long",
-    weekday: "long",
-    timeZone: "UTC",
-  });
+  return dateFormat(lang === "en" ? "en-GB" : "bn-BD", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
 }
 
 const WEEKDAYS: Record<string, string> = {
@@ -101,14 +114,9 @@ const MONTHS = ["জানুয়ারি", "ফেব্রুয়ার�
 /** "রবিবার, ৭ ডিসেম্বর" (or "Sunday, 7 December") for a YYYY-MM-DD date. */
 export function weekdayLine(date: string, lang: Lang = "bn") {
   if (lang === "en") {
-    return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    });
+    return dateFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
   }
-  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(
+  const weekday = dateFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(
     new Date(`${date}T12:00:00Z`),
   );
   const [, m, d] = date.split("-").map(Number);

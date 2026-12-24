@@ -4,25 +4,20 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { getLang } from "@/lib/i18n-server";
 import { voiceData } from "../screen-data";
-import VoiceClient, { VoiceRecall } from "./VoiceClient";
+import VoiceClient from "./VoiceClient";
 
 export default function VoicePage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <VoiceRecall>
-            <PageSkeleton variant="voice" />
-          </VoiceRecall>
-        }
-      >
-        <Voice />
+      <Suspense fallback={<PageSkeleton variant="voice" />}>
+        <VoiceClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Voice() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <VoiceClient {...await voiceData(supabase, await getLang())} />;
+  return voiceData(supabase, await getLang());
 }

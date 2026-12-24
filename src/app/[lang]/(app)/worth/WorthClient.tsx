@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Coins, HandCoins, Landmark, MapPinned, Package, Pencil, PiggyBank, Plus, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -296,16 +296,11 @@ function AssetSheet({ asset, rates, onClose, onSaved }: { asset: Asset | null; r
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function WorthClient(props: import("react").ComponentProps<typeof WorthView>) {
-  useRememberScreen("worth", props);
-  return <WorthShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function WorthClient({ data }: { data: Promise<import("react").ComponentProps<typeof WorthView>> }) {
+  return <KeptScreen screen={"worth"} data={data} view={worthView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function WorthRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="worth" fallback={children} view={(props: import("react").ComponentProps<typeof WorthView>) => <WorthShown {...props} />} />;
-}
+const worthView = (props: import("react").ComponentProps<typeof WorthView>) => <WorthShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function WorthShown(props: import("react").ComponentProps<typeof WorthView>) {

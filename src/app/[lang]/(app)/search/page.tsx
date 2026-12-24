@@ -3,7 +3,7 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { isDate, monthRange, todayDhaka } from "@/lib/format";
 import { getTransactionsBetween, getTransfersBetween } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
-import SearchClient, { SearchRecall } from "./SearchClient";
+import SearchClient from "./SearchClient";
 
 type Params = Promise<Record<string, string | undefined>>;
 
@@ -18,17 +18,14 @@ const addDays = (date: string, n: number) => {
 
 export default function SearchPage({ searchParams }: { searchParams: Params }) {
   return (
-    <Suspense fallback={
-          <SearchRecall>
-            <PageSkeleton variant="search" />
-          </SearchRecall>
-        }>
-      <Search searchParams={searchParams} />
+    <Suspense fallback={<PageSkeleton variant="search" />}>
+      <SearchClient data={figures({ searchParams })} />
     </Suspense>
   );
 }
 
-async function Search({ searchParams }: { searchParams: Params }) {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures({ searchParams }: { searchParams: Params }) {
   const params = await searchParams;
   // createClient() marks the rest as request-time work; the clock must be read after it.
   const supabase = await createClient();
@@ -43,5 +40,5 @@ async function Search({ searchParams }: { searchParams: Params }) {
     getTransactionsBetween(supabase, from, addDays(to, 1)),
     getTransfersBetween(supabase, from, addDays(to, 1)),
   ]);
-  return <SearchClient key={`${from}:${to}`} rows={rows} transfers={transfers} from={from} to={to} today={today} />;
+  return { rows, transfers, from, to, today };
 }

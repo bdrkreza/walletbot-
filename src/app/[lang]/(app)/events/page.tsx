@@ -3,23 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { eventsData } from "../screen-data";
-import EventsClient, { EventsRecall } from "./EventsClient";
+import EventsClient from "./EventsClient";
 
 export default function EventsPage() {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <EventsRecall>
-            <PageSkeleton variant="events" />
-          </EventsRecall>
-        }>
-        <Events />
+      <Suspense fallback={<PageSkeleton variant="events" />}>
+        <EventsClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Events() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <EventsClient {...await eventsData(supabase)} />;
+  return eventsData(supabase);
 }

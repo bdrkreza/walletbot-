@@ -3,25 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { depositsData } from "../screen-data";
-import DepositsClient, { DepositsRecall } from "./DepositsClient";
+import DepositsClient from "./DepositsClient";
 
 export default function DepositsPage() {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <DepositsRecall>
-            <PageSkeleton variant="deposits" />
-          </DepositsRecall>
-        }
-      >
-        <Deposits />
+      <Suspense fallback={<PageSkeleton variant="deposits" />}>
+        <DepositsClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Deposits() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <DepositsClient {...await depositsData(supabase)} />;
+  return depositsData(supabase);
 }

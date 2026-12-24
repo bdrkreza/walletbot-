@@ -4,7 +4,7 @@ import PageSkeleton from "@/components/PageSkeleton";
 import { isDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { warrantyData } from "../screen-data";
-import WarrantyClient, { WarrantyRecall, type WarrantyPrefill } from "./WarrantyClient";
+import WarrantyClient, { type WarrantyPrefill } from "./WarrantyClient";
 
 type Params = Promise<{ name?: string; on?: string; amount?: string; tx?: string }>;
 
@@ -13,14 +13,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function WarrantyPage({ searchParams }: { searchParams: Params }) {
   return (
     <PageTransition>
-      <Suspense
-        fallback={
-          <WarrantyRecall>
-            <PageSkeleton variant="warranty" />
-          </WarrantyRecall>
-        }
-      >
-        <Warranties searchParams={searchParams} />
+      <Suspense fallback={<PageSkeleton variant="warranty" />}>
+        <WarrantyClient data={figures({ searchParams })} />
       </Suspense>
     </PageTransition>
   );
@@ -41,10 +35,11 @@ function prefillFrom(q: Awaited<Params>): WarrantyPrefill | null {
   };
 }
 
-async function Warranties({ searchParams }: { searchParams: Params }) {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures({ searchParams }: { searchParams: Params }) {
   const supabase = await createClient();
   const [props, q] = await Promise.all([warrantyData(supabase), searchParams]);
   const prefill = prefillFrom(q);
   if (prefill && !prefill.bought) prefill.bought = props.today;
-  return <WarrantyClient {...props} prefill={prefill} />;
+  return { ...props, prefill };
 }

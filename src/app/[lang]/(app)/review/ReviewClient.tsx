@@ -14,7 +14,7 @@ import { haptic } from "@/lib/haptic";
 import type { TxRow } from "@/lib/queries";
 import { shareFile } from "@/lib/share";
 import { useLocalRange } from "@/lib/use-local-entries";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { yearReview, type YearReview } from "@/lib/year-review";
 
 const WEEKDAYS = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
@@ -116,16 +116,11 @@ async function drawPicture(lines: { label: string; value: string }[], title: str
 }
 
 /** The year told card by card (lib/year-review), with a picture of it to send at the end. */
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function ReviewClient(props: Props) {
-  useRememberScreen("review", props);
-  return <ReviewView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function ReviewClient({ data }: { data: Promise<Props> }) {
+  return <KeptScreen screen={"review"} data={data} view={reviewView} />;
 }
-
-/** In place of the loading shape: the story as it was last shown, until the fresh one is in. */
-export function ReviewRecall({ children }: { children: ReactNode }) {
-  return <Recall screen="review" fallback={children} view={(props: Props) => <ReviewView {...props} />} />;
-}
+const reviewView = (props: Props) => <ReviewView key={props.year} {...props} />;
 
 function ReviewView({ year, today, rows: serverRows, since, before }: Props) {
   const from = `${year}-01-01`;

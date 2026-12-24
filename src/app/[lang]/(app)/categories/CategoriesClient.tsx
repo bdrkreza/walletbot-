@@ -1,6 +1,6 @@
 "use client";
 
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { onlineOnly } from "@/lib/offline-run";
 import { Eye, Plus, Search, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
@@ -252,13 +252,8 @@ function NewCategoryFab({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function CategoriesClient(props: import("react").ComponentProps<typeof CategoriesView>) {
-  useRememberScreen("categories", props);
-  return <CategoriesView {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function CategoriesClient({ data }: { data: Promise<import("react").ComponentProps<typeof CategoriesView>> }) {
+  return <KeptScreen screen={"categories"} data={data} view={categoriesView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function CategoriesRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen={"categories"} fallback={children} view={(props: import("react").ComponentProps<typeof CategoriesView>) => <CategoriesView {...props} />} />;
-}
+const categoriesView = (props: import("react").ComponentProps<typeof CategoriesView>) => <CategoriesView {...props} />;

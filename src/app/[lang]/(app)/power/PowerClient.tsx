@@ -14,7 +14,7 @@ import type { T } from "@/lib/i18n";
 import { runOrKeep } from "@/lib/offline-run";
 import { billFor, LIFELINE, monthUse, SETUP, TARIFF, TARIFF_FROM, unitsFor, type Bill, type PowerSetup, type Reading } from "@/lib/power";
 import { radioKeys } from "@/lib/radio-keys";
-import { Recall, useRememberScreen } from "@/lib/remembered-screens";
+import { KeptScreen } from "@/lib/remembered-screens";
 import { applyPower } from "@/lib/waiting-apply";
 
 const CARD = "card-shadow overflow-hidden rounded-3xl border border-slate-900/6 bg-white";
@@ -388,16 +388,11 @@ function SetupSheet({ setup, onClose }: { setup: PowerSetup; onClose: () => void
   );
 }
 
-/** The screen, keeping what it shows so it opens at once next time (lib/remembered-screens). */
-export default function PowerClient(props: import("react").ComponentProps<typeof PowerView>) {
-  useRememberScreen("power", props);
-  return <PowerShown {...props} />;
+/** The screen, drawn at once from what it showed last time and then fresh (lib/remembered-screens). */
+export default function PowerClient({ data }: { data: Promise<import("react").ComponentProps<typeof PowerView>> }) {
+  return <KeptScreen screen={"power"} data={data} view={powerView} />;
 }
-
-/** In place of the loading shape: this screen as it was last shown, until the fresh one is in. */
-export function PowerRecall({ children }: { children: import("react").ReactNode }) {
-  return <Recall screen="power" fallback={children} view={(props: import("react").ComponentProps<typeof PowerView>) => <PowerShown {...props} />} />;
-}
+const powerView = (props: import("react").ComponentProps<typeof PowerView>) => <PowerShown {...props} />;
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function PowerShown(props: import("react").ComponentProps<typeof PowerView>) {

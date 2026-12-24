@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { use, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /**
  * Each main screen remembers what it last showed (its props from the server), on this phone, so
@@ -92,34 +92,58 @@ export function forgetScreens() {
   }
 }
 
-/** Called by a screen with the props it was given: kept when it is the screen's plain view. */
-export function useRememberScreen(screen: string, props: object) {
+const nothing = () => () => {};
+
+/** A promise from the server (React's own): its status says whether the figures are in already. */
+type Delivered<P> = Promise<P> & { status?: string };
+/** Statuses of React's server promises that are not in yet: anything else reads without waiting. */
+const WAITING = new Set(["pending", "blocked", "halted"]);
+
+/**
+ * A main screen drawn from its figures as the server sends them (`data`, not awaited): while they
+ * are on the way, from what was kept last time, and then the fresh ones in the same place. In the
+ * same place matters: drawn in the loading shape's stead, as it was before, the kept screen was thrown away
+ * and the whole screen built again when the fresh one came, some 900 things twice on every tab
+ * switch; here React changes only what differs. Nothing kept: it waits as before, the page's
+ * Suspense showing the loading shape. `view` must be one function for good (not made in render),
+ * so a screen kept alive but hidden is not drawn again when the address changes.
+ */
+export function KeptScreen<P extends object>({ screen, data, view }: { screen: string; data: Promise<P>; view: (props: P, kept: boolean) => ReactNode }) {
   const plain = useSearchParams().size === 0;
+  const kept = useSyncExternalStore(nothing, () => (plain ? (recall(screen) as P | null) : null), () => null);
+  // The figures last shown, and the promise they came from.
+  const [shown, setShown] = useState<{ data: Promise<P>; props?: P; failed?: boolean } | null>(null);
+  const status = (data as Delivered<P>).status;
+  const ready = typeof status === "string" && !WAITING.has(status);
   useEffect(() => {
-    if (!plain) return;
+    if (ready) return;
+    let live = true;
+    data.then(
+      (props) => live && setShown({ data, props }),
+      // Read again below, so the error screen shows as it would have.
+      () => live && setShown({ data, failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [data, ready]);
+
+  let props: P;
+  let fromKept = false;
+  if (shown?.data === data && shown.props) props = shown.props;
+  else if (ready || (shown?.data === data && shown.failed) || (!shown?.props && !kept)) props = use(data);
+  else if (shown?.props) props = shown.props;
+  else {
+    props = kept!;
+    fromKept = true;
+  }
+
+  useEffect(() => {
+    if (fromKept || !plain) return;
     // After the screen is drawn, so keeping it never slows that.
     const id = setTimeout(() => remember(screen, props), 300);
     return () => clearTimeout(id);
-  }, [screen, props, plain]);
-}
+  }, [screen, props, fromKept, plain]);
 
-const nothing = () => () => {};
-
-/**
- * In place of a screen's loading shape: the screen as it was last shown, when it was kept, else
- * the loading shape (`fallback`). `view` draws the screen from the kept props.
- */
-export function Recall<P>({ screen, fallback, view }: { screen: string; fallback: ReactNode; view: (props: P) => ReactNode }) {
-  return (
-    <Suspense fallback={fallback}>
-      <Recalled screen={screen} fallback={fallback} view={view} />
-    </Suspense>
-  );
-}
-
-function Recalled<P>({ screen, fallback, view }: { screen: string; fallback: ReactNode; view: (props: P) => ReactNode }) {
-  const plain = useSearchParams().size === 0;
-  // Read on the phone only: the server (and the first paint of a fresh load) shows the shape.
-  const kept = useSyncExternalStore(nothing, () => (plain ? recall(screen) : null), () => null);
-  return kept ? view(kept as P) : fallback;
+  return useMemo(() => view(props, fromKept), [view, props, fromKept]);
 }

@@ -3,23 +3,20 @@ import { Suspense } from "react";
 import PageSkeleton from "@/components/PageSkeleton";
 import { createClient } from "@/lib/supabase/server";
 import { emiData } from "../screen-data";
-import EmiClient, { EmiRecall } from "./EmiClient";
+import EmiClient from "./EmiClient";
 
 export default function EmiPage() {
   return (
     <PageTransition>
-      <Suspense fallback={
-          <EmiRecall>
-            <PageSkeleton variant="emi" />
-          </EmiRecall>
-        }>
-        <Emi />
+      <Suspense fallback={<PageSkeleton variant="emi" />}>
+        <EmiClient data={figures()} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Emi() {
+/** The screen's figures, handed over unawaited: the screen draws what it kept until they come. */
+async function figures() {
   const supabase = await createClient();
-  return <EmiClient {...await emiData(supabase)} />;
+  return emiData(supabase);
 }
