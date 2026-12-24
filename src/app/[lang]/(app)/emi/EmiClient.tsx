@@ -17,7 +17,7 @@ import { isFinished, nextDue, remaining, type Installment } from "@/lib/installm
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyInstallments } from "@/lib/waiting-apply";
 
 function EmiView({ items, missing, today }: { items: Installment[]; missing: boolean; today: string }) {
@@ -423,5 +423,5 @@ const emiView = (props: import("react").ComponentProps<typeof EmiView>) => <EmiS
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function EmiShown(props: import("react").ComponentProps<typeof EmiView>) {
-  return <EmiView {...useWaitingItems(props, applyInstallments)} />;
+  return useWaitingView(props, applyInstallments, EmiView);
 }

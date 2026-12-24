@@ -93,7 +93,7 @@ import YearStoryCard from "@/components/YearStoryCard";
 import { keepRunning, useRunningTrip } from "@/lib/running-trip";
 import type { RunningTrip } from "@/lib/trip";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyHome } from "@/lib/waiting-apply";
 import { runInMonth } from "@/lib/challenges";
 
@@ -1345,5 +1345,5 @@ function HomeShown({ props, kept }: { props: import("react").ComponentProps<type
   useEffect(() => {
     if (!kept && props.trip !== undefined) keepRunning(props.trip);
   }, [kept, props.trip]);
-  return <HomeView {...useWaitingItems(props, applyHome)} />;
+  return useWaitingView(props, applyHome, HomeView);
 }

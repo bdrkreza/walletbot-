@@ -17,7 +17,7 @@ import { usePendingRows } from "@/components/use-pending-rows";
 import { bn, money, shortDate } from "@/lib/format";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyEvents } from "@/lib/waiting-apply";
 
 export interface EventView extends EventBudget {
@@ -311,5 +311,5 @@ const eventsView = (props: import("react").ComponentProps<typeof EventsView>) =>
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function EventsShown(props: import("react").ComponentProps<typeof EventsView>) {
-  return <EventsView {...useWaitingItems(props, applyEvents)} />;
+  return useWaitingView(props, applyEvents, EventsView);
 }

@@ -20,7 +20,7 @@ import { salaryDate } from "@/lib/salary";
 import { walletLabel, walletMeta, type WalletId } from "@/lib/wallets";
 import { runOrKeep } from "@/lib/offline-run";
 import { focusOnOpen } from "@/lib/focus";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyRecurring } from "@/lib/waiting-apply";
 import type { Repeat } from "@/lib/repeats";
 import RepeatFinder from "./RepeatFinder";
@@ -373,5 +373,5 @@ const recurringView = (props: import("react").ComponentProps<typeof RecurringVie
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function RecurringShown(props: import("react").ComponentProps<typeof RecurringView>) {
-  return <RecurringView {...useWaitingItems(props, applyRecurring)} />;
+  return useWaitingView(props, applyRecurring, RecurringView);
 }

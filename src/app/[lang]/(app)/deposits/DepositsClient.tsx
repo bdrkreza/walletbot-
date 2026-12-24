@@ -7,7 +7,7 @@ import { useAppUI } from "@/components/AppUI";
 import { useLang, useT } from "@/components/LangProvider";
 import { Sheet } from "@/components/Sheet";
 import SwipeRow from "@/components/SwipeRow";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { parseAmountInput } from "@/lib/budget";
 import { DEPOSIT_KINDS, depositState, depositsTotal, PAYOUTS, type Deposit, type DepositEvent, type DepositKind, type Payout } from "@/lib/deposits";
 import { focusOnOpen } from "@/lib/focus";
@@ -388,5 +388,5 @@ const depositsView = (props: import("react").ComponentProps<typeof DepositsView>
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function DepositsShown(props: import("react").ComponentProps<typeof DepositsView>) {
-  return <DepositsView {...useWaitingItems(props, applyDeposits)} />;
+  return useWaitingView(props, applyDeposits, DepositsView);
 }

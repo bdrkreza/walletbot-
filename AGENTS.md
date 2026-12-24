@@ -361,7 +361,7 @@ migration has run, as `queries.ts` does for optional columns.
   (`rememberHanded`), with the pages of this month's most spent-on categories (`&cats=1`, `topCategoriesData`) and, from 15 December to 15 January, the year's story (`reviewData`). Each page's figures are worked out in `app/[lang]/(app)/screen-data.ts`
   (`duesData`, `budgetData`, ...), used by the page and by that route alike: a new main screen
   puts its loader there and in `WARM_SCREENS`, and its name in `WarmScreens`' list.
-- Speed rules: on the server, use `auth.getClaims()` (checked locally, the project signs with an
+- Speed rules: inside a screen, use `useStableRouter()` (`lib/stable-router.tsx`), not Next's `useRouter()`: that one reads the screen's place in the route tree, new on every move, so the screen was drawn again on every move, kept hidden too. A screen with waiting changes draws through `useWaitingView(props, applyX, XView)` (`components/use-waiting-items.ts`), and who is signed in comes from `useSessionUser()`, not a state set in an effect, so opening a screen draws it once. `KeptScreen` goes on with the figures drawn last when fresh ones say the same (compared as text). On the server, use `auth.getClaims()` (checked locally, the project signs with an
   ES256 key) and not `auth.getUser()` (a round trip to the auth server) unless the full, fresh
   user is needed (the account page). Code that runs on every screen loads the Supabase browser
   library with `import()`, not at the top: it is the app's biggest piece.

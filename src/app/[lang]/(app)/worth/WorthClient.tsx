@@ -17,7 +17,7 @@ import type { WalletTotals } from "@/lib/queries";
 import { radioKeys } from "@/lib/radio-keys";
 import { WALLETS, walletLabel } from "@/lib/wallets";
 import { runOrKeep } from "@/lib/offline-run";
-import { useWaitingItems } from "@/components/use-waiting-items";
+import { useWaitingView } from "@/components/use-waiting-items";
 import { applyWorth } from "@/lib/waiting-apply";
 import { depositsTotal, type Deposit } from "@/lib/deposits";
 import { metalValue, type Metal, type MetalRates } from "@/lib/gold";
@@ -304,5 +304,5 @@ const worthView = (props: import("react").ComponentProps<typeof WorthView>) => <
 
 /** With what waits on this phone to be sent laid over it, so a change shows the moment it is made. */
 function WorthShown(props: import("react").ComponentProps<typeof WorthView>) {
-  return <WorthView {...useWaitingItems(props, applyWorth)} />;
+  return useWaitingView(props, applyWorth, WorthView);
 }

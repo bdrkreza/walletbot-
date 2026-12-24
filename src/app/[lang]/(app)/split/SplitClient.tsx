@@ -3,7 +3,7 @@
 import { onlineOnly } from "@/lib/offline-run";
 import { ArrowLeft, Camera, ChartPie, Check, ChevronDown, MessagesSquare, Minus, PenLine, Plus, Send, Share2, Trash2, UserPlus, Users, Wallet, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useStableRouter } from "@/lib/stable-router";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useAppUI, WalletChoice } from "@/components/AppUI";
 import CategoryPicker from "@/components/CategoryPicker";
@@ -106,7 +106,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
   const t = useT();
   const lang = useLang();
   const catalog = useCatalog();
-  const router = useRouter();
+  const router = useStableRouter();
   const { toast } = useAppUI();
   const fromTx = prefill?.tx ?? null;
   const fresh = () => ({

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { catOf } from "@/lib/category-stats";
-import { changedRow, dequeue, ownItems, readQueue, restoreQueued, serverQueue, sessionUserId, subscribeQueue, type DebtChange, type QueuedItem } from "@/lib/offline-queue";
+import { changedRow, dequeue, ownItems, readQueue, restoreQueued, serverQueue, subscribeQueue, type DebtChange, type QueuedItem } from "@/lib/offline-queue";
 import { withPending } from "@/lib/pending-rows";
 import type { DebtRow, TxRow } from "@/lib/queries";
 import { isWallet } from "@/lib/wallets";
@@ -11,6 +11,7 @@ import { useAppUI } from "./AppUI";
 import { useCatalog } from "./CatalogProvider";
 import { useT } from "./LangProvider";
 import { useDeleteEntry } from "./use-delete-entry";
+import { useSessionUser } from "./use-session-user";
 import { readSent, serverSent, subscribeSent } from "@/lib/sent-items";
 
 /**
@@ -21,10 +22,7 @@ import { readSent, serverSent, subscribeSent } from "@/lib/sent-items";
 export function usePendingRows(saved: TxRow[], from: string, to: string) {
   const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
   const catalog = useCatalog();
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => {
-    void sessionUserId().then(setMe);
-  }, []);
+  const me = useSessionUser();
   return useMemo(() => withPending(saved, queue, me, from, to, catalog.colorFor), [saved, queue, me, from, to, catalog]);
 }
 
@@ -75,10 +73,7 @@ export function useWaitingDebts<D extends DebtRow & { settled: boolean }>(saved:
   const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
   // Just sent: laid over until the fresh rows are in, so a deleted due doesn't blink back.
   const sent = useSyncExternalStore(subscribeSent, readSent, serverSent);
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => {
-    void sessionUserId().then(setMe);
-  }, []);
+  const me = useSessionUser();
   return useMemo(() => {
     const changes = new Map<string, DebtChange>();
     for (const { item: x } of sent) if (x.kind === "debt") changes.set(x.input.id, x.input);
@@ -120,10 +115,7 @@ function withSet<D extends DebtRow & { settled: boolean }>(d: D, set: DebtSet): 
 export function useWaitingTransfers<X extends { id: string }>(saved: X[]): X[] {
   const queue = useSyncExternalStore(subscribeQueue, readQueue, serverQueue);
   const sent = useSyncExternalStore(subscribeSent, readSent, serverSent);
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => {
-    void sessionUserId().then(setMe);
-  }, []);
+  const me = useSessionUser();
   return useMemo(() => {
     const gone = new Set([...ownItems(queue, me), ...sent.map((x) => x.item)].flatMap((x) => (x.kind === "untransfer" ? [x.input.id] : [])));
     return gone.size ? saved.filter((x) => !gone.has(x.id)) : saved;
