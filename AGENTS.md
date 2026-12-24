@@ -94,7 +94,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), bill splits (`split-bill.ts`, and the talk's answers, `split-talk.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`), stale-version errors (`new-version.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) spending by shop (`shops.ts`), spending habits (`habits.ts`) and the business book (`business.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`), stale-version errors (`new-version.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) spending by shop (`shops.ts`), spending habits (`habits.ts`), the business book (`business.ts`) and whether the phone's copy says what the server did (`same-rows.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -157,7 +157,8 @@ Key `lib/` modules:
   kept page: at once; else once it has synced): `useLocalEntries(month, rows)` for a month,
   `useLocalRange(from, to, fromServer)` for any range (null while the server's should show; the
   dashboard works its figures out again with `summarizeRows`, `lib/dashboard-summary.ts`, the same
-  code the server uses). Over that, `usePendingRows` (`components/use-pending-rows.ts`,
+  code the server uses; a copy holding just the server's rows keeps the server's, `sameRows`, so the
+  screen isn't drawn again, and a sync writes only rows that changed). Over that, `usePendingRows` (`components/use-pending-rows.ts`,
   `lib/pending-rows.ts`) lays what waits offline to be sent: new entries, edits and deletes, so
   every screen shows the phone's latest; `useRowActions` edits or deletes such a row the right way.
   A new screen of entries uses these. It is a

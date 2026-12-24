@@ -3,14 +3,16 @@
 import { BatteryCharging, Wifi } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { dateFormat } from "@/lib/format";
 import { AI_PATHS } from "./HeaderBar";
 
 const subscribe = (cb: () => void) => {
   const t = setInterval(cb, 15_000);
   return () => clearInterval(t);
 };
-const clock = () =>
-  new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" });
+// One formatter kept (lib/format): the bar draws again on every move to another screen, and making
+// a new one each time cost a few milliseconds on a slow phone.
+const clock = () => dateFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date());
 
 /** Phone status bar shown only on wide screens, where the app sits in a phone frame. */
 export default function PhoneFrameBar() {

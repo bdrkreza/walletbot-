@@ -17,9 +17,15 @@ export function useScrollShrink() {
     const main = document.querySelector<HTMLElement>("main[data-pull]");
     if (!main) return;
     const onScroll = () => setSmall(main.scrollTop >= STEP);
-    onScroll();
+    // The first look in the next frame, when the screen is laid out anyway: read at once, as the
+    // screen comes in, it made the phone lay out the whole of it there and then (some 90 ms on
+    // Home on a slow phone, on every visit).
+    const first = requestAnimationFrame(onScroll);
     main.addEventListener("scroll", onScroll, { passive: true });
-    return () => main.removeEventListener("scroll", onScroll);
+    return () => {
+      cancelAnimationFrame(first);
+      main.removeEventListener("scroll", onScroll);
+    };
   }, []);
   return small;
 }
