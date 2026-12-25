@@ -530,15 +530,16 @@ function TypeChips({
       className="w-28 bg-transparent text-[11px] font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden"
     />
   );
+  // Says what it does in words: a tick alone in the field didn't read as "save".
   const okButton = (onClick: () => void, label: string, danger = false) => (
     <button
       type="button"
       onClick={onClick}
       disabled={saving}
-      aria-label={label}
-      className={`rounded-full p-1 text-white disabled:opacity-60 ${danger ? "bg-rose-600" : "bg-emerald-600"}`}
+      className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60 ${danger ? "bg-rose-600" : "bg-emerald-600"}`}
     >
       <Check className="h-3 w-3" strokeWidth={3} />
+      {label}
     </button>
   );
 
@@ -575,7 +576,7 @@ function TypeChips({
             renaming === s.id ? (
               <span key={s.id} className="flex items-center gap-1 rounded-full border border-emerald-400 bg-white py-0.5 pl-3 pr-0.5">
                 {nameInput(renameText, setRenameText, () => rename(s.id), () => setRenaming(null), t("ধরনের নতুন নাম", "New name for the type"))}
-                {okButton(() => rename(s.id), t("নাম রাখুন", "Save name"))}
+                {okButton(() => rename(s.id), t("সেভ", "Save"))}
               </span>
             ) : deleting === s.id ? (
               <span key={s.id} className="flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 py-0.5 pl-3 pr-0.5">
@@ -588,7 +589,7 @@ function TypeChips({
                 >
                   <X className="h-3 w-3" strokeWidth={3} />
                 </button>
-                {okButton(() => remove(s.id), t("হ্যাঁ, মুছুন", "Yes, delete"), true)}
+                {okButton(() => remove(s.id), t("মুছুন", "Delete"), true)}
               </span>
             ) : (
               <span key={s.id} className="flex items-center rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-700">
@@ -636,7 +637,7 @@ function TypeChips({
                 setAdding(false);
                 setNewName("");
               }, t("নতুন ধরনের নাম", "New type name"))}
-              {okButton(save, t("যোগ করুন", "Add"))}
+              {okButton(save, t("সেভ", "Save"))}
             </span>
           ) : (
             <button
