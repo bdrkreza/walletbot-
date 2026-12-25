@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, CalendarClock, Check, Info, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -228,7 +229,7 @@ function ShoppingView({ items, prices, restock = [], today, missing }: { items: 
         <label htmlFor="shopAdd" className="sr-only">
           {t("কী কিনবেন", "What to buy")}
         </label>
-        <input
+        <LineInput
           ref={field}
           id="shopAdd"
           value={text}
@@ -387,7 +388,7 @@ function BuySheet({ item, guess, today, onClose, onDone }: { item: ShoppingItem;
           <label htmlFor="buyAmount" className="text-xs text-muted">
             {t("কত দিলেন (৳)", "Paid (৳)")}
           </label>
-          <input
+          <LineInput
             {...focusOnOpen(true)}
             id="buyAmount"
             inputMode="decimal"
@@ -457,7 +458,7 @@ function EditSheet({ item, onClose, onSaved }: { item: ShoppingItem; onClose: ()
           <label htmlFor="shopEdit" className="text-xs text-muted">
             {t("জিনিস আর পরিমাণ", "Item and quantity")}
           </label>
-          <input {...focusOnOpen(true)} id="shopEdit" value={text} onChange={(e) => setText(e.target.value)} maxLength={60} className="w-full min-w-0 bg-transparent font-semibold outline-none" />
+          <LineInput {...focusOnOpen(true)} id="shopEdit" value={text} onChange={(e) => setText(e.target.value)} maxLength={60} className="w-full min-w-0 bg-transparent font-semibold outline-none" />
         </div>
         {error && (
           <p role="alert" className="text-xs font-semibold text-rose-600">

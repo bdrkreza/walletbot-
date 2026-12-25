@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { Check, Minus, Plus } from "lucide-react";
 import { useState, useTransition } from "react";
 import { parseAmountInput } from "@/lib/budget";
@@ -81,7 +82,7 @@ export default function CashCountSheet({ app, low, onClose }: { app: number | un
                     <button type="button" onClick={() => set(note, n - 1)} disabled={n === 0} aria-label={t(`${name} একটা কম`, `One fewer ${note}`)} className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700 disabled:opacity-40">
                       <Minus className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    <input
+                    <LineInput
                       inputMode="numeric"
                       aria-label={t(`${name} কয়টা`, `How many ${note}s`)}
                       value={n ? String(n) : ""}
@@ -101,7 +102,7 @@ export default function CashCountSheet({ app, low, onClose }: { app: number | un
               <label htmlFor="ccLoose" className="min-w-0 flex-1 text-sm font-semibold text-slate-700">
                 {t("খুচরো ও কয়েন", "Coins and loose change")}
               </label>
-              <input id="ccLoose" inputMode="decimal" value={loose} onChange={(e) => setLoose(e.target.value)} placeholder="0" className="font-num h-9 w-24 rounded-xl bg-slate-50 px-2.5 text-right text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500/30" />
+              <LineInput id="ccLoose" inputMode="decimal" value={loose} onChange={(e) => setLoose(e.target.value)} placeholder="0" className="font-num h-9 w-24 rounded-xl bg-slate-50 px-2.5 text-right text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500/30" />
             </div>
           </div>
         </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
+import Suggest from "@/components/Suggest";
 import { ArrowLeft, BriefcaseBusiness, ChevronLeft, ChevronRight, Info, Plus, Send } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -448,7 +450,7 @@ function BizSheet({
             <label htmlFor="bzAmount" className="text-xs text-muted">
               {t("টাকা", "Amount")}
             </label>
-            <input {...focusOnOpen(!item && !prefill)} id="bzAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`font-num ${input}`} />
+            <LineInput {...focusOnOpen(!item && !prefill)} id="bzAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`font-num ${input}`} />
           </div>
           <label htmlFor="bzDate" className={`${box} relative`}>
             <span className="text-xs text-muted">{t("তারিখ", "Date")}</span>
@@ -473,16 +475,12 @@ function BizSheet({
             </span>
           </button>
         )}
-        <div className={box}>
+        <div className={`group ${box}`}>
           <label htmlFor="bzParty" className="text-xs text-muted">
             {partyLabel}
           </label>
-          <input id="bzParty" list="bzParties" value={party} onChange={(e) => setParty(e.target.value)} maxLength={PARTY_MAX} className={input} />
-          <datalist id="bzParties">
-            {names.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
+          <LineInput id="bzParty" value={party} onChange={(e) => setParty(e.target.value)} maxLength={PARTY_MAX} className={input} />
+          <Suggest options={names} value={party} onPick={setParty} field="bzParty" label={t("আগের নাম", "Names used before")} className="pt-2" />
         </div>
         {openHint > 0 && (
           <button type="button" onClick={() => setAmount(String(openHint))} className="min-h-10 px-1 text-left text-xs font-semibold text-emerald-700">
@@ -493,7 +491,7 @@ function BizSheet({
           <label htmlFor="bzNote" className="text-xs text-muted">
             {t("নোট (কী বিক্রি/কেনা)", "Note (what was sold or bought)")}
           </label>
-          <input id="bzNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={BIZ_NOTE_MAX} className={input} />
+          <LineInput id="bzNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={BIZ_NOTE_MAX} className={input} />
         </div>
         {error && (
           <p role="alert" className="text-xs font-semibold text-rose-600">

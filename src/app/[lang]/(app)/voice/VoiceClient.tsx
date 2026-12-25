@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { useHoldUpdate } from "@/lib/update-hold";
 import { tagForTrip } from "@/lib/running-trip";
 import { Pencil, Plus } from "lucide-react";
@@ -420,7 +421,7 @@ function EntryEditor({
         </label>
         <label className="text-xs text-muted">
           {t("টাকা", "Amount")}
-          <input
+          <LineInput
             inputMode="decimal"
             value={amountText}
             onChange={(e) => setAmountText(e.target.value)}
@@ -434,7 +435,7 @@ function EntryEditor({
         {isDebt(type) ? (
           <label className="text-xs text-muted">
             {t("কার সাথে", "With whom")}
-            <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")} className={`${field} mt-1 text-[15px] text-foreground`} />
+            <LineInput value={person} onChange={(e) => setPerson(e.target.value)} maxLength={60} placeholder={t("যেমন: তানভীর হাসান", "e.g. Tanvir Hasan")} className={`${field} mt-1 text-[15px] text-foreground`} />
           </label>
         ) : (
           <label className="text-xs text-muted">
@@ -466,7 +467,7 @@ function EntryEditor({
       </div>
       <label className="text-xs text-muted">
         {t("নোট", "Note")}
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t("যেমন: রিকশা ভাড়া", "e.g. Rickshaw fare")} className={`${field} mt-1 text-[15px] text-foreground`} />
+        <LineInput value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder={t("যেমন: রিকশা ভাড়া", "e.g. Rickshaw fare")} className={`${field} mt-1 text-[15px] text-foreground`} />
       </label>
       <div className="mt-1 flex items-center justify-between">
         <button type="button" onClick={onRemove} className="min-h-11 rounded-full px-3 text-sm font-semibold text-[#c2432b]">

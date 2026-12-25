@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { onlineOnly } from "@/lib/offline-run";
 import { ArrowRight, Check, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -234,7 +235,7 @@ function TypeList({ name }: { name: string }) {
         {subs.map((s) =>
           renaming === s.id ? (
             <div key={s.id} className="flex items-center gap-2 bg-emerald-50/50 py-1.5 pl-3.5 pr-1.5">
-              <input
+              <LineInput
                 {...focusOnOpen()}
                 value={renameText}
                 onChange={(e) => setRenameText(e.target.value)}
@@ -306,7 +307,7 @@ function TypeList({ name }: { name: string }) {
         {(
           <div className="flex items-center gap-2 py-1.5 pl-3.5 pr-1.5">
             <Plus className="h-4 w-4 shrink-0 text-emerald-600" />
-            <input
+            <LineInput
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && add()}

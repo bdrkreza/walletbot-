@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowDownLeft, ArrowUpRight, Bell, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -145,7 +146,7 @@ export default function EditDebtForm({
           <label htmlFor="amount" className={boxLabel}>
             {t("টাকার অঙ্ক (৳)", "Amount (৳)")}
           </label>
-          <input id="amount" name="amount" type="text" inputMode="decimal" defaultValue={debt.amount} placeholder="0" required className={boxInput} />
+          <LineInput id="amount" name="amount" inputMode="decimal" defaultValue={debt.amount} placeholder="0" required className={boxInput} />
         </div>
         {/* The contacts button sits inside the name's box, where the phone has one. */}
         <div className="flex h-14 min-w-0 items-center rounded-2xl border border-line bg-card pl-3 focus-within:border-brand">
@@ -153,11 +154,10 @@ export default function EditDebtForm({
             <label htmlFor="person" className={boxLabel}>
               {t("কার সাথে", "With whom")}
             </label>
-            <input
+            <LineInput
               ref={personRef}
               id="person"
               name="person"
-              type="text"
               maxLength={60}
               defaultValue={debt.person}
               placeholder={t("নাম", "Name")}
@@ -179,10 +179,9 @@ export default function EditDebtForm({
         <label htmlFor="note" className={boxLabel}>
           {t("বিবরণ", "Note")}
         </label>
-        <input
+        <LineInput
           id="note"
           name="note"
-          type="text"
           maxLength={100}
           defaultValue={debt.note}
           placeholder={t("যেমন: বাসা ভাড়ার জন্য", "e.g. For house rent")}

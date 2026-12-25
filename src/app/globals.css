@@ -128,6 +128,20 @@
     outline: 2px solid #059669;
     outline-offset: 2px;
   }
+  /* A one-line field drawn as a box of one row (components/LineInput, so Chrome keeps its autofill
+     strip off the keyboard): it looks and scrolls like an input, the text on one line. */
+  textarea[data-line] {
+    resize: none;
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    vertical-align: top;
+  }
+  textarea[data-line]::-webkit-scrollbar {
+    display: none;
+  }
   /* Holding a button, link or tab on a phone presses it, as in an Android app: it doesn't select
      its words or bring up the browser's menu (copy, open in new tab). Text boxes, notes and chat
      messages are not touched, so they can still be selected and copied. */

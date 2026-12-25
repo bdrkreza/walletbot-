@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { onlineOnly } from "@/lib/offline-run";
 import { ArrowLeft, Camera, ChartPie, Check, ChevronDown, MessagesSquare, Minus, PenLine, Plus, Send, Share2, Trash2, UserPlus, Users, Wallet, X } from "lucide-react";
 import Link from "next/link";
@@ -424,7 +425,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
               ) : (
                 <div className="flex items-baseline gap-1">
                   <span className="font-num text-2xl font-extrabold text-slate-300">৳</span>
-                  <input
+                  <LineInput
                     {...focusOnOpen(!prefill)}
                     inputMode="decimal"
                     aria-label={t("মোট বিল", "Bill total")}
@@ -455,7 +456,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
           </div>
           <label className="mt-2 flex min-h-12 cursor-text items-center gap-2.5 border-t border-slate-100">
             <PenLine className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-            <input
+            <LineInput
               value={title}
               maxLength={60}
               onChange={(e) => setTitle(e.target.value)}
@@ -524,7 +525,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
               {items.map((it, idx) => (
                 <div key={it.id} className="space-y-2 rounded-2xl bg-slate-50 p-3">
                   <div className="flex items-center gap-2">
-                    <input
+                    <LineInput
                       value={it.name}
                       maxLength={60}
                       onChange={(e) => setItems(items.map((x) => (x.id === it.id ? { ...x, name: e.target.value } : x)))}
@@ -532,7 +533,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
                       aria-label={t("জিনিসের নাম", "Item name")}
                       className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-semibold focus:border-emerald-500 focus:outline-hidden"
                     />
-                    <input
+                    <LineInput
                       inputMode="decimal"
                       value={it.price ? String(it.price) : ""}
                       onChange={(e) => setItems(items.map((x) => (x.id === it.id ? { ...x, price: num(e.target.value) } : x)))}
@@ -583,7 +584,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
                 ).map(([k, l]) => (
                   <label key={k} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
                     {l}
-                    <input inputMode="decimal" value={extras[k]} onChange={(e) => setExtras({ ...extras, [k]: e.target.value })} placeholder="0" className="font-num w-16 bg-transparent text-right text-sm font-bold text-slate-900 focus:outline-hidden" />
+                    <LineInput inputMode="decimal" value={extras[k]} onChange={(e) => setExtras({ ...extras, [k]: e.target.value })} placeholder="0" className="font-num w-16 bg-transparent text-right text-sm font-bold text-slate-900 focus:outline-hidden" />
                   </label>
                 ))}
               </div>
@@ -612,10 +613,10 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
                   {mode === "custom" && k === ME && <span className="text-xs font-normal text-slate-500"> {t("(বাকিটা)", "(the rest)")}</span>}
                 </span>
                 {mode === "custom" && k !== ME && (
-                  <input inputMode="decimal" value={custom[k] ?? ""} onChange={(e) => setCustom({ ...custom, [k]: e.target.value })} placeholder="0" aria-label={t(`${k}-এর ভাগ`, `${k}'s part`)} className={smallInput} />
+                  <LineInput inputMode="decimal" value={custom[k] ?? ""} onChange={(e) => setCustom({ ...custom, [k]: e.target.value })} placeholder="0" aria-label={t(`${k}-এর ভাগ`, `${k}'s part`)} className={smallInput} />
                 )}
                 {mode === "ratio" && (
-                  <input inputMode="decimal" value={weights[k] ?? "1"} onChange={(e) => setWeights({ ...weights, [k]: e.target.value })} aria-label={t(`${label(k)}-এর অনুপাত`, `${label(k)}'s ratio`)} className={`${smallInput} w-14`} />
+                  <LineInput inputMode="decimal" value={weights[k] ?? "1"} onChange={(e) => setWeights({ ...weights, [k]: e.target.value })} aria-label={t(`${label(k)}-এর অনুপাত`, `${label(k)}'s ratio`)} className={`${smallInput} w-14`} />
                 )}
                 <span className={`font-num w-24 text-right text-sm font-bold ${shareOf(k) < 0 ? "text-rose-600" : k === ME ? "text-slate-900" : "text-amber-700"}`}>{money(shareOf(k))}</span>
               </li>
@@ -753,7 +754,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
         <Sheet title={t("কার কার সাথে", "Split with")} onClose={() => setOpen(null)}>
           <div className="space-y-3 px-5 pb-5 pt-3">
               <div className="flex gap-2">
-                <input
+                <LineInput
                   value={name}
                   maxLength={60}
                   onChange={(e) => setName(e.target.value)}
@@ -907,7 +908,7 @@ function SplitView({ today, known, groups, payNote, ready, prefill }: Props) {
                           <span className="truncate text-sm font-semibold text-slate-900">{label(k)}</span>
                         </button>
                         {on && (
-                          <input
+                          <LineInput
                             inputMode="decimal"
                             value={paidBy[k] ?? ""}
                             onChange={(e) => setPaidBy({ ...paidBy, [k]: e.target.value })}
@@ -1010,7 +1011,7 @@ function GroupSheet({ groups, people, onClose }: { groups: Group[]; people: stri
             className="space-y-2"
           >
             <p className="text-xs text-slate-600">{people.join(", ")}</p>
-            <input
+            <LineInput
               {...focusOnOpen()}
               value={name}
               maxLength={40}
@@ -1084,7 +1085,7 @@ function PayNoteSheet({ note, onClose }: { note: string; onClose: () => void }) 
         className="space-y-2.5 px-5 pb-5 pt-3"
       >
         <p className="text-xs text-slate-600">{t("ভাগ চাওয়ার বার্তায় এটা বসবে।", "It goes into the messages that ask for a share.")}</p>
-        <input
+        <LineInput
           {...focusOnOpen()}
           value={value}
           maxLength={120}

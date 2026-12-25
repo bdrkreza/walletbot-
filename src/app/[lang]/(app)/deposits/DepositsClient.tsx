@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Building2, ChevronDown, Info, Landmark, PiggyBank, Plus, ScrollText, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -267,7 +268,7 @@ function DepositSheet({ deposit, today, onClose, onSaved }: { deposit: Deposit |
           <label htmlFor="depName" className="text-xs text-muted">
             {t("নাম", "Name")}
           </label>
-          <input
+          <LineInput
             {...focusOnOpen(!deposit)}
             id="depName"
             value={name}
@@ -283,13 +284,13 @@ function DepositSheet({ deposit, today, onClose, onSaved }: { deposit: Deposit |
             <label htmlFor="depAmount" className="text-xs text-muted">
               {kind === "dps" ? t("মাসিক কিস্তি (৳)", "Monthly (৳)") : t("জমার টাকা (৳)", "Sum put in (৳)")}
             </label>
-            <input id="depAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="depAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={input} />
           </div>
           <div className={box}>
             <label htmlFor="depRate" className="text-xs text-muted">
               {t("মুনাফা (বছরে %)", "Profit (% a year)")}
             </label>
-            <input id="depRate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="depRate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0" className={input} />
           </div>
           <label htmlFor="depStart" className={`${box} relative`}>
             <span className="text-xs text-muted">{kind === "dps" ? t("প্রথম কিস্তি", "First installment") : t("শুরুর তারিখ", "Started on")}</span>
@@ -307,7 +308,7 @@ function DepositSheet({ deposit, today, onClose, onSaved }: { deposit: Deposit |
             <label htmlFor="depMonths" className="text-xs text-muted">
               {t("মেয়াদ (মাস)", "Term (months)")}
             </label>
-            <input id="depMonths" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="depMonths" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} placeholder="0" className={input} />
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5" aria-label={t("সাধারণ মেয়াদ", "Usual terms")}>
@@ -343,7 +344,7 @@ function DepositSheet({ deposit, today, onClose, onSaved }: { deposit: Deposit |
           <label htmlFor="depTax" className="text-xs text-muted">
             {t("মুনাফা থেকে উৎসে কর (%)", "Tax at source on profit (%)")}
           </label>
-          <input id="depTax" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} placeholder="10" className={input} />
+          <LineInput id="depTax" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} placeholder="10" className={input} />
         </div>
 
         {preview && (
