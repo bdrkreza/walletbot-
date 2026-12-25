@@ -78,7 +78,9 @@ export default function GoogleSheetButton({
   return (
     <>
       <div className={drawn ? "flex h-14 items-center justify-center" : "hidden"}>
-        <div ref={box} style={{ transform: `scale(${GROW})` }} />
+        {/* Google's frame is a light page; under the dark theme's `color-scheme: dark` the browser
+            fills a frame whose scheme differs with white, a box round the button. Light here matches it. */}
+        <div ref={box} style={{ transform: `scale(${GROW})`, colorScheme: "light" }} />
       </div>
       {!drawn && fallback}
     </>
