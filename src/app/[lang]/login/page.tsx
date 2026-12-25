@@ -14,6 +14,7 @@ import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/p
 import { haptic } from "@/lib/haptic";
 import type { Session } from "@supabase/supabase-js";
 import LoginWait from "./LoginWait";
+import GoogleSheetButton from "./GoogleSheetButton";
 import { wipeLocalCopies } from "@/lib/local-db-wipe";
 import { forgetScreens, rememberHanded } from "@/lib/remembered-screens";
 
@@ -248,12 +249,37 @@ function LoginCard({ error }: { error: string | null }) {
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      // Google's page in the app's language.
+      options: { redirectTo: `${window.location.origin}/auth/callback`, queryParams: { hl: lang } },
     });
     if (error) {
       setFailed(true);
       setLoading(false);
     }
+  }
+
+  // Each try with Google's sheet needs a new nonce (GoogleSheetButton is set up again).
+  const [sheetTry, setSheetTry] = useState(0);
+  /** An account chosen in Google's sheet: its token opens the session here, with no trip away. */
+  async function signInWithGoogleToken(token: string, nonce: string) {
+    setLoading(true);
+    setFailed(false);
+    setSlow(false);
+    setStage("wait");
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
+    const { data, error } = await createClient()
+      .auth.signInWithIdToken({ provider: "google", token, nonce })
+      .catch(() => ({ data: null, error: true }));
+    clearTimeout(slowTimer);
+    if (error || !data?.session) {
+      setStage(null);
+      setFailed(true);
+      setLoading(false);
+      setSheetTry((n) => n + 1);
+      haptic("error");
+      return;
+    }
+    finishLogin(data.session);
   }
 
   /** A passkey added on the account page: the phone's fingerprint or face unlock, no password. */
@@ -423,17 +449,24 @@ function LoginCard({ error }: { error: string | null }) {
 
         <div className="mt-auto flex w-full flex-col gap-3 pt-6">
           {loginError}
-          <button
-            type="button"
-            onClick={signInWithGoogle}
-            disabled={loading}
-            className="login-btn flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
-          >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
-              <GoogleLogo />
-            </span>
-            {loading ? t("অপেক্ষা করুন…", "Please wait…") : t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
-          </button>
+          <GoogleSheetButton
+            lang={lang}
+            attempt={sheetTry}
+            onToken={(token, nonce) => void signInWithGoogleToken(token, nonce)}
+            fallback={
+              <button
+                type="button"
+                onClick={signInWithGoogle}
+                disabled={loading}
+                className="login-btn flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
+                  <GoogleLogo />
+                </span>
+                {loading ? t("অপেক্ষা করুন…", "Please wait…") : t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
+              </button>
+            }
+          />
           <button
             type="button"
             onClick={() => openForm("login")}
