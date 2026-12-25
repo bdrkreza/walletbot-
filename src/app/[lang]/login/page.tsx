@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, LockKeyhole, Mail, ShieldCheck, Smartphone, UserRound } from "lucide-react";
 import LineInput from "@/components/LineInput";
@@ -9,7 +9,7 @@ import SilentUpdate from "@/components/SilentUpdate";
 import { versionLabel } from "@/lib/app-version";
 import { requestPhoneReset } from "./actions";
 import { phoneKind, pinLogin, pinSignup, type PinResult } from "./pin-actions";
-import PinBoxes from "./PinBoxes";
+import PinBoxes, { PinField } from "./PinBoxes";
 import { easyPin } from "@/lib/pin";
 import { forgetPinPhone, rememberPinPhone, rememberedPinPhone } from "@/lib/pin-phone";
 import { createClient } from "@/lib/supabase/client";
@@ -128,6 +128,26 @@ function LoginCard({ error }: { error: string | null }) {
   const [pinAgain, setPinAgain] = useState("");
   const [pinStep, setPinStep] = useState<"set" | "again">("set");
   const [pinShake, setPinShake] = useState(false);
+  // The PIN's one field (PinField), kept on the first screen, the number's and the PIN's alike.
+  const pinRef = useRef<HTMLInputElement>(null);
+  const [pinFocused, setPinFocused] = useState(false);
+  // The field itself is out of sight at the top, so the browser doesn't bring the boxes up over the
+  // keyboard as it would for a field of its own: while it is focused, the boxes are scrolled into the
+  // room the keyboard leaves (the page shrinks for it, interactive-widget=resizes-content), now and
+  // whenever that room changes.
+  useEffect(() => {
+    if (!pinFocused || (view !== "pin" && view !== "newpin")) return;
+    const show = () => document.getElementById("login-pin-boxes")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const soon = setTimeout(show, 60);
+    const vv = window.visualViewport;
+    window.addEventListener("resize", show);
+    vv?.addEventListener("resize", show);
+    return () => {
+      clearTimeout(soon);
+      window.removeEventListener("resize", show);
+      vv?.removeEventListener("resize", show);
+    };
+  }, [pinFocused, view, pinStep]);
   // Too many wrong PINs: the boxes stay shut ("Forgot PIN?" still works).
   const [pinLocked, setPinLocked] = useState(false);
   // The PIN step opened on the number this phone last logged in with (lib/pin-phone): back goes to
@@ -344,11 +364,23 @@ function LoginCard({ error }: { error: string | null }) {
       setFormError(t("সঠিক মোবাইল নম্বর দিন (যেমন 1712345678)।", "Enter a valid mobile number (e.g. 1712345678)."));
       return;
     }
+    // While the finger is still on the arrow: the focus to the PIN's field, which stays through the
+    // wait and the move to the PIN, so the keyboard stays up (it only changes to the number pad).
+    setPin("");
+    pinRef.current?.focus({ preventScroll: true });
+    // After the field is enabled again (it is disabled while the number is checked).
+    const back = () => setTimeout(() => document.getElementById("login-phone")?.focus(), 0);
     setLoading(true);
     const res = await phoneKind(normalizedPhone).catch(() => null);
     setLoading(false);
-    if (!res) return setFormError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
-    if (!res.ok) return setFormError(res.message);
+    if (!res) {
+      back();
+      return setFormError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
+    }
+    if (!res.ok) {
+      back();
+      return setFormError(res.message);
+    }
     setPin("");
     setPinAgain("");
     setPinLocked(false);
@@ -431,6 +463,8 @@ function LoginCard({ error }: { error: string | null }) {
       setPinLocked(false);
       setKnownPhone(true);
       setView("pin");
+      // In the tap itself, so the keyboard comes up with the PIN.
+      pinRef.current?.focus({ preventScroll: true });
       return;
     }
     setKnownPhone(false);
@@ -632,9 +666,32 @@ function LoginCard({ error }: { error: string | null }) {
     )
   );
 
+  // The PIN's field, the first thing on the first, the number's and the PIN's screens: React keeps it
+  // (the same key in the same place) as the screen changes, focused, keyboard and all.
+  const pinStepNow = view === "newpin" && pinStep === "again";
+  const pinNeedsName = view === "newpin" && pinStep === "set" && !fullName.trim();
+  const pinField = (
+    <PinField
+      key="pin-field"
+      ref={pinRef}
+      id="login-pin"
+      label={view === "newpin" ? t("নতুন PIN", "New PIN") : t("PIN", "PIN")}
+      value={pinStepNow ? pinAgain : pin}
+      onChange={pinStepNow ? setPinAgain : setPin}
+      onDone={(v) => {
+        if (view === "newpin") submitNewPin(v);
+        else if (view === "pin") submitPin(v);
+      }}
+      busy={loading || pinNeedsName || (view === "pin" && pinLocked) || (view !== "pin" && view !== "newpin")}
+      onFocusChange={setPinFocused}
+      autoComplete={view === "newpin" ? "new-password" : "current-password"}
+    />
+  );
+
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
+        {pinField}
         {/* Logging in with Google or the fingerprint shows here, in the picture itself: the ring
             turns while the account is checked, and when it opens the chips gather round it. */}
         <div className="mt-[3cqh] flex flex-col items-center">
@@ -749,6 +806,7 @@ function LoginCard({ error }: { error: string | null }) {
   if (view === "phone") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col">
+        {pinField}
         <BackButton
           label={t("পেছনে যান", "Go back")}
           onClick={() => {
@@ -846,6 +904,7 @@ function LoginCard({ error }: { error: string | null }) {
     };
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col">
+        {pinField}
         {stage && <LoginWait stage={stage} slow={slow} name={welcomeName} />}
         <div className="flex items-center justify-between">
           <BackButton label={t("পেছনে যান", "Go back")} onClick={stepBack} />
@@ -862,17 +921,20 @@ function LoginCard({ error }: { error: string | null }) {
           </div>
         )}
 
-        <div className={isNew ? "mt-7" : "mt-8"}>
-          <div className="soft-up flex h-14 w-14 items-center justify-center rounded-2xl">
-            {isNew && !again ? (
-              <UserRound className="h-6.5 w-6.5 text-brand" aria-hidden="true" />
-            ) : (
-              <LockKeyhole className="h-6.5 w-6.5 text-brand" aria-hidden="true" />
-            )}
+        {/* The icon beside the title, not over it: less height, so the PIN stays clear of the keyboard. */}
+        <div className={isNew ? "mt-5" : "mt-6"}>
+          <div className="flex items-center gap-3">
+            <div className="soft-up flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              {isNew && !again ? (
+                <UserRound className="h-5.5 w-5.5 text-brand" aria-hidden="true" />
+              ) : (
+                <LockKeyhole className="h-5.5 w-5.5 text-brand" aria-hidden="true" />
+              )}
+            </div>
+            <h1 className="text-[24px] leading-tight font-bold">
+              {!isNew ? t("PIN দিন", "Enter your PIN") : again ? t("PIN আবার দিন", "Confirm your PIN") : t("নতুন অ্যাকাউন্ট খুলুন", "Create your account")}
+            </h1>
           </div>
-          <h1 className="mt-5 text-[26px] leading-tight font-bold">
-            {!isNew ? t("PIN দিন", "Enter your PIN") : again ? t("PIN আবার দিন", "Confirm your PIN") : t("নতুন অ্যাকাউন্ট খুলুন", "Create your account")}
-          </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-muted">
             {!isNew
               ? t("এই নম্বরের অ্যাকাউন্টে ঢুকতে ৬ সংখ্যার PIN দিন", "Enter the 6-digit PIN for this number")
@@ -944,19 +1006,20 @@ function LoginCard({ error }: { error: string | null }) {
             )}
           </div>
           <div className={`transition-opacity ${needName ? "opacity-45" : ""}`}>
-            {/* One field for both steps (no key): a new one would take the focus away and the keyboard with it. */}
+            {/* The boxes of the screen's one PIN field (pinField, above): pressing them focuses it,
+                or the name first while there is none. */}
             <PinBoxes
-              id="login-pin"
+              id="login-pin-boxes"
               label={isNew ? t("নতুন PIN", "New PIN") : t("PIN", "PIN")}
               value={again ? pinAgain : pin}
               onChange={again ? setPinAgain : setPin}
               onDone={isNew ? submitNewPin : submitPin}
               shaking={pinShake}
               onShaken={() => setPinShake(false)}
-              disabled={needName || (!isNew && pinLocked)}
-              busy={loading}
-              autoFocus={!isNew || again}
-              autoComplete={isNew ? "new-password" : "current-password"}
+              field={{
+                focused: pinFocused,
+                onPress: () => (needName ? document.getElementById("pin-name") : pinRef.current)?.focus({ preventScroll: true }),
+              }}
             />
           </div>
           {needName && <p className="px-1 text-xs text-muted">{t("আগে নাম লিখুন, তারপর PIN", "Add your name first, then the PIN")}</p>}
