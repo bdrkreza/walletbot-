@@ -1,5 +1,7 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
+import Suggest from "@/components/Suggest";
 import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, ChevronRight, CircleSlash, CloudOff, Luggage, RotateCcw, Store, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
@@ -587,7 +589,7 @@ function EntrySheet({
           </label>
           <div className="flex items-baseline justify-center gap-1">
             <span className={`font-num text-3xl font-extrabold ${amount ? MODE_TEXT[mode] : "text-slate-300"}`}>৳</span>
-            <input
+            <LineInput
               id="entryAmount"
               inputMode="decimal"
               {...focusOnOpen(!tx && !queued)}
@@ -619,7 +621,7 @@ function EntrySheet({
               <WalletChoice label={t("যাবে", "To")} value={toW} open={toOpen} onOpen={setToOpen} onChange={setToWallet} exclude={wallet} />
               <label htmlFor="transferFee" className={row}>
                 <span className={rowLabel}>{t("চার্জ", "Charge")}</span>
-                <input
+                <LineInput
                   id="transferFee"
                   inputMode="decimal"
                   value={fee}
@@ -683,7 +685,7 @@ function EntrySheet({
               </div>
               <label htmlFor="duePerson" className={row}>
                 <span className={rowLabel}>{t("কার সাথে", "Person")}</span>
-                <input
+                <LineInput
                   id="duePerson"
                   value={person}
                   onChange={(e) => setPerson(e.target.value)}
@@ -750,12 +752,12 @@ function EntrySheet({
           </label>
 
           {mode === "expense" && (
+            <div className="group">
             <label htmlFor="entryShop" className={row}>
               <Store className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
               <span className="sr-only">{t("দোকান", "Shop")}</span>
-              <input
+              <LineInput
                 id="entryShop"
-                list={shops.length ? "entryShops" : undefined}
                 value={shop}
                 onChange={(e) => {
                   setShop(e.target.value);
@@ -765,19 +767,24 @@ function EntrySheet({
                 placeholder={t("দোকান বা জায়গা (ঐচ্ছিক)", "Shop or place (optional)")}
                 className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
               />
-              {shops.length > 0 && (
-                <datalist id="entryShops">
-                  {shops.map((s) => (
-                    <option key={s} value={s} />
-                  ))}
-                </datalist>
-              )}
             </label>
+            <Suggest
+              options={shops}
+              value={shop}
+              onPick={(name) => {
+                setShop(name);
+                setShopTyped(true);
+              }}
+              field="entryShop"
+              label={t("আগের দোকান", "Shops used before")}
+              className="px-4 pb-2.5"
+            />
+            </div>
           )}
 
           <label htmlFor="entryNote" className={row}>
             <span className="sr-only">{t("নোট", "Note")}</span>
-            <input
+            <LineInput
               id="entryNote"
               value={note}
               onChange={(e) => setNote(e.target.value)}

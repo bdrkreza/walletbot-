@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Info, Landmark, Lightbulb } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
@@ -320,7 +321,7 @@ function AmountRow({ id, label, value, onChange }: { id: string; label: string; 
       <label htmlFor={id} className="min-w-0 text-sm text-slate-700">
         {label}
       </label>
-      <input
+      <LineInput
         id={id}
         inputMode="decimal"
         value={text}

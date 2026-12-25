@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Crown, Info, KeyRound, LogOut, Plus, Share2, Trash2, UserMinus, Users } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -438,7 +439,7 @@ function StartSheet({ mode, onClose, onDone }: { mode: "new" | "join"; onClose: 
           <label htmlFor="flFirst" className="text-xs text-muted">
             {mode === "new" ? t("খাতার নাম", "Ledger name") : t("আমন্ত্রণ কোড", "Invite code")}
           </label>
-          <input
+          <LineInput
             {...focusOnOpen(true)}
             id="flFirst"
             value={first}
@@ -453,7 +454,7 @@ function StartSheet({ mode, onClose, onDone }: { mode: "new" | "join"; onClose: 
           <label htmlFor="flMe" className="text-xs text-muted">
             {t("খাতায় আপনার নাম", "Your name in it")}
           </label>
-          <input id="flMe" value={me} onChange={(e) => setMe(e.target.value)} maxLength={40} placeholder={t("যেমন: আব্বু", "e.g. Dad")} className={input} />
+          <LineInput id="flMe" value={me} onChange={(e) => setMe(e.target.value)} maxLength={40} placeholder={t("যেমন: আব্বু", "e.g. Dad")} className={input} />
         </div>
         <p className="text-[11px] leading-relaxed text-slate-500">
           {mode === "new"
@@ -524,7 +525,7 @@ function AddSheet({ ledger, today, onClose, onSaved }: { ledger: Ledger; today: 
             <label htmlFor="flAmount" className="text-xs text-muted">
               {t("টাকা", "Amount")}
             </label>
-            <input {...focusOnOpen(true)} id="flAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`${input} text-lg`} />
+            <LineInput {...focusOnOpen(true)} id="flAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`${input} text-lg`} />
           </div>
           <div className={box}>
             <label htmlFor="flCat" className="text-xs text-muted">
@@ -544,7 +545,7 @@ function AddSheet({ ledger, today, onClose, onSaved }: { ledger: Ledger; today: 
             <label htmlFor="flNote" className="text-xs text-muted">
               {t("কী (না দিলেও চলবে)", "What for (optional)")}
             </label>
-            <input id="flNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={100} placeholder={t("যেমন: বিদ্যুৎ বিল", "e.g. electricity")} className={input} />
+            <LineInput id="flNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={100} placeholder={t("যেমন: বিদ্যুৎ বিল", "e.g. electricity")} className={input} />
           </div>
           <label htmlFor="flDate" className={`${box} relative w-28`}>
             <span className="text-xs text-muted">{t("তারিখ", "Date")}</span>

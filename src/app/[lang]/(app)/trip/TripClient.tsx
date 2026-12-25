@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Check, Flag, HandCoins, Info, Pencil, Plane, Plus, RotateCcw, Trash2, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -418,7 +419,7 @@ function TripSheet({ trip, today, onClose, onSaved }: { trip: Trip | null; today
           <label htmlFor="tpName" className="text-xs text-muted">
             {t("কোথায় যাচ্ছেন", "Where to")}
           </label>
-          <input {...focusOnOpen(!trip)} id="tpName" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("যেমন: কক্সবাজার", "e.g. Cox's Bazar")} className={input} />
+          <LineInput {...focusOnOpen(!trip)} id="tpName" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("যেমন: কক্সবাজার", "e.g. Cox's Bazar")} className={input} />
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <label htmlFor="tpStart" className={`${box} relative`}>
@@ -430,7 +431,7 @@ function TripSheet({ trip, today, onClose, onSaved }: { trip: Trip | null; today
             <label htmlFor="tpBudget" className="text-xs text-muted">
               {t("বাজেট (ঐচ্ছিক)", "Budget (optional)")}
             </label>
-            <input id="tpBudget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="0" className={`${input} font-num`} />
+            <LineInput id="tpBudget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="0" className={`${input} font-num`} />
           </div>
         </div>
 
@@ -439,7 +440,7 @@ function TripSheet({ trip, today, onClose, onSaved }: { trip: Trip | null; today
           <div className="space-y-2">
             {people.map((p, i) => (
               <div key={i} className="flex items-center gap-2">
-                <input
+                <LineInput
                   value={p.name}
                   onChange={(e) => setPerson(i, { name: e.target.value })}
                   maxLength={60}
@@ -447,7 +448,7 @@ function TripSheet({ trip, today, onClose, onSaved }: { trip: Trip | null; today
                   placeholder={t("নাম", "Name")}
                   className="h-12 min-w-0 flex-1 rounded-2xl border border-line bg-card px-3 text-sm font-semibold outline-none focus:border-brand"
                 />
-                <input
+                <LineInput
                   value={p.paid}
                   onChange={(e) => setPerson(i, { paid: e.target.value })}
                   inputMode="decimal"

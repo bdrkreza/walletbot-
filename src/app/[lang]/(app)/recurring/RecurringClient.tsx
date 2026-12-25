@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarClock, ChevronRight, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -287,7 +288,7 @@ function RecurringSheet({
 
         <div className="flex items-baseline justify-center gap-1">
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
-          <input
+          <LineInput
             inputMode="decimal"
             {...focusOnOpen(!item)}
             aria-label={t("টাকার পরিমাণ", "Amount")}
@@ -328,7 +329,7 @@ function RecurringSheet({
           </label>
           <label className={row}>
             <span className="sr-only">{t("নোট", "Note")}</span>
-            <input
+            <LineInput
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={100}

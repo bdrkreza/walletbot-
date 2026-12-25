@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, CalendarHeart, Hash, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -254,11 +255,11 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
       >
         <label className="block text-xs font-bold text-slate-700">
           {t("কিসের জন্য?", "What for?")}
-          <input {...focusOnOpen(!event)} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদুল আযহা", "e.g. Eid")} className={`${field} mt-1`} />
+          <LineInput {...focusOnOpen(!event)} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদুল আযহা", "e.g. Eid")} className={`${field} mt-1`} />
         </label>
         <label className="block text-xs font-bold text-slate-700">
           {t("বাজেট", "Budget")}
-          <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="20000" className={`${field} font-num mt-1`} />
+          <LineInput inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="20000" className={`${field} font-num mt-1`} />
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-bold text-slate-700">
@@ -288,7 +289,7 @@ function EventSheet({ event, today, onClose, onSaved }: { event: EventView | nul
         </div>
         <label className="block text-xs font-bold text-slate-700">
           {t("শুধু এই #ট্যাগের খরচ (না দিলেও চলবে)", "Only entries with this #tag (optional)")}
-          <input value={tag} maxLength={41} onChange={(e) => setTag(e.target.value)} placeholder={t("#ঈদ", "#eid")} className={`${field} mt-1`} />
+          <LineInput value={tag} maxLength={41} onChange={(e) => setTag(e.target.value)} placeholder={t("#ঈদ", "#eid")} className={`${field} mt-1`} />
         </label>
         {error && (
           <p role="alert" className="text-xs font-semibold text-rose-600">

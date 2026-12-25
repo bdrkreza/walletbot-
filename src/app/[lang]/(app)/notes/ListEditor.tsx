@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { Check, Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLang, useT } from "@/components/LangProvider";
@@ -25,7 +26,7 @@ export default function ListEditor({ body, onChange }: { body: string; onChange:
   // After each render: the row asked for is there now.
   useEffect(() => {
     if (focusAt.current === null) return;
-    box.current?.querySelectorAll<HTMLInputElement>("input[data-item]")[focusAt.current]?.focus();
+    box.current?.querySelectorAll<HTMLTextAreaElement>("[data-item]")[focusAt.current]?.focus();
     focusAt.current = null;
   });
 
@@ -60,7 +61,7 @@ export default function ListEditor({ body, onChange }: { body: string; onChange:
               >
                 {item.done && <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />}
               </button>
-              <input
+              <LineInput
                 data-item
                 value={item.text}
                 maxLength={120}

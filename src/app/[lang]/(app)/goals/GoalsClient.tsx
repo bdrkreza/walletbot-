@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Minus, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -221,11 +222,11 @@ function GoalSheet({ goal, today, onClose, onSaved }: { goal: Goal | null; today
       >
         <label className="block text-xs font-bold text-slate-700">
           {t("কিসের জন্য?", "What for?")}
-          <input {...focusOnOpen(!goal)} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদের কেনাকাটা", "e.g. Eid shopping")} className={`${field} mt-1`} />
+          <LineInput {...focusOnOpen(!goal)} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t("যেমন: ঈদের কেনাকাটা", "e.g. Eid shopping")} className={`${field} mt-1`} />
         </label>
         <label className="block text-xs font-bold text-slate-700">
           {t("কত টাকা লাগবে?", "How much?")}
-          <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="10000" className={`${field} font-num mt-1`} />
+          <LineInput inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="10000" className={`${field} font-num mt-1`} />
         </label>
         <label className="block text-xs font-bold text-slate-700">
           {t("কবের মধ্যে? (না দিলেও চলবে)", "By when? (optional)")}
@@ -300,7 +301,7 @@ function MoneySheet({ goal, out, onClose, onSaved }: { goal: Goal; out: boolean;
       >
         <div className="flex items-baseline justify-center gap-1">
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
-          <input
+          <LineInput
             {...focusOnOpen()}
             inputMode="decimal"
             aria-label={t("টাকার পরিমাণ", "Amount")}

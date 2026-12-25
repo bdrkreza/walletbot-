@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useCatalog } from "@/components/CatalogProvider";
@@ -79,10 +80,9 @@ export default function EditForm({ tx }: { tx: EditDefaults }) {
         </label>
         <div className="flex h-14 items-center rounded-2xl border border-line bg-card px-4 focus-within:border-brand">
           <span className="text-xl text-muted">৳</span>
-          <input
+          <LineInput
             id="amount"
             name="amount"
-            type="text"
             inputMode="decimal"
             defaultValue={tx.amount}
             placeholder="0"
@@ -115,10 +115,9 @@ export default function EditForm({ tx }: { tx: EditDefaults }) {
         <label htmlFor="note" className="mb-1.5 block text-sm font-semibold">
           {t("বিবরণ", "Note")}
         </label>
-        <input
+        <LineInput
           id="note"
           name="note"
-          type="text"
           maxLength={100}
           defaultValue={tx.note}
           placeholder={t("যেমন: রিকশা ভাড়া", "e.g. Rickshaw fare")}

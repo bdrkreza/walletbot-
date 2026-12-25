@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Check, Hourglass, Info, PiggyBank, Plus, ShoppingBag, Target, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -303,13 +304,13 @@ function WishSheet({ item, today, onClose, onSaved }: { item: Wish | null; today
           <label htmlFor="wsName" className="text-xs text-muted">
             {t("জিনিসটা", "The thing")}
           </label>
-          <input {...focusOnOpen(!item)} id="wsName" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("যেমন: নতুন হেডফোন", "e.g. new headphones")} className={input} />
+          <LineInput {...focusOnOpen(!item)} id="wsName" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("যেমন: নতুন হেডফোন", "e.g. new headphones")} className={input} />
         </div>
         <div className={box}>
           <label htmlFor="wsAmount" className="text-xs text-muted">
             {t("দাম", "Price")}
           </label>
-          <input id="wsAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`${input} font-num`} />
+          <LineInput id="wsAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`${input} font-num`} />
         </div>
         {item ? (
           <label htmlFor="wsUntil" className={`${box} relative`}>
@@ -344,7 +345,7 @@ function WishSheet({ item, today, onClose, onSaved }: { item: Wish | null; today
           <label htmlFor="wsNote" className="text-xs text-muted">
             {t("নোট (কেন চাই, কোথায় পাওয়া যায়)", "Note (why, where to get it)")}
           </label>
-          <input id="wsNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className={input} />
+          <LineInput id="wsNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className={input} />
         </div>
         {error && (
           <p role="alert" className="text-xs font-semibold text-rose-600">

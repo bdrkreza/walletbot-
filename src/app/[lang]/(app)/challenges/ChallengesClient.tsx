@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Ban, Check, Flame, Info, PiggyBank, Plus, Target, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -442,7 +443,7 @@ function ChallengeSheet({ from, today, onClose, onSaved }: { from: Challenge | P
           <label htmlFor="chName" className="text-xs text-muted">
             {t("নাম (না দিলেও চলবে)", "Name (optional)")}
           </label>
-          <input {...focusOnOpen(false)} id="chName" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={fallbackName} className={input} />
+          <LineInput {...focusOnOpen(false)} id="chName" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={fallbackName} className={input} />
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -462,7 +463,7 @@ function ChallengeSheet({ from, today, onClose, onSaved }: { from: Challenge | P
             <label htmlFor="chTarget" className="text-xs text-muted">
               {t(`কত দিন খরচ ছাড়া (${bn(days, lang)} দিনের মধ্যে)`, `Days without spending (of ${days})`)}
             </label>
-            <input id="chTarget" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="chTarget" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0" className={input} />
           </div>
         )}
 
@@ -484,7 +485,7 @@ function ChallengeSheet({ from, today, onClose, onSaved }: { from: Challenge | P
               <label htmlFor="chTarget" className="text-xs text-muted">
                 {t("সর্বোচ্চ খরচ (৳)", "At most (৳)")}
               </label>
-              <input id="chTarget" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0" className={input} />
+              <LineInput id="chTarget" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0" className={input} />
             </div>
           </div>
         )}
@@ -494,7 +495,7 @@ function ChallengeSheet({ from, today, onClose, onSaved }: { from: Challenge | P
             <label htmlFor="chStep" className="text-xs text-muted">
               {t("প্রথম সপ্তাহে (৳), তারপর প্রতি সপ্তাহে এতটা বেশি", "Week 1 (৳), then this much more each week")}
             </label>
-            <input id="chStep" inputMode="decimal" value={step} onChange={(e) => setStep(e.target.value)} placeholder="10" className={input} />
+            <LineInput id="chStep" inputMode="decimal" value={step} onChange={(e) => setStep(e.target.value)} placeholder="10" className={input} />
           </div>
         )}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, HandCoins, Info } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -33,7 +34,7 @@ function Field({ id, label, hint, value, onChange, unit = "৳" }: { id: string;
         {hint && <span className="block text-[11px] text-slate-500">{hint}</span>}
       </span>
       <span className="text-xs text-slate-400">{unit}</span>
-      <input id={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={INPUT} />
+      <LineInput id={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={INPUT} />
     </label>
   );
 }

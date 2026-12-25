@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import {
   Bell,
@@ -1215,10 +1216,9 @@ function NameSheet({ name, onClose, onSaved }: { name: string; onClose: () => vo
         <label htmlFor="fullName" className="block text-xs font-bold text-slate-700">
           {t("নাম (হেডারে ও চ্যাটে দেখাবে)", "Name (shown in the header and chat)")}
         </label>
-        <input
+        <LineInput
           id="fullName"
           {...focusOnOpen()}
-          autoComplete="name"
           value={value}
           maxLength={60}
           onChange={(e) => setValue(e.target.value)}
