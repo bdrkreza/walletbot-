@@ -687,8 +687,9 @@ function SecuritySettings({ recovery, onRecovery }: { recovery: RecoveryInfo | n
         <Row
           icon={LockKeyhole}
           tile="bg-slate-100 text-slate-600"
-          title={t("পাসওয়ার্ড বদলান", "Change password")}
-          sub={t("নতুন পাসওয়ার্ড দিন", "Set a new password")}
+          // A phone account logs in with a 6-digit PIN (one made with a password becomes one there).
+          title={recovery ? t("লগইন PIN বদলান", "Change login PIN") : t("পাসওয়ার্ড বদলান", "Change password")}
+          sub={recovery ? t("মোবাইল নম্বরের সাথে ৬ সংখ্যার PIN", "The 6-digit PIN for your mobile number") : t("নতুন পাসওয়ার্ড দিন", "Set a new password")}
           href="/reset-password"
         />
         {recovery && (

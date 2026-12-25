@@ -94,10 +94,10 @@ export async function requestPhoneReset(rawPhone: string): Promise<PhoneResetRes
   try {
     await sendMail({
       to: row.email,
-      subject: t("My Wallet: পাসওয়ার্ড বদলান", "My Wallet: set a new password"),
+      subject: t("My Wallet: নতুন PIN বা পাসওয়ার্ড", "My Wallet: set a new PIN or password"),
       text: t(
-        `আপনার My Wallet অ্যাকাউন্টের (+${phone}) পাসওয়ার্ড বদলাতে এই লিংকটি খুলুন:\n\n${link}\n\nলিংকটি একবারই কাজ করবে, অল্প সময়ের জন্য। আপনি এটি না চাইলে এই মেইলটি উপেক্ষা করুন, আপনার পাসওয়ার্ড বদলাবে না।`,
-        `To set a new password for your My Wallet account (+${phone}), open this link:\n\n${link}\n\nIt works once, for a short time. If you didn't ask for it, ignore this email; your password stays the same.`,
+        `আপনার My Wallet অ্যাকাউন্টের (+${phone}) নতুন PIN বা পাসওয়ার্ড ঠিক করতে এই লিংকটি খুলুন:\n\n${link}\n\nলিংকটি একবারই কাজ করবে, অল্প সময়ের জন্য। আপনি এটি না চাইলে এই মেইলটি উপেক্ষা করুন, কিছুই বদলাবে না।`,
+        `To set a new PIN or password for your My Wallet account (+${phone}), open this link:\n\n${link}\n\nIt works once, for a short time. If you didn't ask for it, ignore this email; nothing changes.`,
       ),
     });
   } catch (e) {
