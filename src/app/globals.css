@@ -469,6 +469,14 @@ main.login-screen { background-color: var(--soft); }
 .soft-up-lg { background-color: var(--soft); box-shadow: 10px 10px 22px var(--soft-lo), -10px -10px 22px var(--soft-hi); }
 .soft-in { background-color: var(--soft); box-shadow: inset 5px 5px 10px var(--soft-lo), inset -5px -5px 10px var(--soft-hi); }
 .soft-in-sm { background-color: var(--soft); box-shadow: inset 3px 3px 6px var(--soft-lo), inset -3px -3px 6px var(--soft-hi); }
+/* A pressed-in field keeps an edge all round: lit from the top left, its right and bottom edges
+ * would melt into the grey (in the dark theme most), and the last PIN box looked cut off. */
+.login-screen .soft-in { outline: 1px solid color-mix(in srgb, var(--soft-lo) 55%, transparent); outline-offset: -1px; }
+.dark .login-screen .soft-in { outline-color: #2f3b39; }
+.pin-box { border: 1.5px solid var(--soft-lo); }
+.dark .pin-box { border-color: #34413f; }
+.pin-box[data-here] { border-color: #0f9d68; }
+.dark .pin-box[data-here] { border-color: #34d399; }
 button.soft-up:active:not(:disabled) { box-shadow: inset 4px 4px 8px var(--soft-lo), inset -4px -4px 8px var(--soft-hi); }
 /* The ring (login/SoftRing): a plain raised disc until someone logs in (541 is the arc's length). Logging in, an arc turns
  * and fills; once in, it closes and a check pops in over the wallet. Reduced motion: no turning, the
@@ -498,6 +506,41 @@ button.soft-up:active:not(:disabled) { box-shadow: inset 4px 4px 8px var(--soft-
 /* Waiting for the password to be checked (LoginWait): the ring turning on the soft grey. */
 .login-wait { background-color: var(--soft); }
 @keyframes login-spin { to { transform: rotate(360deg); } }
+/* The first screen's picture (login/LoginHero): the ring with category chips round it, drawn on a
+ * 342 x 262 stage and scaled (--k) to the phone's height and width. The orbit is a point at the
+ * disc's centre; each chip is placed from it. Once in ("done"), every chip slides onto a circle
+ * (rotate by its angle, out by the radius, rotate back so it stays upright), then the circle turns
+ * and each chip turns back the other way, so the words never tilt. */
+.login-hero { --kh: 1; --kw: 1; --k: min(var(--kh), var(--kw)); width: calc(342px * var(--k)); height: calc(262px * var(--k)); flex-shrink: 0; }
+.login-hero-stage { position: relative; width: 342px; height: 262px; transform: scale(var(--k)); transform-origin: top left; }
+.login-hero-ring { position: absolute; left: 93px; top: 53px; }
+.login-hero-orbit { position: absolute; left: 171px; top: 131px; width: 0; height: 0; }
+.login-chip-place {
+  position: absolute; left: 0; top: 0; --x: var(--ix); --y: var(--iy); --r: 0px;
+  transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(var(--r)) rotate(calc(-1 * var(--a))) translate(-50%, -50%);
+  transition: transform 0.7s cubic-bezier(0.5, 0, 0.2, 1);
+}
+.login-chip { display: flex; align-items: center; gap: 7px; white-space: nowrap; border-radius: 9999px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--color-slate-700); box-shadow: 4px 4px 9px var(--soft-lo), -4px -4px 9px var(--soft-hi); }
+.login-hero[data-state="done"] .login-chip-place { --x: 0px; --y: 0px; --r: -122px; }
+.login-hero[data-state="done"] .login-hero-orbit { animation: login-spin 9s linear 0.7s infinite; }
+.login-hero[data-state="done"] .login-chip { animation: login-spin 9s linear 0.7s infinite reverse; }
+@media (prefers-reduced-motion: reduce) {
+  .login-chip-place { transition: none; }
+  .login-hero-orbit, .login-chip { animation: none !important; }
+}
+@container login (max-height: 760px) { .login-hero { --kh: 0.86; } }
+@container login (max-height: 680px) { .login-hero { --kh: 0.72; } }
+@container login (max-height: 600px) { .login-hero { --kh: 0.6; } }
+/* Its width too (the screen less its padding): 342 px fits a 390 px phone; a 360 px one gets 0.9. */
+@container login (max-width: 341px) { .login-hero { --kw: 0.9; } }
+@container login (max-width: 307px) { .login-hero { --kw: 0.78; } }
+@container login (max-width: 266px) { .login-hero { --kw: 0.68; } }
+/* The number step's arrow while the number is looked up: a ring turning round it. */
+.go-ring { animation: login-spin 0.9s linear infinite; }
+.go-ring-track { stroke: color-mix(in srgb, #0f9d68 18%, transparent); }
+.go-ring-arc { stroke: #0f9d68; }
+.dark .go-ring-arc { stroke: #34d399; }
+@media (prefers-reduced-motion: reduce) { .go-ring { animation: none; } .go-ring-arc { stroke-dasharray: none; } }
 /* A wrong password: the password field gives a short shake (with a buzz, haptic "error"). */
 .login-shake { animation: login-shake 0.45s ease-in-out; }
 @keyframes login-shake {
