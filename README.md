@@ -21,7 +21,7 @@ Environment variables:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase > Project Settings > API | public |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same page | public; data is protected by row-level security |
 | `ANTHROPIC_API_KEY` | console.anthropic.com | **server only** |
-| `ALLOWED_EMAILS` | you | comma-separated Google emails that may sign in. **Set it in production.** |
+| `ALLOWED_EMAILS`, `ALLOWED_PHONE` | optional | comma-separated emails / mobile numbers that alone may sign in. Unset, anyone may open an account (each account's AI use is capped per hour and day). |
 | `ANTHROPIC_MODEL` | optional | default `claude-opus-5-5`; `claude-haiku-5-5` is much cheaper |
 
 ## Database migrations
@@ -44,8 +44,8 @@ that has already been applied.
 1. Push this repo to GitHub, then Vercel > Add New > Project > import it.
    (Or from the CLI: `npx vercel login`, `npx vercel link`, `npx vercel --prod`.)
 2. Add the five environment variables above under Project Settings > Environment Variables
-   (Production, and Preview if you use previews). Set `ALLOWED_EMAILS` first: without it,
-   any Google account can sign in and spend your Anthropic budget.
+   (Production, and Preview if you use previews). Without `ALLOWED_EMAILS` / `ALLOWED_PHONE`
+   the app is open to anyone; set them to keep it to the accounts you name.
 3. Deploy. Functions run in Singapore (`sin1`, see `vercel.json`). If your Supabase project is
    in another region, pick the Vercel region closest to it.
 4. Supabase > Authentication > URL Configuration:

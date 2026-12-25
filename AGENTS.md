@@ -29,7 +29,7 @@ A Bangla-first personal money app (package name `walletbot`, version in `package
 Bangladesh type or speak ("বাজারে ৫০০ টাকা, রিকশা ৬০ টাকা"), forward a bKash/Nagad/bank SMS, or
 photograph a receipt; an LLM turns it into entries, and the user confirms them before they are saved.
 It is an installable PWA that works offline, shown full screen on phones and inside a phone frame
-on wide screens. It is a personal app: an allowlist decides who may sign in.
+on wide screens. Anyone may open an account (Google, email, or a mobile number with a PIN); an optional allowlist (`ALLOWED_EMAILS` / `ALLOWED_PHONE`, not set in production) would limit it to the accounts named.
 
 Features (route → what it does):
 
@@ -183,7 +183,7 @@ Key `lib/` modules:
   `lib/supabase/proxy.ts` lets a request through when the token could not be refreshed for a
   network reason (`isAuthRetryableFetchError`), so a slow network never signs anyone out.
 - `ai-guard.ts`: per-account hourly and daily AI caps (`claim_ai_use` in the database).
-  `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`.
+  `allowlist.ts`: `ALLOWED_EMAILS` / `ALLOWED_PHONE`, optional (unset, everyone is allowed; production has none).
 - `phone.ts`: phone login maps a number to an internal email address. `recovery.ts`: recovery email codes.
 - `app-lock.ts`, `theme.ts`: browser-only settings, with inline scripts that run before first paint.
 - `private-income.ts` + `components/PrivateIncome.tsx`: "আয় গোপন" (account page, this browser only). While on, income
@@ -422,7 +422,7 @@ migration has run, as `queries.ts` does for optional columns.
 | `SUPABASE_SERVICE_ROLE_KEY` | cron reminder, recovery email, password-reset lookups (login, account) |
 | `SUPABASE_DB_URL` | `npm run db:migrate` only |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` (+ `*_MODEL`) | AI parsing; at least one |
-| `ALLOWED_EMAILS`, `ALLOWED_PHONE` | who may sign in; set in production |
+| `ALLOWED_EMAILS`, `ALLOWED_PHONE` | optional: only the accounts named may sign in; not set in production, so the app is open to all |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | push reminder |
 | `CRON_SECRET` | `/api/cron/reminder` |
 | `PIN_PEPPER` | login PINs (optional: without it the service role key; set once and never change it) |
