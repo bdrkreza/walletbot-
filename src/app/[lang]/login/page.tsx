@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, Mail, Smartphone } from "lucide-react";
-import AppLogo from "@/components/AppLogo";
+import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, LockKeyhole, Mail, Smartphone } from "lucide-react";
 import { useLang, useT } from "@/components/LangProvider";
 import SilentUpdate from "@/components/SilentUpdate";
 import { versionLabel } from "@/lib/app-version";
 import { requestPhoneReset } from "./actions";
+import { phoneKind, pinLogin, pinSignup, type PinResult } from "./pin-actions";
+import PinBoxes from "./PinBoxes";
+import { easyPin } from "@/lib/pin";
 import { createClient } from "@/lib/supabase/client";
 import { passkeyError, passkeySupported } from "@/lib/passkey";
 import { LEGACY_PHONE_EMAIL_DOMAIN, normalizePhone, phoneToEmail } from "@/lib/phone";
 import { haptic } from "@/lib/haptic";
 import type { Session } from "@supabase/supabase-js";
-import LoginWait from "./LoginWait";
+import LoginWait, { WaitWords } from "./LoginWait";
+import SoftRing from "./SoftRing";
 import GoogleSheetButton from "./GoogleSheetButton";
 import { wipeLocalCopies } from "@/lib/local-db-wipe";
 import { forgetScreens, rememberHanded } from "@/lib/remembered-screens";
@@ -35,18 +38,34 @@ async function handHome(me: string) {
   }
 }
 
-/** The kinds of spending on their orbits round the wallet on the first screen: name, colour, and
- *  where on which orbit (degrees clockwise from the top, the orbit's radius). */
-const LOGIN_CHIPS: [string, string, string, number, number][] = [
-  ["খাবার", "Food", "#f47230", -38, 155],
-  ["বাজার", "Groceries", "#257de0", 52, 155],
-  ["যাতায়াত", "Transport", "#8b5cf6", 250, 95],
-  ["বেতন", "Salary", "#12805a", 118, 155],
-  ["বিল", "Bills", "#e11d48", 190, 155],
-];
-/** The centre of the orbits in the 390 x 382 picture. */
-const ORBIT_X = 195;
-const ORBIT_Y = 186;
+/** A way in on the first screen: a raised round button with its name under it. */
+function RoundWay({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2.5">
+      {children}
+      <span className="text-[13px] font-semibold text-muted">{label}</span>
+    </div>
+  );
+}
+
+function BackButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="soft-up flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+    >
+      <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** The clock, read in event handlers only (the compiler takes a bare Date.now() in the component for render work). */
+const clock = () => Date.now();
+
+/** Round buttons on the first screen: 76 px across. */
+const ROUND = 76;
 
 function GoogleLogo({ size = 18 }: { size?: number }) {
   return (
@@ -95,9 +114,19 @@ function LoginCard({ error }: { error: string | null }) {
   /** What the reset answer says: where the link went, or why none went ("info": nothing sent). */
   const [resetNote, setResetNote] = useState<{ body: ReactNode; info?: boolean } | null>(null);
 
-  // "choose" is the first screen (Google first); "form" is phone/email with a password.
+  // "choose" is the first screen (three round ways in); "phone" asks for the number, then "pin"
+  // (an account with a PIN) or "newpin" (no account yet: a PIN is chosen to open one); "form" is
+  // email, or a number made with a password before PINs, with its password.
   // A reset link that failed opens straight on the email form, to ask for a new one.
-  const [view, setView] = useState<"choose" | "form">(resetExpired ? "form" : "choose");
+  const [view, setView] = useState<"choose" | "phone" | "pin" | "newpin" | "form">(resetExpired ? "form" : "choose");
+  const [pin, setPin] = useState("");
+  const [pinAgain, setPinAgain] = useState("");
+  const [pinStep, setPinStep] = useState<"set" | "again">("set");
+  const [pinShake, setPinShake] = useState(false);
+  // Too many wrong PINs: the boxes stay shut ("Forgot PIN?" still works).
+  const [pinLocked, setPinLocked] = useState(false);
+  // Google or the fingerprint didn't open the account: the first screen's ring shakes once.
+  const [ringShake, setRingShake] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -156,6 +185,11 @@ function LoginCard({ error }: { error: string | null }) {
       }
       loginEmail = phoneToEmail(normalizedPhone);
     }
+    // A new account on a mobile number is opened with a PIN (the number step), not a password.
+    if (mode === "signup" && method === "phone") {
+      setView("phone");
+      return;
+    }
     if (mode === "signup" && !fullName.trim()) {
       setFormError(t("আপনার নাম দিন।", "Enter your name."));
       return;
@@ -171,7 +205,7 @@ function LoginCard({ error }: { error: string | null }) {
     setStage("wait");
     // Home is not fetched ahead here: asked before the session exists, it would only be the way
     // back to this login screen.
-    const started = Date.now();
+    const started = clock();
     const slowTimer = setTimeout(() => setSlow(true), 4000);
     /**
      * It didn't work: back to the form, with a buzz and the password field shaking. A refusal back
@@ -179,7 +213,7 @@ function LoginCard({ error }: { error: string | null }) {
      * nothing: the welcome shows while Home loads.)
      */
     const fail = async (msg: string) => {
-      const left = 400 - (Date.now() - started);
+      const left = 400 - (clock() - started);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
       setStage(null);
       setFormError(msg);
@@ -243,6 +277,131 @@ function LoginCard({ error }: { error: string | null }) {
     finishLogin(data.session);
   }
 
+  /**
+   * A PIN goes to the server (each try is counted there), while the wallet waits on the screen as
+   * for a password. The session it opens comes back and is set here; anything else goes back to
+   * the boxes with what went wrong.
+   */
+  async function withPinWait(work: () => Promise<PinResult>, failed: (msg: string, locked?: boolean) => void) {
+    setLoading(true);
+    setFormError("");
+    setResetSent(false);
+    setSlow(false);
+    setStage("wait");
+    const started = clock();
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
+    let res: PinResult;
+    try {
+      res = await work();
+    } catch {
+      res = { ok: false, message: t("হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।", "That didn't work. Check the internet and try again.") };
+    }
+    let session: Session | null = null;
+    if (res.ok && res.tokens) {
+      try {
+        session = (await createClient().auth.setSession(res.tokens)).data.session;
+      } catch {
+        session = null;
+      }
+      if (!session) res = { ok: false, message: t("হয়নি। আবার চেষ্টা করুন।", "That didn't work. Please try again.") };
+    }
+    clearTimeout(slowTimer);
+    if (session) return finishLogin(session);
+    const left = 400 - (clock() - started);
+    if (left > 0) await new Promise((r) => setTimeout(r, left));
+    setStage(null);
+    setLoading(false);
+    haptic("error");
+    failed(res.message, res.locked);
+  }
+
+  /** The number typed: on to its PIN, to a new PIN for a new account, or to its old password. */
+  async function submitNumber(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    if (!normalizedPhone) {
+      setFormError(t("সঠিক মোবাইল নম্বর দিন (যেমন 1712345678)।", "Enter a valid mobile number (e.g. 1712345678)."));
+      return;
+    }
+    setLoading(true);
+    const res = await phoneKind(normalizedPhone).catch(() => null);
+    setLoading(false);
+    if (!res) return setFormError(t("নেট সংযোগ নেই। আবার চেষ্টা করুন।", "No connection. Please try again."));
+    if (!res.ok) return setFormError(res.message);
+    setPin("");
+    setPinAgain("");
+    setPinLocked(false);
+    setResetSent(false);
+    if (res.kind === "pin") setView("pin");
+    else if (res.kind === "password") openForm("login");
+    else {
+      setPinStep("set");
+      setView("newpin");
+    }
+  }
+
+  function submitPin(v: string) {
+    if (!normalizedPhone) return;
+    void withPinWait(
+      () => pinLogin(normalizedPhone, v),
+      (msg, locked) => {
+        setPin("");
+        setFormError(msg);
+        setPinShake(true);
+        if (locked) setPinLocked(true);
+      },
+    );
+  }
+
+  /** A new account: the PIN chosen, then typed again; both must match. */
+  function submitNewPin(v: string) {
+    setFormError("");
+    if (pinStep === "set") {
+      if (!fullName.trim()) {
+        setPin("");
+        setPinShake(true);
+        setFormError(t("আগে আপনার নাম দিন।", "Enter your name first."));
+        return;
+      }
+      if (easyPin(v)) {
+        setPin("");
+        setPinShake(true);
+        setFormError(t("এই PIN সহজে আন্দাজ করা যায় (যেমন ১২৩৪৫৬)। অন্য একটা দিন।", "That PIN is easy to guess (like 123456). Choose another."));
+        return;
+      }
+      setPinStep("again");
+      return;
+    }
+    if (v !== pin) {
+      setPin("");
+      setPinAgain("");
+      setPinStep("set");
+      setPinShake(true);
+      haptic("error");
+      setFormError(t("দুটো PIN মেলেনি। আবার দিন।", "The PINs didn't match. Try again."));
+      return;
+    }
+    if (!normalizedPhone) return;
+    void withPinWait(
+      () => pinSignup(normalizedPhone, v, fullName),
+      (msg) => {
+        setPin("");
+        setPinAgain("");
+        setPinStep("set");
+        setFormError(msg);
+        setPinShake(true);
+      },
+    );
+  }
+
+  /** Mobile number first: the number decides whether it is a login or a new account. */
+  function openPhone() {
+    setMethod("phone");
+    setFormError("");
+    setPasskeyMsg("");
+    setView("phone");
+  }
+
   async function signInWithGoogle() {
     setLoading(true);
     setFailed(false);
@@ -276,6 +435,7 @@ function LoginCard({ error }: { error: string | null }) {
       setFailed(true);
       setLoading(false);
       setSheetTry((n) => n + 1);
+      setRingShake(true);
       haptic("error");
       return;
     }
@@ -287,9 +447,14 @@ function LoginCard({ error }: { error: string | null }) {
     setLoading(true);
     setFailed(false);
     setPasskeyMsg("");
+    setSlow(false);
+    setStage("wait");
     const supabase = createClient();
-    const { data, error } = await supabase.auth.signInWithPasskey();
+    const { data, error } = await supabase.auth.signInWithPasskey().catch(() => ({ data: null, error: null }));
     if (error || !data?.session) {
+      setStage(null);
+      setRingShake(true);
+      haptic("error");
       setPasskeyMsg(
         passkeyError(error, t) ??
           t("পাসকি পাওয়া যায়নি? আগে লগইন করে অ্যাকাউন্ট পাতা থেকে পাসকি যোগ করুন।", "No passkey? Log in once, then add one on the account page."),
@@ -327,11 +492,11 @@ function LoginCard({ error }: { error: string | null }) {
               body:
                 lang === "en" ? (
                   <>
-                    A link to set a new password was sent to <b className="font-num break-all">{res.sentTo}</b>. Open the email and tap the link. Check Spam if you don&apos;t see it.
+                    A link to set a new PIN or password was sent to <b className="font-num break-all">{res.sentTo}</b>. Open the email and tap the link. Check Spam if you don&apos;t see it.
                   </>
                 ) : (
                   <>
-                    <b className="font-num break-all">{res.sentTo}</b>-এ পাসওয়ার্ড বদলানোর লিংক পাঠানো হয়েছে। ইমেইলটি খুলে লিংকে চাপুন। না পেলে Spam দেখুন।
+                    <b className="font-num break-all">{res.sentTo}</b>-এ নতুন PIN বা পাসওয়ার্ড ঠিক করার লিংক পাঠানো হয়েছে। ইমেইলটি খুলে লিংকে চাপুন। না পেলে Spam দেখুন।
                   </>
                 ),
             },
@@ -394,113 +559,271 @@ function LoginCard({ error }: { error: string | null }) {
   if (view === "choose") {
     return (
       <div className="flex w-full max-w-sm flex-1 animate-fade flex-col items-center text-center">
-        {stage && <LoginWait stage={stage} slow={slow} name={welcomeName} />}
-        {/* The wallet with the kinds of spending the app sorts into on orbits round it, each with a
-            trail of light in its own colour behind it. The
-            picture is drawn once at 390 x 382 and scaled to the room the screen has (--k,
-            globals.css), so the buttons fit without scrolling on a short phone. */}
-        <div aria-hidden="true" className="login-hero relative w-full">
-          <div className="login-stage">
-            <span className="login-halo absolute top-[-24px] left-[-15px] h-105 w-105 rounded-full" />
-            <span className="login-ring absolute top-[91px] left-[100px] h-[190px] w-[190px] rounded-full border-dashed" />
-            <span className="login-ring absolute top-[31px] left-10 h-[310px] w-[310px] rounded-full" />
-            {LOGIN_CHIPS.map(([, en, color, angle, r]) => (
-              <span
-                key={en}
-                className="login-trail absolute rounded-full"
-                style={{
-                  left: ORBIT_X - r,
-                  top: ORBIT_Y - r,
-                  width: r * 2,
-                  height: r * 2,
-                  "--to": `${angle}deg`,
-                  "--c": color,
-                } as CSSProperties}
-              />
-            ))}
-            <div className="absolute top-[140px] left-[149px] flex h-23 w-23 items-center justify-center rounded-[1.6rem] bg-brand shadow-[0_16px_34px_rgba(18,128,90,0.3)]">
-              <AppLogo size={46} />
+        {/* Logging in with Google or the fingerprint shows here, in the ring itself: it turns and
+            fills while the account is checked, and closes with a check when it opens. */}
+        <div className="mt-[5cqh] flex flex-col items-center">
+          <SoftRing state={stage ?? "idle"} shake={ringShake} onShaken={() => setRingShake(false)} />
+          {stage ? (
+            <div role="status" aria-live="polite" className="mt-[4cqh] min-h-[6.5rem]">
+              <WaitWords stage={stage} slow={slow} name={welcomeName} />
             </div>
-            {LOGIN_CHIPS.map(([bn, en, color, angle, r]) => (
-              <span
-                key={en}
-                className={`absolute flex -translate-y-1/2 items-center gap-2 rounded-full bg-white py-1.5 pr-3.25 pl-2.5 text-sm font-semibold whitespace-nowrap shadow-[0_6px_16px_rgba(15,23,42,0.08)] ${
-                  r < 155 ? "-translate-x-[80%]" : "-translate-x-1/2"
-                }`}
-                style={{
-                  left: Math.round(ORBIT_X + r * Math.sin((angle * Math.PI) / 180)),
-                  top: Math.round(ORBIT_Y - r * Math.cos((angle * Math.PI) / 180)),
-                }}
-              >
-                <span className="h-2.75 w-2.75 rounded-full" style={{ background: color }} />
-                {t(bn, en)}
-              </span>
-            ))}
-          </div>
+          ) : (
+            <div className="mt-[4cqh] min-h-[6.5rem]">
+              <h1 className="login-title text-[30px] leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
+            </div>
+          )}
         </div>
 
-        <h1 className="login-title text-3xl leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
-        <p className="mt-3 max-w-75 text-base leading-relaxed text-muted">
-          {t(
-            "কথা বলুন বা লিখুন, খরচ নিজে নিজেই ক্যাটাগরিতে সাজানো হবে।",
-            "Speak or type, and your spending is sorted into categories for you.",
-          )}
-        </p>
-
-        <div className="mt-auto flex w-full flex-col gap-3 pt-6">
+        <div inert={!!stage} className={`mt-auto flex w-full flex-col gap-4 pt-6 transition-opacity ${stage ? "opacity-40" : ""}`}>
           {loginError}
-          <GoogleSheetButton
-            lang={lang}
-            attempt={sheetTry}
-            onToken={(token, nonce) => void signInWithGoogleToken(token, nonce)}
-            fallback={
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                disabled={loading}
-                className="login-btn flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-brand px-5 text-[17px] font-semibold text-white transition disabled:opacity-60"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
-                  <GoogleLogo />
-                </span>
-                {loading ? t("অপেক্ষা করুন…", "Please wait…") : t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
-              </button>
-            }
-          />
-          <button
-            type="button"
-            onClick={() => openForm("login")}
-            disabled={loading}
-            className="login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
-          >
-            <Smartphone className="h-5 w-5 text-brand" aria-hidden="true" />
-            {t("মোবাইল নম্বর বা ইমেইল দিয়ে", "Use mobile number or email")}
-          </button>
-          {canPasskey && (
-            <button
-              type="button"
-              onClick={signInWithPasskey}
-              disabled={loading}
-              className="login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line bg-white px-5 text-[17px] font-semibold transition hover:bg-shell disabled:opacity-60"
-            >
-              <Fingerprint className="h-5 w-5 text-brand" aria-hidden="true" />
-              {t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
-            </button>
-          )}
           {passkeyMsg && (
             <p role="alert" className="text-center text-sm text-[#c2432b]">
               {passkeyMsg}
             </p>
           )}
+          <div className={`flex ${canPasskey ? "justify-between px-1.5" : "justify-center gap-12"}`}>
+            <RoundWay label="Google">
+              <div className="soft-up rounded-full">
+                <GoogleSheetButton
+                  lang={lang}
+                  attempt={sheetTry}
+                  round={ROUND}
+                  onToken={(token, nonce) => void signInWithGoogleToken(token, nonce)}
+                  fallback={
+                    <button
+                      type="button"
+                      onClick={signInWithGoogle}
+                      disabled={loading}
+                      aria-label={t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
+                      className="soft-up flex items-center justify-center rounded-full disabled:opacity-60"
+                      style={{ width: ROUND, height: ROUND }}
+                    >
+                      <GoogleLogo size={30} />
+                    </button>
+                  }
+                />
+              </div>
+            </RoundWay>
+            <RoundWay label={t("মোবাইল", "Mobile")}>
+              <button
+                type="button"
+                onClick={openPhone}
+                disabled={loading}
+                aria-label={t("মোবাইল নম্বর দিয়ে", "Use mobile number")}
+                className="soft-up flex items-center justify-center rounded-full disabled:opacity-60"
+                style={{ width: ROUND, height: ROUND }}
+              >
+                <Smartphone className="h-7 w-7 text-brand" aria-hidden="true" />
+              </button>
+            </RoundWay>
+            {canPasskey && (
+              <RoundWay label={t("আঙুল", "Fingerprint")}>
+                <button
+                  type="button"
+                  onClick={signInWithPasskey}
+                  disabled={loading}
+                  aria-label={t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
+                  className="soft-up flex items-center justify-center rounded-full disabled:opacity-60"
+                  style={{ width: ROUND, height: ROUND }}
+                >
+                  <Fingerprint className="h-8 w-8 text-brand" aria-hidden="true" />
+                </button>
+              </RoundWay>
+            )}
+          </div>
+          <div className="mt-2 flex flex-col items-center">
+            <button type="button" onClick={openPhone} disabled={loading} className="min-h-11 text-[15px] font-semibold text-brand disabled:opacity-60">
+              {t("নতুন? অ্যাকাউন্ট খুলুন", "New here? Create an account")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMethod("email");
+                setPhone("");
+                openForm("login");
+              }}
+              disabled={loading}
+              className="min-h-11 text-sm font-semibold text-muted disabled:opacity-60"
+            >
+              {t("ইমেইল দিয়ে ঢুকুন", "Use email instead")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const errorLine = formError && (
+    <p role="alert" className="text-center text-sm text-[#c2432b]">
+      {formError}
+    </p>
+  );
+  const resetLine = resetSent && (
+    <p
+      role="status"
+      className={`rounded-2xl px-4 py-3 text-sm ${resetNote?.info ? "bg-[#fff4dc] text-[#7a4f00]" : "bg-[#e3f1ea] text-[#0b6b4a]"}`}
+    >
+      {resetNote?.body}
+    </p>
+  );
+  const shownPhone = normalizedPhone ? `+880 ${normalizedPhone.slice(3, 7)}-${normalizedPhone.slice(7)}` : "";
+
+  if (view === "phone") {
+    return (
+      <div className="flex w-full max-w-sm flex-1 animate-fade flex-col">
+        <BackButton
+          label={t("পেছনে যান", "Go back")}
+          onClick={() => {
+            setView("choose");
+            setFormError("");
+          }}
+        />
+        <h1 className="mt-7 text-[26px] leading-tight font-bold">{t("মোবাইল নম্বর দিন", "Your mobile number")}</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-muted">
+          {t("অ্যাকাউন্ট থাকলে PIN চাইবে, না থাকলে নতুন অ্যাকাউন্ট খুলবে।", "An existing account asks for its PIN; a new number opens an account.")}
+        </p>
+        <form onSubmit={submitNumber} className="mt-8 flex flex-col gap-2.5" noValidate autoComplete="off">
+          <label htmlFor="login-phone" className="pl-5 text-sm font-semibold text-muted">
+            {t("মোবাইল নম্বর", "Mobile number")}
+          </label>
+          <div className="soft-in flex h-16 items-center gap-2 rounded-full pr-2 pl-5">
+            <span className="font-num flex items-center gap-1.5 text-[17px] font-bold text-muted">
+              <BangladeshFlag />
+              +880
+            </span>
+            <input
+              id="login-phone"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="1712345678"
+              maxLength={14}
+              autoFocus
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="font-num min-w-0 flex-1 bg-transparent text-[18px] font-semibold outline-none focus-visible:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              aria-label={t("এগিয়ে যান", "Continue")}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_6px_14px_rgba(15,157,104,0.35)] transition disabled:opacity-60"
+            >
+              <ArrowRight className="h-5.5 w-5.5" aria-hidden="true" />
+            </button>
+          </div>
+          {formError && (
+            <p role="alert" className="pl-5 text-sm text-[#c2432b]">
+              {formError}
+            </p>
+          )}
+        </form>
+        <div className="mt-auto flex flex-col gap-4 pt-10">
+          <div className="flex items-center gap-3 text-sm text-muted">
+            <span className="soft-in-sm h-1 flex-1 rounded-full" />
+            {t("অথবা", "or")}
+            <span className="soft-in-sm h-1 flex-1 rounded-full" />
+          </div>
           <button
             type="button"
-            onClick={() => openForm("signup")}
-            disabled={loading}
-            className="min-h-11 text-[15px] font-semibold text-brand disabled:opacity-60"
+            onClick={() => {
+              setMethod("email");
+              setPhone("");
+              openForm("login");
+            }}
+            className="soft-up login-btn flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-[16px] font-semibold"
           >
-            {t("নতুন? অ্যাকাউন্ট খুলুন", "New here? Create an account")}
+            <Mail className="h-5 w-5 text-brand" aria-hidden="true" />
+            {t("ইমেইল দিয়ে", "Use email")}
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (view === "pin" || view === "newpin") {
+    const isNew = view === "newpin";
+    const again = isNew && pinStep === "again";
+    return (
+      <div className="flex w-full max-w-sm flex-1 animate-fade flex-col">
+        {stage && <LoginWait stage={stage} slow={slow} name={welcomeName} />}
+        <BackButton
+          label={t("পেছনে যান", "Go back")}
+          onClick={() => {
+            if (again) {
+              setPinStep("set");
+              setPin("");
+              setPinAgain("");
+            } else setView("phone");
+            setFormError("");
+            setResetSent(false);
+          }}
+        />
+        <div className="mt-6 flex flex-col items-center text-center">
+          <div className="soft-up flex h-16 w-16 items-center justify-center rounded-[22px]">
+            <LockKeyhole className="h-7 w-7 text-brand" aria-hidden="true" />
+          </div>
+          <h1 className="mt-5 text-[26px] leading-tight font-bold">
+            {!isNew ? t("PIN দিন", "Enter your PIN") : again ? t("PIN আবার দিন", "Type the PIN again") : t("নতুন অ্যাকাউন্ট", "New account")}
+          </h1>
+          <p className="font-num mt-1.5 text-[15px] text-muted">{shownPhone}</p>
+        </div>
+        {isNew && !again && (
+          <div className="mt-7 flex flex-col gap-2">
+            <label htmlFor="pin-name" className="pl-4 text-sm font-semibold text-muted">
+              {t("আপনার নাম", "Your name")}
+            </label>
+            <input
+              id="pin-name"
+              type="text"
+              autoComplete="name"
+              value={fullName}
+              maxLength={60}
+              placeholder={t("যেমন: রেজাউল করিম", "e.g. Rezaul Karim")}
+              onChange={(e) => setFullName(e.target.value)}
+              className="soft-in h-14 rounded-2xl px-4 text-base outline-none"
+            />
+          </div>
+        )}
+        <div className="mt-7 flex flex-col gap-2.5">
+          {isNew && (
+            <span className="pl-1 text-sm font-semibold text-muted">
+              {again ? t("মিলিয়ে দেখতে আবার দিন", "Once more, to check") : t("লগইনের জন্য ৬ সংখ্যার PIN ঠিক করুন", "Choose a 6-digit PIN to log in with")}
+            </span>
+          )}
+          <PinBoxes
+            key={`${view}-${pinStep}`}
+            id="login-pin"
+            label={isNew ? t("নতুন PIN", "New PIN") : t("PIN", "PIN")}
+            value={again ? pinAgain : pin}
+            onChange={again ? setPinAgain : setPin}
+            onDone={isNew ? submitNewPin : submitPin}
+            shaking={pinShake}
+            onShaken={() => setPinShake(false)}
+            disabled={loading || (!isNew && pinLocked)}
+            autoFocus={!isNew || again}
+            autoComplete={isNew ? "new-password" : "current-password"}
+          />
+        </div>
+        <div className="mt-5 flex flex-col gap-3">
+          {errorLine}
+          {resetLine}
+        </div>
+        {!isNew && (
+          <button
+            type="button"
+            onClick={forgotPassword}
+            disabled={loading}
+            className="mt-3 min-h-11 self-center text-sm font-semibold text-brand disabled:opacity-60"
+          >
+            {t("PIN ভুলে গেছেন?", "Forgot PIN?")}
+          </button>
+        )}
+        <p className="mt-auto pt-8 text-center text-[13px] leading-relaxed text-muted">
+          {isNew
+            ? t("এই PIN অ্যাপ লকের PIN থেকে আলাদা: যেকোনো ফোন থেকে লগইন করতে লাগবে।", "This PIN is not the app lock's: it logs you in from any phone.")
+            : t("৫ বার ভুল হলে নম্বরটা কিছুক্ষণ আটকে থাকবে।", "After 5 wrong tries the number is locked for a while.")}
+        </p>
       </div>
     );
   }
@@ -770,11 +1093,10 @@ function LoginCardFor() {
 export default function LoginPage() {
   return (
     // The same shell as the app: pinned to the screen on phones, a phone frame on bigger screens.
-    // Login has a soft green background of its own (BARS.login, so the status bar matches); the
-    // dark theme gives it the app's own dark. "login-screen" lets what is inside measure the room it has (the phone's
+    // Login has a soft grey of its own, light and dark (--soft in globals.css; BARS.login, so the status bar matches). "login-screen" lets what is inside measure the room it has (the phone's
     // screen, or the frame on a wide one).
     <div className="fixed inset-0 flex items-center justify-center sm:static sm:min-h-dvh sm:px-4 sm:py-5">
-      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain bg-[#e3f2ec] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
+      <main className="no-scrollbar relative flex h-full w-full flex-col items-center overflow-y-auto login-screen overscroll-y-contain px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:h-212.5 sm:max-h-[92vh] sm:w-105 sm:rounded-[2.6rem] sm:border-8 sm:border-slate-900 sm:shadow-2xl">
         <SilentUpdate />
         <LoginCardFor />
         <VersionNote />

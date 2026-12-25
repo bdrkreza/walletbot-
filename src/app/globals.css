@@ -456,57 +456,47 @@
 @keyframes app-splash-turn {
   to { transform: rotate(360deg); }
 }
-/* ---------- Login: the wallet and the kinds of spending ---------- */
-/* How much room there is decides the size of the picture. .login-screen is measured (its inside,
- * without its padding); the picture, drawn at 390 x 382, is scaled by --k so that it and everything
- * under it fit. Under 704 px the buttons and the heading also get a little smaller. */
-.login-screen { container: login / size; }
-.login-hero { --k: 0.33; height: calc(382px * var(--k)); overflow-x: clip; }
-@container login (min-height: 544px) { .login-hero { --k: 0.42; } }
-@container login (min-height: 584px) { .login-hero { --k: 0.53; } }
-@container login (min-height: 624px) { .login-hero { --k: 0.63; } }
-@container login (min-height: 664px) { .login-hero { --k: 0.72; } }
-@container login (min-height: 704px) { .login-hero { --k: 0.74; } }
-@container login (min-height: 744px) { .login-hero { --k: 0.84; } }
-@container login (min-height: 784px) { .login-hero { --k: 0.95; } }
-@container login (min-height: 824px) { .login-hero { --k: 1.05; } }
-@container login (min-height: 864px) { .login-hero { --k: 1.1; } }
+/* ---------- Login: soft, raised and pressed-in (neumorphism) ---------- */
+/* Everything on the login screen sits on one soft grey (--soft) and is lit from the top left: a
+ * raised thing has a light shadow up-left and a dark one down-right (.soft-up), a pressed-in one
+ * the same inside (.soft-in). The dark theme has its own three shades, so the shadows still read.
+ * .login-screen is measured too (its inside, without padding), so the ring and the buttons shrink
+ * on a short phone. */
+.login-screen { container: login / size; --soft: #e7ebf0; --soft-hi: #ffffff; --soft-lo: #c3c9d3; }
+.dark .login-screen { --soft: #1c2221; --soft-hi: #273030; --soft-lo: #0e1211; }
+main.login-screen { background-color: var(--soft); }
+.soft-up { background-color: var(--soft); box-shadow: 6px 6px 12px var(--soft-lo), -6px -6px 12px var(--soft-hi); }
+.soft-up-lg { background-color: var(--soft); box-shadow: 10px 10px 22px var(--soft-lo), -10px -10px 22px var(--soft-hi); }
+.soft-in { background-color: var(--soft); box-shadow: inset 5px 5px 10px var(--soft-lo), inset -5px -5px 10px var(--soft-hi); }
+.soft-in-sm { background-color: var(--soft); box-shadow: inset 3px 3px 6px var(--soft-lo), inset -3px -3px 6px var(--soft-hi); }
+button.soft-up:active:not(:disabled) { box-shadow: inset 4px 4px 8px var(--soft-lo), inset -4px -4px 8px var(--soft-hi); }
+/* The ring (login/SoftRing): a plain raised disc until someone logs in (541 is the arc's length). Logging in, an arc turns
+ * and fills; once in, it closes and a check pops in over the wallet. Reduced motion: no turning, the
+ * ring simply full while it waits. */
+.soft-ring-fit { width: min(180px, 26cqh); }
+.soft-ring-arc { stroke: #0f9d68; stroke-dasharray: 60 541; opacity: 0; transition: stroke-dasharray 0.45s ease, opacity 0.3s ease; }
+.soft-ring[data-state="wait"] .soft-ring-arc, .soft-ring[data-state="done"] .soft-ring-arc { opacity: 1; }
+.dark .soft-ring-arc { stroke: #34d399; }
+.soft-ring[data-state="wait"] .soft-ring-turn { animation: login-spin 1.2s linear infinite; }
+.soft-ring[data-state="wait"] .soft-ring-arc { animation: soft-ring-fill 7s cubic-bezier(0.15, 0.7, 0.3, 1) forwards; }
+.soft-ring[data-state="done"] .soft-ring-arc { stroke-dasharray: 541 541; }
+@keyframes soft-ring-fill { from { stroke-dasharray: 60 541; } to { stroke-dasharray: 480 541; } }
+.soft-ring-wallet { transition: opacity 0.2s ease; }
+.soft-ring[data-state="done"] .soft-ring-wallet { opacity: 0; }
+.soft-ring-check { opacity: 0; transform: scale(0); transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s, opacity 0.2s ease 0.15s; }
+.soft-ring[data-state="done"] .soft-ring-check { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .soft-ring-turn, .soft-ring-arc { animation: none !important; }
+  .soft-ring[data-state="wait"] .soft-ring-arc { stroke-dasharray: 541 541; }
+  .soft-ring-arc, .soft-ring-wallet, .soft-ring-check { transition: none; }
+}
 @container login (max-height: 703px) {
   .login-btn { min-height: 3rem; }
   .login-title { font-size: 1.5rem; }
 }
-.login-stage { position: absolute; top: 0; left: 50%; width: 390px; height: 382px; transform: translateX(-50%) scale(var(--k)); transform-origin: 50% 0; }
-/* A soft glow round the wallet, the two orbits, and on them a trail of light in each kind's own
- * colour that ends where its chip sits (--to, degrees clockwise from the top). In the dark theme the
- * screen keeps the app's own dark (a green one would leave the green links hard to read), the glow
- * a faint green, and the links and icons a lighter green. */
-.login-halo { background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.3) 35%, rgba(255, 255, 255, 0) 65%); }
-.dark .login-halo { background: radial-gradient(circle, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.05) 35%, rgba(16, 185, 129, 0) 65%); }
-.login-ring { border-width: 1.5px; border-color: rgba(18, 128, 90, 0.28); }
-.dark .login-ring { border-color: rgba(52, 211, 153, 0.22); }
-.login-trail {
-  opacity: 0.85;
-  background: conic-gradient(from calc(var(--to) - 70deg), transparent 0deg, var(--c) 70deg, transparent 70.5deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
-}
-.dark main.login-screen { background-color: var(--shell); }
 
-/* Waiting for the password to be checked (LoginWait): the first screen's orbits turn round the
- * wallet, each with a dot in a kind of spending's colour; when the account opens a check pops onto
- * the wallet and they keep turning, round the welcome, until Home is on the screen. */
-.login-wait { background-color: #e3f2ec; }
-.dark .login-wait { background-color: var(--shell); }
-.login-orbit { position: relative; grid-area: 1 / 1; border-radius: 9999px; border: 1.5px dashed rgba(18, 128, 90, 0.3); animation: login-spin var(--t) linear infinite; }
-.login-orbit.rev { animation-direction: reverse; }
-.dark .login-orbit { border-color: rgba(52, 211, 153, 0.25); }
-.login-orbit > i { position: absolute; left: 50%; top: -7px; margin-left: -7px; width: 14px; height: 14px; border-radius: 9999px; box-shadow: 0 0 0 4px #e3f2ec; }
-.dark .login-orbit > i { box-shadow: 0 0 0 4px var(--shell); }
-.login-orbits { transition: transform 0.55s cubic-bezier(0.6, 0, 0.3, 1), opacity 0.45s ease 0.1s; }
-.login-wait-logo { transition: transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1); }
-.login-wait[data-stage="done"] .login-wait-logo { transform: scale(1.06); }
-.login-wait-badge { transform: scale(0); transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s; }
-.login-wait[data-stage="done"] .login-wait-badge { transform: none; }
+/* Waiting for the password to be checked (LoginWait): the ring turning on the soft grey. */
+.login-wait { background-color: var(--soft); }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 /* A wrong password: the password field gives a short shake (with a buzz, haptic "error"). */
 .login-shake { animation: login-shake 0.45s ease-in-out; }
@@ -518,8 +508,7 @@
   80% { transform: translateX(3px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-orbit, .login-shake { animation: none; }
-  .login-orbits, .login-wait-logo, .login-wait-badge { transition: none; }
+  .login-shake { animation: none; }
 }
 .dark .login-screen .text-brand { color: #34d399; }
 

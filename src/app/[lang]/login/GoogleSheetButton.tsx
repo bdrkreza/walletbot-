@@ -19,8 +19,11 @@ export default function GoogleSheetButton({
   attempt,
   onToken,
   fallback,
+  round,
 }: {
   lang: "bn" | "en";
+  /** Google's round "G" button (its own 40 px), in the middle of a box this many px across, in place of the wide one. */
+  round?: number;
   attempt: number;
   onToken: (token: string, nonce: string) => void;
   fallback: ReactNode;
@@ -53,6 +56,11 @@ export default function GoogleSheetButton({
         });
         el.replaceChildren();
         const dark = document.documentElement.classList.contains("dark");
+        if (round) {
+          gis.accounts.id.renderButton(el, { type: "icon", shape: "circle", theme: dark ? "filled_black" : "outline", size: "large", locale: lang });
+          setDrawn(true);
+          return;
+        }
         gis.accounts.id.renderButton(el, {
           type: "standard",
           theme: dark ? "filled_black" : "outline",
@@ -73,14 +81,19 @@ export default function GoogleSheetButton({
     return () => {
       live = false;
     };
-  }, [lang, attempt]);
+  }, [lang, attempt, round]);
 
   return (
     <>
-      <div className={drawn ? "flex h-14 items-center justify-center" : "hidden"}>
+      <div
+        className={drawn ? "flex items-center justify-center" : "hidden"}
+        style={round ? { width: round, height: round } : { height: 56 }}
+      >
         {/* Google's frame is a light page; under the dark theme's `color-scheme: dark` the browser
-            fills a frame whose scheme differs with white, a box round the button. Light here matches it. */}
-        <div ref={box} style={{ transform: `scale(${GROW})`, colorScheme: "light" }} />
+            fills a frame whose scheme differs with white, a box round the button. Light here matches it.
+            The round one is left at Google's own size, in the middle of the disc it sits in: grown
+            (scale or zoom), Google never sizes its frame and only a corner of it shows. */}
+        <div ref={box} style={{ transform: round ? undefined : `scale(${GROW})`, colorScheme: "light" }} />
       </div>
       {!drawn && fallback}
     </>

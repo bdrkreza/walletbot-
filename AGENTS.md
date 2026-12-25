@@ -68,7 +68,7 @@ Features (route → what it does):
 | `/import` | CSV import from other apps or bank statements |
 | `/account` | Profile, language, theme, app lock (PIN + fingerprint), passkeys, push reminder, recovery email, the phones signed in (`#devices`, sign out every other one), how fast the AI chat answers (`AiSpeed`), backup/restore, export, install, version |
 | `/report` | Printable monthly report (outside the `(app)` shell) |
-| `/login`, `/reset-password` | Google, email + password, phone + password, passkey. Google is Google's own button (`GoogleSheetButton`, `lib/google-sheet.ts`): a tap raises its account sheet in the app and the ID token goes to `signInWithIdToken`; only on the origins listed for the OAuth client in Google Cloud (`SHEET_ORIGINS`), elsewhere or without its script the app's own button goes to Google's page (in the app's language, `hl`) |
+| `/login`, `/reset-password` | A soft (neumorphic) screen on its own grey (`--soft`, `.soft-up`, `.soft-in` in `globals.css`): a ring round the wallet (`SoftRing`) and three round ways in: Google, mobile, fingerprint (passkey); email + password behind "ইমেইল দিয়ে ঢুকুন". Logging in shows in the ring: an arc turns and fills, then closes with a check (the PIN and password steps show the same ring smaller, `LoginWait`). Mobile is number + 6-digit PIN (`login/pin-actions.ts`): the number decides (`phoneKind`): a PIN account asks for its PIN (`PinBoxes`), a new number chooses one to open an account (`pinSignup`), an account made with a password before PINs keeps its password form. The PIN is never the password: the password is an HMAC of number and PIN with a server secret (`lib/pin-server.ts`, `PIN_PEPPER`, else the service role key; changing it breaks every PIN), so only the server action can try a PIN, and it counts each try per number first (`claim_pin_try`: every 5th wrong one locks it, 15 min doubling to a day). `/reset-password` sets a new PIN for a phone account (`setMyPin`; a password one becomes a PIN one), reached from the recovery email or the account page. Google is Google's own button (`GoogleSheetButton`, `lib/google-sheet.ts`), here its round one at its own 40 px in a disc (grown, Google never sizes its frame): a tap raises its account sheet in the app and the ID token goes to `signInWithIdToken`; only on the origins listed for the OAuth client in Google Cloud (`SHEET_ORIGINS`), elsewhere or without its script the app's own button goes to Google's page (in the app's language, `hl`). In a browser pretending to be a phone (DevTools device mode, Playwright `deviceScaleFactor`) Google's frames show only a corner: real phones don't |
 | `/entries/edit`, `/entries/debt-edit` | Edit an entry or a due (the dues screen opens the same due form, `EditDebtForm`, in a sheet over the list); an entry can keep a photo of its receipt (`ReceiptPhoto`, `/api/receipt-photo`) |
 
 ## Stack
@@ -94,7 +94,7 @@ Features (route → what it does):
 - Tests: `npm test` runs `tests/*.test.ts` with Node's own runner (`node:test`, no packages; `tests/setup.mjs`
   resolves `@/` and extensionless imports). They cover the money math kept in `lib/` for it: paybacks and
   set-offs (`paybacks.ts`), bill splits (`split-bill.ts`, and the talk's answers, `split-talk.ts`), the dues by person and the account note
-  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`), stale-version errors (`new-version.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) spending by shop (`shops.ts`), spending habits (`habits.ts`), the business book (`business.ts`) and whether the phone's copy says what the server did (`same-rows.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
+  (`dues-account.ts`), the AI speed report (`ai-timing.ts`), the price book (`prices.ts`), savings schemes (`deposits.ts`), the week's advice (`insights.ts`), challenges (`challenges.ts`), the shopping list (`shopping.ts`), income tax (`tax.ts`), remittances (`remittance.ts`), the shared ledger (`ledger.ts`), the year's story (`year-review.ts`), the month-end forecast (`forecast.ts`), bills found to repeat (`repeats.ts`), loan offers (`loan.ts`), warranties (`warranty.ts`), the wish list (`wishlist.ts`), counting cash (`cash-count.ts`), things needed again (`restock.ts`), the electricity bill (`power.ts`), gold weights and rates (`gold.ts`), stale-version errors (`new-version.ts`) trips (`trip.ts`), the bills' calendar file (`bill-calendar.ts`) spending by shop (`shops.ts`), spending habits (`habits.ts`), the business book (`business.ts`), login PINs (`pin.ts`, `pin-server.ts`) and whether the phone's copy says what the server did (`same-rows.ts`). Money math new or changed goes in `lib/`, pure, with a test. Check all work with
   `npm test`, `npm run lint` and `npm run build` (type-checks too).
 
 ## Layout
@@ -261,6 +261,7 @@ Toasts can be pushed off sideways (`SwipeAway` in `AppUI.tsx`).
   `/api/receipt` through `lib/ai-timing.ts`, cleared after `AI_TIMING_DAYS` by the cron; shown on the
   account page, "AI-র গতি", `account/AiSpeed.tsx`).
 - `ai_usage` (`claim_ai_use()`), `account_recovery`, `reset_lookups` (`claim_reset_lookup()`).
+- `pin_tries` (wrong PINs per number and its lock, service role only: `claim_pin_try()`, `clear_pin_tries()`); `phone_account()` tells a number's account kind (`app_metadata.pin`).
 
 Schema changes: add a new file `supabase/migrations/YYYYMMDDHHMMSS_name.sql`; never edit one that
 has been applied. Enable RLS with an own-rows policy and grant to `authenticated` on every new
@@ -424,6 +425,7 @@ migration has run, as `queries.ts` does for optional columns.
 | `ALLOWED_EMAILS`, `ALLOWED_PHONE` | who may sign in; set in production |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | push reminder |
 | `CRON_SECRET` | `/api/cron/reminder` |
+| `PIN_PEPPER` | login PINs (optional: without it the service role key; set once and never change it) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `APP_URL` | recovery email (`APP_URL` defaults to `https://bdwallet.vercel.app`) |
 
 ## Commands
