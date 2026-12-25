@@ -26,6 +26,8 @@ import { forgetScreens, rememberHanded } from "@/lib/remembered-screens";
 
 /** Longest the welcome (its orbits turning) waits for Home's figures before going to Home anyway. */
 const HOME_WAIT_MS = 5000;
+/** Shortest the welcome stays: the chips going round into the ring and the check (globals.css, .login-hero). */
+const WELCOME_MS = 2000;
 
 /** Fetches Home's figures for the account just signed in and keeps them (lib/remembered-screens). */
 async function handHome(me: string) {
@@ -144,6 +146,8 @@ function LoginCard({ error }: { error: string | null }) {
   const [method, setMethod] = useState<"phone" | "email">(resetExpired ? "email" : "phone");
 
   const normalizedPhone = method === "phone" ? normalizeLocalPhone(phone) : null;
+  // Whether this phone can use passkeys (the server can't know, so false there). The fingerprint
+  // button is always shown, so the buttons never move; where passkeys don't work, it says so.
   const canPasskey = useSyncExternalStore(
     () => () => {},
     passkeySupported,
@@ -170,7 +174,10 @@ function LoginCard({ error }: { error: string | null }) {
     haptic("success");
     // While the welcome shows, Home's figures are fetched and kept, so Home opens drawn rather
     // than as its loading shape; given up after HOME_WAIT_MS, when Home simply loads as usual.
-    void Promise.race([handHome(session.user.id), new Promise((done) => setTimeout(done, HOME_WAIT_MS))]).then(() => router.replace("/"));
+    // It stays at least as long as the chips take to become the ring (less with reduced motion).
+    const least = matchMedia("(prefers-reduced-motion: reduce)").matches ? 600 : WELCOME_MS;
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    void Promise.all([Promise.race([handHome(session.user.id), wait(HOME_WAIT_MS)]), wait(least)]).then(() => router.replace("/"));
   }
 
   async function submitPhone(e: React.FormEvent) {
@@ -289,8 +296,8 @@ function LoginCard({ error }: { error: string | null }) {
    * the boxes with what went wrong.
    */
   async function withPinWait(work: () => Promise<PinResult>, failed: (msg: string, locked?: boolean) => void) {
-    // The keyboard goes down and the screen to its top, so the wait covers the whole screen.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // The screen to its top, so the wait covers it all. The keyboard stays up (the boxes are only
+    // read-only meanwhile), so a wrong PIN can be typed again at once; it goes down once in.
     document.querySelector("main.login-screen")?.scrollTo({ top: 0 });
     setLoading(true);
     setFormError("");
@@ -316,6 +323,7 @@ function LoginCard({ error }: { error: string | null }) {
     }
     clearTimeout(slowTimer);
     if (session) {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       // The next login on this phone asks only for the PIN.
       if (normalizedPhone) rememberPinPhone(normalizedPhone);
       return finishLogin(session);
@@ -483,6 +491,17 @@ function LoginCard({ error }: { error: string | null }) {
 
   /** A passkey added on the account page: the phone's fingerprint or face unlock, no password. */
   async function signInWithPasskey() {
+    if (!canPasskey) {
+      setRingShake(true);
+      haptic("error");
+      setPasskeyMsg(
+        t(
+          "এই ফোন বা ব্রাউজারে আঙুলের ছাপ দিয়ে লগইন চলে না। Google বা মোবাইল নম্বর দিয়ে ঢুকুন।",
+          "Fingerprint login doesn't work on this phone or browser. Use Google or your mobile number.",
+        ),
+      );
+      return;
+    }
     setLoading(true);
     setFailed(false);
     setPasskeyMsg("");
@@ -638,7 +657,7 @@ function LoginCard({ error }: { error: string | null }) {
               {passkeyMsg}
             </p>
           )}
-          <div className={`flex ${canPasskey ? "justify-between px-1.5" : "justify-center gap-12"}`}>
+          <div className="flex justify-between px-1.5">
             <RoundWay label="Google">
               <div className="soft-up rounded-full">
                 <GoogleSheetButton
@@ -647,15 +666,19 @@ function LoginCard({ error }: { error: string | null }) {
                   round={ROUND}
                   onToken={(token, nonce) => void signInWithGoogleToken(token, nonce)}
                   fallback={
+                    // Drawn as Google's own round button is (a 40 px disc with its G), so the swap to
+                    // Google's, once its frame has loaded, isn't seen.
                     <button
                       type="button"
                       onClick={signInWithGoogle}
                       disabled={loading}
                       aria-label={t("Google দিয়ে চালিয়ে যান", "Continue with Google")}
-                      className="soft-up flex items-center justify-center rounded-full disabled:opacity-60"
+                      className="flex items-center justify-center rounded-full disabled:opacity-60"
                       style={{ width: ROUND, height: ROUND }}
                     >
-                      <GoogleLogo size={30} />
+                      <span className="g-disc flex h-10 w-10 items-center justify-center rounded-full">
+                        <GoogleLogo size={18} />
+                      </span>
                     </button>
                   }
                 />
@@ -673,20 +696,18 @@ function LoginCard({ error }: { error: string | null }) {
                 <Smartphone className="h-7 w-7 text-brand" aria-hidden="true" />
               </button>
             </RoundWay>
-            {canPasskey && (
-              <RoundWay label={t("আঙুল", "Fingerprint")}>
-                <button
-                  type="button"
-                  onClick={signInWithPasskey}
-                  disabled={loading}
-                  aria-label={t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
-                  className="soft-up flex items-center justify-center rounded-full disabled:opacity-60"
-                  style={{ width: ROUND, height: ROUND }}
-                >
-                  <Fingerprint className="h-8 w-8 text-brand" aria-hidden="true" />
-                </button>
-              </RoundWay>
-            )}
+            <RoundWay label={t("আঙুল", "Fingerprint")}>
+              <button
+                type="button"
+                onClick={signInWithPasskey}
+                disabled={loading}
+                aria-label={t("আঙুলের ছাপ / পাসকি দিয়ে", "Use fingerprint / passkey")}
+                className="soft-up flex items-center justify-center rounded-full disabled:opacity-60"
+                style={{ width: ROUND, height: ROUND }}
+              >
+                <Fingerprint className="h-8 w-8 text-brand" aria-hidden="true" />
+              </button>
+            </RoundWay>
           </div>
           <div className="mt-2 flex flex-col items-center">
             <button type="button" onClick={() => openPhone(false)} disabled={loading} className="min-h-11 text-[15px] font-semibold text-brand disabled:opacity-60">
@@ -764,6 +785,9 @@ function LoginCard({ error }: { error: string | null }) {
             <button
               type="submit"
               disabled={loading}
+              // Pressing it leaves the focus in the number field, so the keyboard stays up until the
+              // PIN's boxes take the focus over (a button taking it put the keyboard down).
+              onMouseDown={(e) => e.preventDefault()}
               aria-label={loading ? t("নম্বর দেখা হচ্ছে…", "Checking the number…") : t("এগিয়ে যান", "Continue")}
               aria-busy={loading || undefined}
               className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_6px_14px_rgba(15,157,104,0.35)] transition-transform active:scale-92"
@@ -920,8 +944,8 @@ function LoginCard({ error }: { error: string | null }) {
             )}
           </div>
           <div className={`transition-opacity ${needName ? "opacity-45" : ""}`}>
+            {/* One field for both steps (no key): a new one would take the focus away and the keyboard with it. */}
             <PinBoxes
-              key={`${view}-${pinStep}`}
               id="login-pin"
               label={isNew ? t("নতুন PIN", "New PIN") : t("PIN", "PIN")}
               value={again ? pinAgain : pin}
@@ -929,7 +953,8 @@ function LoginCard({ error }: { error: string | null }) {
               onDone={isNew ? submitNewPin : submitPin}
               shaking={pinShake}
               onShaken={() => setPinShake(false)}
-              disabled={loading || needName || (!isNew && pinLocked)}
+              disabled={needName || (!isNew && pinLocked)}
+              busy={loading}
               autoFocus={!isNew || again}
               autoComplete={isNew ? "new-password" : "current-password"}
             />

@@ -6,6 +6,9 @@ import { useState } from "react";
  * Six pressed-in boxes for a 6-digit PIN, a dot in each one filled. One real field lies over them,
  * unseen, so the phone's number pad opens, a password manager can fill it, and a tap anywhere on the
  * boxes types into it. The sixth digit calls `onDone` at once: no button to press.
+ *
+ * While a PIN is checked it is `busy`: read-only, not disabled, because a disabled field loses its
+ * focus and the phone's keyboard goes down; a wrong PIN then had to be tapped again to type.
  */
 export default function PinBoxes({
   id,
@@ -16,6 +19,7 @@ export default function PinBoxes({
   shaking,
   onShaken,
   disabled,
+  busy,
   autoFocus,
   autoComplete = "current-password",
 }: {
@@ -27,6 +31,7 @@ export default function PinBoxes({
   shaking?: boolean;
   onShaken?: () => void;
   disabled?: boolean;
+  busy?: boolean;
   autoFocus?: boolean;
   autoComplete?: "current-password" | "new-password";
 }) {
@@ -58,11 +63,13 @@ export default function PinBoxes({
         maxLength={6}
         value={value}
         disabled={disabled}
+        readOnly={busy}
         autoFocus={autoFocus}
         enterKeyHint="done"
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(e) => {
+          if (busy) return;
           const v = e.target.value
             .replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6))
             .replace(/\D/g, "")

@@ -6,10 +6,34 @@ import { GOOGLE_CLIENT_ID, loadGis, makeNonce, sheetAllowed } from "@/lib/google
 /** Google draws its large button 40 px high; grown to the screen's 56 px buttons, so the three line up. */
 const GROW = 1.4;
 
+/** Calls `done` once Google's button frame in `el` has loaded (or after a while, whatever happens). */
+function whenFrameLoads(el: HTMLElement, done: () => void): () => void {
+  let over = false;
+  const finish = () => {
+    if (over) return;
+    over = true;
+    seen.disconnect();
+    clearTimeout(late);
+    // A moment for the frame to paint its button.
+    setTimeout(done, 80);
+  };
+  const hook = () => el.querySelector("iframe")?.addEventListener("load", finish, { once: true });
+  const seen = new MutationObserver(hook);
+  seen.observe(el, { childList: true, subtree: true });
+  hook();
+  const late = setTimeout(finish, 4000);
+  return () => {
+    over = true;
+    seen.disconnect();
+    clearTimeout(late);
+  };
+}
+
 /**
  * Google's "Continue with Google" button (lib/google-sheet): a tap raises Google's account sheet in
- * the app. Until it is drawn, and wherever it can't be (offline, its script blocked), `fallback`
- * shows instead: the app's own button, which goes to Google's page.
+ * the app. Until its frame has loaded, and wherever it can't be (offline, its script blocked),
+ * `fallback` shows instead: the app's own button, which goes to Google's page. Google's is laid
+ * over it unseen while it loads and shown only once drawn, so the button never blinks out or jumps.
  *
  * `onToken` gets Google's ID token and the raw nonce it was made with, for Supabase. A nonce is good
  * for one sign-in, so after a try (`attempt` going up) the button is set up again with a new one.
@@ -30,6 +54,7 @@ export default function GoogleSheetButton({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(false);
+  const stopWatch = useRef<(() => void) | null>(null);
   const latest = useRef(onToken);
   useEffect(() => {
     latest.current = onToken;
@@ -56,9 +81,10 @@ export default function GoogleSheetButton({
         });
         el.replaceChildren();
         const dark = document.documentElement.classList.contains("dark");
+        stopWatch.current?.();
+        stopWatch.current = whenFrameLoads(el, () => live && setDrawn(true));
         if (round) {
           gis.accounts.id.renderButton(el, { type: "icon", shape: "circle", theme: dark ? "filled_black" : "outline", size: "large", locale: lang });
-          setDrawn(true);
           return;
         }
         gis.accounts.id.renderButton(el, {
@@ -73,21 +99,22 @@ export default function GoogleSheetButton({
           // Google draws it 200 to 400 px wide: as wide as the screen's buttons, within that.
           width: Math.max(200, Math.min(400, Math.round((el.parentElement?.parentElement?.clientWidth ?? 320) / GROW))),
         });
-        setDrawn(true);
       } catch {
         // The app's own button stays.
       }
     })();
     return () => {
       live = false;
+      stopWatch.current?.();
     };
   }, [lang, attempt, round]);
 
   return (
-    <>
+    <div className="relative">
       <div
-        className={drawn ? "flex items-center justify-center" : "hidden"}
+        className={`flex items-center justify-center transition-opacity duration-200 ${drawn ? "" : "pointer-events-none absolute inset-0 opacity-0"}`}
         style={round ? { width: round, height: round } : { height: 56 }}
+        aria-hidden={!drawn || undefined}
       >
         {/* Google's frame is a light page; under the dark theme's `color-scheme: dark` the browser
             fills a frame whose scheme differs with white, a box round the button. Light here matches it.
@@ -96,6 +123,6 @@ export default function GoogleSheetButton({
         <div ref={box} style={{ transform: round ? undefined : `scale(${GROW})`, colorScheme: "light" }} />
       </div>
       {!drawn && fallback}
-    </>
+    </div>
   );
 }

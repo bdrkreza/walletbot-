@@ -508,9 +508,17 @@ button.soft-up:active:not(:disabled) { box-shadow: inset 4px 4px 8px var(--soft-
 @keyframes login-spin { to { transform: rotate(360deg); } }
 /* The first screen's picture (login/LoginHero): the ring with category chips round it, drawn on a
  * 342 x 262 stage and scaled (--k) to the phone's height and width. The orbit is a point at the
- * disc's centre; each chip is placed from it. Once in ("done"), every chip slides onto a circle
- * (rotate by its angle, out by the radius, rotate back so it stays upright), then the circle turns
- * and each chip turns back the other way, so the words never tilt. */
+ * disc's centre; each chip is placed from it (rotate by its angle, out by --r, rotate back so it
+ * stays upright).
+ * Once in ("done"), the chips go round the wallet, words upright (each turns back as the orbit
+ * turns), and while going round come in onto the ring (74.5 px out, where SoftRing's arc is), lose
+ * their words and round into dots of their colour; each then stretches both ways along the ring
+ * (.login-hero-whirl, 468 long: 93.6 a chip) until the five join into one ring, which turns green
+ * as it goes round, and the check pops in. All in about 1.8 s (the login page waits that long). */
+/* The app's own Google button, drawn as Google's round one is, until Google's has loaded (login). */
+.g-disc { background: #fff; box-shadow: inset 0 0 0 1px #dadce0; }
+/* Google draws it white in the dark theme too, so this stays white (a dark one would flip on the swap). */
+.dark .g-disc { background: #fff; box-shadow: inset 0 0 0 1px #dadce0; }
 .login-hero { --kh: 1; --kw: 1; --k: min(var(--kh), var(--kw)); width: calc(342px * var(--k)); height: calc(262px * var(--k)); flex-shrink: 0; }
 .login-hero-stage { position: relative; width: 342px; height: 262px; transform: scale(var(--k)); transform-origin: top left; }
 .login-hero-ring { position: absolute; left: 93px; top: 53px; }
@@ -518,14 +526,31 @@ button.soft-up:active:not(:disabled) { box-shadow: inset 4px 4px 8px var(--soft-
 .login-chip-place {
   position: absolute; left: 0; top: 0; --x: var(--ix); --y: var(--iy); --r: 0px;
   transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(var(--r)) rotate(calc(-1 * var(--a))) translate(-50%, -50%);
-  transition: transform 0.7s cubic-bezier(0.5, 0, 0.2, 1);
+  transition: transform 0.8s cubic-bezier(0.45, 0, 0.25, 1) calc(var(--o) * 50ms), opacity 0.2s ease calc(0.95s + var(--o) * 40ms);
 }
-.login-chip { display: flex; align-items: center; gap: 7px; white-space: nowrap; border-radius: 9999px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--color-slate-700); box-shadow: 4px 4px 9px var(--soft-lo), -4px -4px 9px var(--soft-hi); }
-.login-hero[data-state="done"] .login-chip-place { --x: 0px; --y: 0px; --r: -122px; }
-.login-hero[data-state="done"] .login-hero-orbit { animation: login-spin 9s linear 0.7s infinite; }
-.login-hero[data-state="done"] .login-chip { animation: login-spin 9s linear 0.7s infinite reverse; }
+.login-chip { display: flex; align-items: center; gap: 7px; white-space: nowrap; border-radius: 9999px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--color-slate-700); box-shadow: 4px 4px 9px var(--soft-lo), -4px -4px 9px var(--soft-hi); transition: padding 0.45s ease 0.35s, gap 0.45s ease 0.35s, background-color 0.45s ease 0.35s, box-shadow 0.45s ease 0.35s; }
+.login-chip b { display: inline-block; overflow: hidden; max-width: 90px; font-weight: inherit; transition: max-width 0.45s ease 0.35s, font-size 0.45s ease 0.35s, opacity 0.3s ease 0.35s; }
+.login-chip-dot { transition: background-color 0.45s ease 0.35s; }
+.login-hero-whirl { position: absolute; left: -80px; top: -80px; width: 160px; height: 160px; transform: rotate(-90deg); overflow: visible; pointer-events: none; }
+.login-hero-tail {
+  fill: none; stroke: var(--c); stroke-width: 5.5; stroke-linecap: round; opacity: 0;
+  stroke-dasharray: 0 468; stroke-dashoffset: calc(-1 * var(--p));
+  transition: stroke-dasharray 0.55s ease var(--d), stroke-dashoffset 0.55s ease var(--d), opacity 0.15s ease var(--d), stroke 0.5s ease 1.3s;
+  --d: calc(0.75s + var(--o) * 50ms);
+}
+.login-hero[data-state="done"] .login-hero-orbit { animation: login-spin 2.4s linear infinite; }
+.login-hero[data-state="done"] .login-chip-place { --x: 0px; --y: 0px; --r: -74.5px; opacity: 0; }
+.login-hero[data-state="done"] .login-chip { animation: login-spin 2.4s linear infinite reverse; padding: 4px; gap: 0; background-color: var(--c); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) 45%, transparent); }
+.login-hero[data-state="done"] .login-chip b { max-width: 0; font-size: 0; opacity: 0; }
+.login-hero[data-state="done"] .login-chip-dot { background-color: transparent !important; }
+.login-hero[data-state="done"] .login-hero-tail { opacity: 1; stroke-dasharray: 93.6 374.4; stroke-dashoffset: calc(46.8px - var(--p)); stroke: #0f9d68; }
+.dark .login-hero[data-state="done"] .login-hero-tail { stroke: #34d399; }
+/* The chips make the ring here, so SoftRing's own arc steps aside, and its check waits for them. */
+.login-hero[data-state="done"] .soft-ring-arc { opacity: 0; transition: opacity 0.3s ease; }
+.login-hero[data-state="done"] .soft-ring-wallet { transition-delay: 1.55s; }
+.login-hero[data-state="done"] .soft-ring-check { transition-delay: 1.6s, 1.6s; }
 @media (prefers-reduced-motion: reduce) {
-  .login-chip-place { transition: none; }
+  .login-chip-place, .login-chip, .login-chip b, .login-chip-dot, .login-hero-tail { transition: none; }
   .login-hero-orbit, .login-chip { animation: none !important; }
 }
 @container login (max-height: 760px) { .login-hero { --kh: 0.86; } }
