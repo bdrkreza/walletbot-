@@ -694,20 +694,21 @@ function LoginCard({ error }: { error: string | null }) {
         {pinField}
         {/* Logging in with Google or the fingerprint shows here, in the picture itself: the ring
             turns while the account is checked, and when it opens the chips gather round it. */}
-        <div className="mt-[3cqh] flex flex-col items-center">
+        {/* Centred in the room the buttons leave, so a tall phone has no hole in the middle. */}
+        <div className="my-auto flex flex-col items-center pt-[2cqh]">
           <LoginHero state={stage ?? "idle"} shake={ringShake} onShaken={() => setRingShake(false)} />
           {stage ? (
-            <div role="status" aria-live="polite" className="mt-[4cqh] min-h-[6.5rem]">
+            <div role="status" aria-live="polite" className="login-hello mt-[4cqh] min-h-[6.5rem]">
               <WaitWords stage={stage} slow={slow} name={welcomeName} />
             </div>
           ) : (
-            <div className="mt-[4cqh] min-h-[6.5rem]">
+            <div className="login-hello mt-[4cqh] min-h-[6.5rem]">
               <h1 className="login-title text-[30px] leading-tight font-bold">{t("My Wallet-এ স্বাগতম", "Welcome to My Wallet")}</h1>
             </div>
           )}
         </div>
 
-        <div inert={!!stage} className={`mt-auto flex w-full flex-col gap-4 pt-6 transition-opacity ${stage ? "opacity-40" : ""}`}>
+        <div inert={!!stage} className={`login-ways flex w-full flex-col gap-4 pt-6 transition-opacity ${stage ? "opacity-40" : ""}`}>
           {loginError}
           {passkeyMsg && (
             <p role="alert" className="text-center text-sm text-[#c2432b]">
@@ -766,7 +767,7 @@ function LoginCard({ error }: { error: string | null }) {
               </button>
             </RoundWay>
           </div>
-          <div className="mt-2 flex flex-col items-center">
+          <div className="login-links mt-2 flex flex-col items-center">
             <button type="button" onClick={() => openPhone(false)} disabled={loading} className="min-h-11 text-[15px] font-semibold text-brand disabled:opacity-60">
               {t("নতুন? অ্যাকাউন্ট খুলুন", "New here? Create an account")}
             </button>
@@ -1040,7 +1041,7 @@ function LoginCard({ error }: { error: string | null }) {
           </button>
         )}
 
-        <div className="mt-auto pt-8">
+        <div className="login-note mt-auto pt-8">
           <div className="soft-up flex items-start gap-3 rounded-2xl p-4 text-left">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
             <p className="text-[13px] leading-relaxed text-muted">
@@ -1084,7 +1085,7 @@ function LoginCard({ error }: { error: string | null }) {
         <ArrowLeft className="h-5.5 w-5.5" aria-hidden="true" />
       </button>
 
-      <div className="mt-4 flex gap-7 border-b border-[#e3e8e5]">
+      <div className="login-tabs mt-4 flex gap-7 border-b border-[#e3e8e5]">
         {(["login", "signup"] as const).map((m) => (
           <button
             key={m}
@@ -1103,7 +1104,7 @@ function LoginCard({ error }: { error: string | null }) {
         ))}
       </div>
 
-      <form onSubmit={submitPhone} className="mt-7 flex flex-col gap-5.5" noValidate>
+      <form onSubmit={submitPhone} className="login-form mt-7 flex flex-col gap-5.5" noValidate>
         {mode === "signup" && (
           <div className="flex flex-col gap-2">
             <label htmlFor="login-name" className="text-sm font-semibold">
@@ -1251,7 +1252,7 @@ function LoginCard({ error }: { error: string | null }) {
         </button>
       </form>
 
-      <div className="mt-auto flex flex-col items-center gap-4 pt-10">
+      <div className="login-alt mt-auto flex flex-col items-center gap-4 pt-10">
         {loginError}
         <div className="flex w-full items-center gap-3 text-sm text-muted">
           <span className="h-px flex-1 bg-[#e3e8e5]" />
