@@ -1,13 +1,14 @@
 "use client";
 
 import { useT } from "@/components/LangProvider";
-import SoftRing from "./SoftRing";
+import LoginHero from "./LoginHero";
 
 /**
  * What the PIN and password steps show once a try has gone off to be checked: the first screen's
- * ring, a little smaller, turning and filling while it waits; when the account opens it closes
- * with a check and greets the person by name until Home is on the screen. A slow network is said
- * after a few seconds, so the wait is never silent. (The first screen's own ring does this in
+ * picture, its ring turning and filling while it waits; when the account opens the ring closes
+ * with a check, the chips gather round it and turn, and the person is greeted by name until Home
+ * is on the screen. A slow network is said
+ * after a few seconds, so the wait is never silent. (The first screen's own picture does this in
  * place: Google and the fingerprint wait there.)
  *
  * It covers the whole login screen (its parent `<main>` is the positioned box), so nothing can
@@ -16,7 +17,7 @@ import SoftRing from "./SoftRing";
 export default function LoginWait({ stage, slow, name }: { stage: "wait" | "done"; slow: boolean; name: string }) {
   return (
     <div role="status" aria-live="polite" className="login-wait absolute inset-0 z-30 flex animate-fade flex-col items-center justify-center gap-8 px-6 text-center">
-      <SoftRing state={stage} size={150} />
+      <LoginHero state={stage} />
       <WaitWords stage={stage} slow={slow} name={name} />
     </div>
   );

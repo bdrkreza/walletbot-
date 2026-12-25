@@ -40,7 +40,8 @@ export default function PinBoxes({
           return (
             <span
               key={i}
-              className={`soft-in-sm flex h-14 flex-1 items-center justify-center rounded-2xl transition ${here ? "ring-2 ring-brand/60" : ""}`}
+              data-here={here || undefined}
+              className="pin-box soft-in-sm flex h-14 flex-1 items-center justify-center rounded-2xl transition-colors"
             >
               <span className={`h-3.5 w-3.5 rounded-full transition ${filled ? "scale-100 bg-brand" : "scale-50 bg-slate-300"}`} />
             </span>
@@ -69,7 +70,7 @@ export default function PinBoxes({
           onChange(v);
           if (v.length === 6) onDone(v);
         }}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0"
       />
     </div>
   );
