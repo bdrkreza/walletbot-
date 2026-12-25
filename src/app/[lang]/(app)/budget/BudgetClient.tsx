@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { CalendarHeart, ChevronRight, LayoutGrid, Plus, SlidersHorizontal, Target, Wallet, X } from "lucide-react";
 import Link from "next/link";
@@ -586,7 +587,7 @@ function SalarySheet({
       >
         <label className="flex h-16 items-center justify-center gap-1.5 rounded-2xl border-2 border-brand bg-background px-3">
           <span className="text-2xl text-muted">৳</span>
-          <input
+          <LineInput
             {...focusOnOpen()}
             aria-label={t("মাসিক বেতন", "Monthly salary")}
             inputMode="numeric"
@@ -809,7 +810,7 @@ function EditSheet({
             </button>
             <label className="flex h-16 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 border-brand bg-background px-3">
               <span className="text-2xl text-muted">৳</span>
-              <input
+              <LineInput
                 {...focusOnOpen()}
                 aria-label={t("মাসের বাজেট", "Monthly budget")}
                 inputMode="numeric"

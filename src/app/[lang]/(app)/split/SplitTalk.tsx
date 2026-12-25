@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { Mic, RotateCcw, Send, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLang, useT } from "@/components/LangProvider";
@@ -199,7 +200,7 @@ export default function SplitTalk({ onDone, onClose }: { onDone: (r: TalkResult)
               <RotateCcw className="h-4 w-4" />
             </button>
           )}
-          <input
+          <LineInput
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             enterKeyHint="send"

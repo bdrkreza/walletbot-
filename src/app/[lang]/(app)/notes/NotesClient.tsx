@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import {
   ArrowLeft,
   Check,
@@ -1109,7 +1110,7 @@ function NameFolder({
           setBusy(false);
         }}
       >
-        <input
+        <LineInput
           value={value}
           onChange={(e) => setValue(e.target.value)}
           {...focusOnOpen()}
@@ -1366,7 +1367,7 @@ function NoteEditor({
 
       {/* Room at the bottom so the mic button never sits on the last line. */}
       <div ref={scrollRef} className={`no-scrollbar flex flex-1 flex-col overflow-y-auto px-5 ${speech.supported ? "pb-20" : "pb-3"}`}>
-        <input
+        <LineInput
           value={title}
           onChange={(e) => edit({ title: e.target.value, body })}
           maxLength={120}
@@ -1420,7 +1421,7 @@ function NoteEditor({
                 setPicking(false);
               }}
             >
-              <input
+              <LineInput
                 value={newFolder}
                 onChange={(e) => setNewFolder(e.target.value)}
                 maxLength={FOLDER_MAX}

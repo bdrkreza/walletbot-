@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { AlarmClock, ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, Check, CheckCircle, ChevronDown, CircleSlash, List, MoreVertical, Pencil, Plus, RotateCcw, Send, Split, Trash2, Users } from "lucide-react";
 import Link from "next/link";
@@ -798,9 +799,8 @@ function SettleDialog({
         </label>
         <div className={`flex h-11 items-center rounded-xl bg-white px-3 ring-1 ${valid ? "ring-slate-200 focus-within:ring-emerald-500" : "ring-rose-400"}`}>
           <span className="text-sm text-slate-400">৳</span>
-          <input
+          <LineInput
             id="settle-amount"
-            type="text"
             inputMode="decimal"
             autoComplete="off"
             value={amount}

@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Coins, HandCoins, Landmark, MapPinned, Package, Pencil, PiggyBank, Plus, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -268,7 +269,7 @@ function AssetSheet({ asset, rates, onClose, onSaved }: { asset: Asset | null; r
           <label htmlFor="assetName" className="text-xs text-muted">
             {t("নাম", "Name")}
           </label>
-          <input {...focusOnOpen(!asset)} id="assetName" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={t("যেমন: সঞ্চয়পত্র, DPS", "e.g. Savings certificate, DPS")} className="w-full min-w-0 bg-transparent font-semibold outline-none" />
+          <LineInput {...focusOnOpen(!asset)} id="assetName" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={t("যেমন: সঞ্চয়পত্র, DPS", "e.g. Savings certificate, DPS")} className="w-full min-w-0 bg-transparent font-semibold outline-none" />
         </div>
         {gold && <WeightFields metal={metal} onMetal={setMetal} vori={vori} onVori={setVori} />}
         {atRate !== null ? (
@@ -280,7 +281,7 @@ function AssetSheet({ asset, rates, onClose, onSaved }: { asset: Asset | null; r
             <label htmlFor="assetAmount" className="text-xs text-muted">
               {gold && vori > 0 ? t(`এখনকার দাম (৳): ${metalName(metal, t)}-এর দর দেওয়া নেই`, `Worth now (৳): no rate for ${metalName(metal, t)}`) : t("এখনকার দাম (৳)", "Worth now (৳)")}
             </label>
-            <input id="assetAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
+            <LineInput id="assetAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
           </div>
         )}
         {error && (

@@ -1,16 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-
-/** Fields that type on one line, where the keyboard's Enter key can say what it will do. */
-const LINE = 'input:not([type]), input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input[type="password"], input[type="url"], input[type="search"]';
-
-/** The fields of a form someone can type into next, in order. */
-function typeable(form: HTMLFormElement) {
-  return [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(`${LINE}, textarea`)].filter(
-    (el) => !el.disabled && !el.readOnly && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest("[inert], [aria-hidden='true']"),
-  );
-}
+import { isLineField, LINE, nextField } from "@/lib/form-fields";
 
 /** Every field Chrome could offer to fill: the one-line ones and boxes of several lines. */
 const FIELDS = `${LINE}, textarea`;
@@ -47,12 +38,6 @@ function later(el: HTMLInputElement | HTMLTextAreaElement) {
   }, 250);
 }
 
-function nextField(el: HTMLInputElement) {
-  if (!el.form) return null;
-  const list = typeable(el.form);
-  return list[list.indexOf(el) + 1] ?? null;
-}
-
 /**
  * The keyboard's Enter key says what it does, as in Android apps: "Next" while there is another
  * field to fill in the form (and it moves there), "Done" on the last one (it saves the form, as
@@ -83,12 +68,13 @@ export default function KeyboardHints() {
 
     const onFocus = (e: FocusEvent) => {
       const el = e.target;
-      if (el instanceof HTMLTextAreaElement) return noAutofill(el);
-      if (!(el instanceof HTMLInputElement) || !el.matches(LINE)) return;
+      // A box of several lines: Enter starts a new line there. A one-line one (components/LineInput) is a field like the rest.
+      if (el instanceof HTMLTextAreaElement && !isLineField(el)) return noAutofill(el);
+      if (!isLineField(el)) return;
       noAutofill(el);
       // Set by the screen itself: not ours to change.
       if (el.hasAttribute("enterkeyhint") && el.dataset.autoHint === undefined) return;
-      const hint = el.type === "search" ? "search" : nextField(el) ? "next" : "done";
+      const hint = el instanceof HTMLInputElement && el.type === "search" ? "search" : nextField(el) ? "next" : "done";
       el.setAttribute("enterkeyhint", hint);
       el.dataset.autoHint = "";
     };

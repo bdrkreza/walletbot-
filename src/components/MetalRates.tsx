@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { Coins, TriangleAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 import { useAppUI } from "@/components/AppUI";
@@ -75,7 +76,7 @@ export function WeightFields({ metal, onMetal, vori, onVori }: { metal: Metal; o
             <label htmlFor={`wt-${k}`} className="text-xs text-muted">
               {label}
             </label>
-            <input id={`wt-${k}`} inputMode="decimal" value={parts[k]} onChange={(e) => set(k)(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
+            <LineInput id={`wt-${k}`} inputMode="decimal" value={parts[k]} onChange={(e) => set(k)(e.target.value)} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
           </div>
         ))}
       </div>
@@ -171,7 +172,7 @@ function RatesSheet({ rates, onClose }: { rates: MetalRates; onClose: () => void
               <label htmlFor={`rate-${m}`} className="text-xs text-muted">
                 {metalName(m, t)} (৳)
               </label>
-              <input id={`rate-${m}`} inputMode="decimal" value={v[m]} onChange={(e) => setV((all) => ({ ...all, [m]: e.target.value }))} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
+              <LineInput id={`rate-${m}`} inputMode="decimal" value={v[m]} onChange={(e) => setV((all) => ({ ...all, [m]: e.target.value }))} placeholder="0" className="w-full min-w-0 bg-transparent font-semibold outline-none" />
             </div>
           ))}
         </div>

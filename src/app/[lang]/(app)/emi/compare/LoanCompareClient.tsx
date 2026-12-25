@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, BadgeCheck, Info, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -75,7 +76,7 @@ function Field({ label, value, onChange, suffix, wide = false }: { label: string
     <label className={`block ${wide ? "col-span-2" : ""}`}>
       <span className="text-[11px] font-semibold text-slate-600">{label}</span>
       <span className="mt-1 flex items-center rounded-2xl border border-slate-200 bg-white focus-within:border-emerald-500">
-        <input
+        <LineInput
           value={value}
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
@@ -113,7 +114,7 @@ function OfferCard({
   return (
     <section className={`${CARD} ${best ? "ring-2 ring-emerald-500" : ""}`} aria-label={title}>
       <div className="flex items-center gap-2 px-4 pt-3.5">
-        <input
+        <LineInput
           value={d.name}
           onChange={(e) => set("name", e.target.value.slice(0, 40))}
           placeholder={t(`অফার ${bn(n, lang)} (যেমন: ব্যাংক, NGO)`, `Offer ${n} (a bank, an NGO)`)}

@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Info, Plane, Plus, Repeat } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore, useTransition } from "react";
@@ -288,13 +289,13 @@ function Converter({ rates, today }: { rates: Record<string, number>; today: str
           <label htmlFor="fxAmount" className="text-xs text-muted">
             {t("পরিমাণ", "Amount")}
           </label>
-          <input id="fxAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={input} />
+          <LineInput id="fxAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={input} />
         </div>
         <div className={box}>
           <label htmlFor="fxRate" className="text-xs text-muted">
             {t("রেট (৳)", "Rate (৳)")}
           </label>
-          <input id="fxRate" inputMode="decimal" value={shownRate} onChange={(e) => setRate(e.target.value)} placeholder="0" className={input} />
+          <LineInput id="fxRate" inputMode="decimal" value={shownRate} onChange={(e) => setRate(e.target.value)} placeholder="0" className={input} />
         </div>
       </div>
       <p className="text-xs text-slate-500">
@@ -368,7 +369,7 @@ function RemitSheet({ remit, rates, today, onClose, onSaved }: { remit: Remittan
           <label htmlFor="rmSender" className="text-xs text-muted">
             {t("কে পাঠালেন (না দিলেও চলবে)", "Sent by (optional)")}
           </label>
-          <input {...focusOnOpen(!remit)} id="rmSender" value={sender} onChange={(e) => setSender(e.target.value)} maxLength={60} placeholder={t("যেমন: ভাইয়া", "e.g. Brother")} className={input} />
+          <LineInput {...focusOnOpen(!remit)} id="rmSender" value={sender} onChange={(e) => setSender(e.target.value)} maxLength={60} placeholder={t("যেমন: ভাইয়া", "e.g. Brother")} className={input} />
           <ContactButton onPick={(names) => setSender(names[0])} className="absolute right-2 top-1/2 -translate-y-1/2" />
         </div>
         <div className="grid grid-cols-2 gap-2.5">
@@ -396,13 +397,13 @@ function RemitSheet({ remit, rates, today, onClose, onSaved }: { remit: Remittan
             <label htmlFor="rmFx" className="text-xs text-muted">
               {t(`কত এসেছে (${code})`, `Amount (${code})`)}
             </label>
-            <input id="rmFx" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="rmFx" inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} placeholder="0" className={input} />
           </div>
           <div className={box}>
             <label htmlFor="rmRate" className="text-xs text-muted">
               {t(`রেট (১ ${code} = ৳)`, `Rate (1 ${code} = ৳)`)}
             </label>
-            <input id="rmRate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="rmRate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0" className={input} />
           </div>
           <label htmlFor="rmDate" className={`${box} relative`}>
             <span className="text-xs text-muted">{t("তারিখ", "Date")}</span>

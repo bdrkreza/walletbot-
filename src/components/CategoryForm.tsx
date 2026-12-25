@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { onlineOnly } from "@/lib/offline-run";
 import { Plus, X } from "lucide-react";
 import { useState, useTransition } from "react";
@@ -146,7 +147,7 @@ export default function CategoryForm({
 
         <label className="block space-y-1.5">
           <span className="text-xs font-bold text-slate-700">{t("খাতের নাম", "Category name")}</span>
-          <input
+          <LineInput
             {...focusOnOpen(!initial)}
             value={name}
             maxLength={NAME_MAX}
@@ -235,7 +236,7 @@ export default function CategoryForm({
           )}
           {subs.length < SUBS_MAX && (
             <div className="flex gap-2">
-              <input
+              <LineInput
                 value={newSub}
                 maxLength={24}
                 onChange={(e) => setNewSub(e.target.value)}

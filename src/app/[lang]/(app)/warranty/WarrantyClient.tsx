@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Info, Plus, Receipt, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useStableRouter } from "@/lib/stable-router";
@@ -241,7 +242,7 @@ function WarrantySheet({ item, prefill, today, onClose, onSaved }: { item: Warra
           <label htmlFor="wrName" className="text-xs text-muted">
             {t("কী কিনেছেন", "What was bought")}
           </label>
-          <input {...focusOnOpen(!item && !prefill)} id="wrName" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("যেমন: Samsung ফ্রিজ", "e.g. Samsung fridge")} className={input} />
+          <LineInput {...focusOnOpen(!item && !prefill)} id="wrName" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("যেমন: Samsung ফ্রিজ", "e.g. Samsung fridge")} className={input} />
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <label htmlFor="wrDate" className={`${box} relative`}>
@@ -253,7 +254,7 @@ function WarrantySheet({ item, prefill, today, onClose, onSaved }: { item: Warra
             <label htmlFor="wrAmount" className="text-xs text-muted">
               {t("দাম (না দিলেও চলবে)", "Price (optional)")}
             </label>
-            <input id="wrAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={input} />
+            <LineInput id="wrAmount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={input} />
           </div>
         </div>
         <div>
@@ -275,20 +276,20 @@ function WarrantySheet({ item, prefill, today, onClose, onSaved }: { item: Warra
           </div>
           <label className="mt-2 flex items-center gap-2 px-1 text-xs text-slate-600">
             {t("অথবা মাস:", "Or months:")}
-            <input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} aria-label={t("ওয়ারেন্টি কত মাসের", "Warranty in months")} className="font-num min-h-10 w-20 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500" />
+            <LineInput inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} aria-label={t("ওয়ারেন্টি কত মাসের", "Warranty in months")} className="font-num min-h-10 w-20 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500" />
           </label>
         </div>
         <div className={box}>
           <label htmlFor="wrSeller" className="text-xs text-muted">
             {t("কোথা থেকে (দোকান, সার্ভিস সেন্টার)", "From (shop, service centre)")}
           </label>
-          <input id="wrSeller" value={seller} onChange={(e) => setSeller(e.target.value)} maxLength={60} className={input} />
+          <LineInput id="wrSeller" value={seller} onChange={(e) => setSeller(e.target.value)} maxLength={60} className={input} />
         </div>
         <div className={box}>
           <label htmlFor="wrNote" className="text-xs text-muted">
             {t("নোট (সিরিয়াল নম্বর, কার্ড কোথায় রাখা)", "Note (serial number, where the card is)")}
           </label>
-          <input id="wrNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className={input} />
+          <LineInput id="wrNote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className={input} />
         </div>
         {tx && (
           <Link href={`/entries/edit?id=${tx}`} className="flex min-h-11 items-center gap-2 px-1 text-xs font-semibold text-emerald-700">

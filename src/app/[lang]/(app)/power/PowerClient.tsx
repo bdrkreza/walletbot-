@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { ArrowLeft, Gauge, Info, Plus, Settings2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore, useTransition } from "react";
@@ -200,7 +201,7 @@ function PowerView({ readings, spent, today, missing }: { readings: Reading[]; s
           <label htmlFor="pwReading" className="sr-only">
             {t("মিটারের রিডিং", "Meter reading")}
           </label>
-          <input id="pwReading" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={t("যেমন: ১২৩৪৫", "e.g. 12345")} className="font-num h-12 min-w-0 flex-1 rounded-2xl border border-line bg-card px-4 text-sm font-semibold outline-none focus:border-brand" />
+          <LineInput id="pwReading" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={t("যেমন: ১২৩৪৫", "e.g. 12345")} className="font-num h-12 min-w-0 flex-1 rounded-2xl border border-line bg-card px-4 text-sm font-semibold outline-none focus:border-brand" />
           <label htmlFor="pwOn" className="relative flex h-12 shrink-0 items-center rounded-2xl border border-line bg-card px-3 text-xs font-semibold text-slate-700">
             {on === today ? t("আজ", "Today") : shortDate(on, lang)}
             <input id="pwOn" type="date" value={on} max={today} onChange={(e) => e.target.value && setOn(e.target.value)} onClick={(e) => e.currentTarget.showPicker?.()} aria-label={t("রিডিংয়ের তারিখ", "Reading date")} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
@@ -234,7 +235,7 @@ function PowerView({ readings, spent, today, missing }: { readings: Reading[]; s
         </div>
         <label className="flex items-center gap-2 text-xs text-slate-600">
           <span className="shrink-0">{mode === "units" ? t("মাসে ইউনিট", "Units a month") : t("রিচার্জ (টাকা)", "Recharge (taka)")}</span>
-          <input inputMode="decimal" value={calc} onChange={(e) => setCalc(e.target.value)} placeholder="0" className="font-num min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-bold text-slate-900 outline-none focus:border-emerald-500" />
+          <LineInput inputMode="decimal" value={calc} onChange={(e) => setCalc(e.target.value)} placeholder="0" className="font-num min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-bold text-slate-900 outline-none focus:border-emerald-500" />
         </label>
         {typed !== null && typed > 0 && (
           <div className="rounded-2xl bg-slate-50 p-3" aria-live="polite">
@@ -330,7 +331,7 @@ function SetupSheet({ setup, onClose }: { setup: PowerSetup; onClose: () => void
       <label htmlFor={id} className="min-w-0 text-xs text-slate-700">
         {label}
       </label>
-      <input id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} className={field} />
+      <LineInput id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} className={field} />
     </div>
   );
   const stepName = (i: number) => {

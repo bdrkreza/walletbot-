@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, Check, ChevronRight, Landmark, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -273,7 +274,7 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
         <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100">
           <label className={row}>
             <span className={rowLabel}>{t("কিসের", "What for")}</span>
-            <input
+            <LineInput
               {...focusOnOpen(!item)}
               value={name}
               maxLength={40}
@@ -284,15 +285,15 @@ function InstallmentSheet({ item, today, onClose, onSaved }: { item: Installment
           </label>
           <label className={row}>
             <span className={rowLabel}>{t("মাসে কত", "Per month")}</span>
-            <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="3000" className={inputRight} />
+            <LineInput inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="3000" className={inputRight} />
           </label>
           <label className={row}>
             <span className={rowLabel}>{t("কয় মাস", "Months")}</span>
-            <input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} placeholder="12" className={inputRight} />
+            <LineInput inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} placeholder="12" className={inputRight} />
           </label>
           <label className={row}>
             <span className={rowLabel}>{t("আগেই দিয়েছি", "Already paid")}</span>
-            <input inputMode="numeric" value={paidCount} onChange={(e) => setPaidCount(e.target.value)} placeholder="0" className={inputRight} />
+            <LineInput inputMode="numeric" value={paidCount} onChange={(e) => setPaidCount(e.target.value)} placeholder="0" className={inputRight} />
           </label>
           <label className={row}>
             <span className={rowLabel}>{t("প্রথম কিস্তি", "First one")}</span>
@@ -382,7 +383,7 @@ function PaySheet({ item, today, onClose, onSaved }: { item: Installment; today:
       >
         <div className="flex items-baseline justify-center gap-1">
           <span className="font-num text-3xl font-extrabold text-slate-300">৳</span>
-          <input
+          <LineInput
             inputMode="decimal"
             aria-label={t("টাকার পরিমাণ", "Amount")}
             value={amount}

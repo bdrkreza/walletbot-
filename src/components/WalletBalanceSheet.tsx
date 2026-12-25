@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { useState, useTransition } from "react";
 import type { WalletBalanceInput } from "@/app/[lang]/(app)/wallet-actions";
 import { runOrKeep } from "@/lib/offline-run";
@@ -79,7 +80,7 @@ export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: 
                 <label htmlFor={`bal-${w.id}`} className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">
                   {walletLabel(w, lang)}
                 </label>
-                <input
+                <LineInput
                   id={`bal-${w.id}`}
                   inputMode="decimal"
                   value={values[w.id]}
@@ -87,7 +88,7 @@ export default function WalletBalanceSheet({ totals, lows, onClose }: { totals: 
                   placeholder={t("খালি", "Empty")}
                   className={field}
                 />
-                <input
+                <LineInput
                   inputMode="decimal"
                   aria-label={t(`${walletLabel(w, lang)}: কত টাকার নিচে নামলে সতর্ক করবে`, `${walletLabel(w, lang)}: warn when it drops below`)}
                   value={limits[w.id]}

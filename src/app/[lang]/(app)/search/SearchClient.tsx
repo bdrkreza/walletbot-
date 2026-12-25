@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Download, Hash, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
@@ -513,11 +514,11 @@ function FilterSheet({
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs font-semibold text-slate-500">
             {t("কমপক্ষে ৳", "Min ৳")}
-            <input inputMode="decimal" value={dMin} onChange={(e) => setMin(e.target.value)} className={field} />
+            <LineInput inputMode="decimal" value={dMin} onChange={(e) => setMin(e.target.value)} className={field} />
           </label>
           <label className="text-xs font-semibold text-slate-500">
             {t("সর্বোচ্চ ৳", "Max ৳")}
-            <input inputMode="decimal" value={dMax} onChange={(e) => setMax(e.target.value)} className={field} />
+            <LineInput inputMode="decimal" value={dMax} onChange={(e) => setMax(e.target.value)} className={field} />
           </label>
         </div>
       </div>

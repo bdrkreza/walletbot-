@@ -1,5 +1,6 @@
 "use client";
 
+import LineInput from "@/components/LineInput";
 import { onlineOnly } from "@/lib/offline-run";
 import { ArrowRight, Check, Pencil, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -510,7 +511,7 @@ function TypeChips({
         : "border-slate-200 bg-white text-slate-700 hover:border-emerald-400"
     }`;
   const nameInput = (value: string, onChange: (v: string) => void, onEnter: () => void, onEscape: () => void, label: string) => (
-    <input
+    <LineInput
       {...focusOnOpen()}
       value={value}
       onChange={(e) => onChange(e.target.value)}
