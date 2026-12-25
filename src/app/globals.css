@@ -553,13 +553,40 @@ button.soft-up:active:not(:disabled) { box-shadow: inset 4px 4px 8px var(--soft-
   .login-chip-place, .login-chip, .login-chip b, .login-chip-dot, .login-hero-tail { transition: none; }
   .login-hero-orbit, .login-chip { animation: none !important; }
 }
-@container login (max-height: 760px) { .login-hero { --kh: 0.86; } }
-@container login (max-height: 680px) { .login-hero { --kh: 0.72; } }
-@container login (max-height: 600px) { .login-hero { --kh: 0.6; } }
-/* Its width too (the screen less its padding): 342 px fits a 390 px phone; a 360 px one gets 0.9. */
+/* By the room inside the screen (its padding left out): taller and wider phones get a bigger picture,
+ * shorter or narrower ones a smaller, in small steps (a ratio of two lengths in calc() isn't in every
+ * phone's Chrome yet). The smaller of the two wins, so it never runs off the side or pushes the
+ * buttons off the bottom. */
+@container login (min-height: 800px) { .login-hero { --kh: 1.06; } }
+@container login (min-height: 850px) { .login-hero { --kh: 1.14; } }
+@container login (max-height: 760px) { .login-hero { --kh: 0.9; } }
+@container login (max-height: 710px) { .login-hero { --kh: 0.82; } }
+@container login (max-height: 660px) { .login-hero { --kh: 0.78; } }
+@container login (max-height: 610px) { .login-hero { --kh: 0.72; } }
+@container login (max-height: 560px) { .login-hero { --kh: 0.6; } }
+@container login (max-height: 510px) { .login-hero { --kh: 0.54; } }
+
+@container login (min-width: 362px) { .login-hero { --kw: 1.06; } }
+@container login (min-width: 390px) { .login-hero { --kw: 1.14; } }
 @container login (max-width: 341px) { .login-hero { --kw: 0.9; } }
 @container login (max-width: 307px) { .login-hero { --kw: 0.78; } }
 @container login (max-width: 266px) { .login-hero { --kw: 0.68; } }
+
+/* A short screen (a small phone, or the phone frame in a short browser window): less air between
+ * things, so everything fits without scrolling. */
+@container login (max-height: 640px) {
+  .login-hello { min-height: 4.75rem; }
+  .login-ways { padding-top: 0.75rem; gap: 0.75rem; }
+  .login-links { margin-top: 0; }
+  .login-links button { min-height: 2.5rem; }
+  .login-tabs { margin-top: 0.5rem; }
+  .login-form { margin-top: 1rem; gap: 0.875rem; }
+  .login-form .min-h-14 { min-height: 3.125rem; }
+  .login-alt { padding-top: 1rem; gap: 0.625rem; }
+  .login-alt .h-16 { height: 3.25rem; width: 3.25rem; }
+  .login-alt > p { display: none; }
+  .login-note { padding-top: 1rem; }
+}
 /* The number step's arrow while the number is looked up: a ring turning round it. */
 .go-ring { animation: login-spin 0.9s linear infinite; }
 .go-ring-track { stroke: color-mix(in srgb, #0f9d68 18%, transparent); }
