@@ -17,11 +17,19 @@ const CHIPS = [
   { bn: "বিল", en: "Bills", color: "#e11d48", x: 5, y: 110, a: 180 },
 ];
 
+/** Each chip's turn onto the ring, clockwise from the top (it joins the ring in this order). */
+const turn = (a: number) => [36, 108, 180, 252, 324].indexOf(a);
+
+/** The ring the chips make: 74.5 px from the centre, where SoftRing's arc is (468 px round). */
+const RING = 74.5;
+const ROUND = 2 * Math.PI * RING;
+
 /**
  * The first screen's picture: the wallet in its ring with a few of the app's categories floating
  * round it. It shows logging in as the ring does (SoftRing: an arc turning while the account is
- * checked); when it opens, the chips gather onto a circle round the wallet and go round it, each
- * staying upright, until Home is on the screen. Reduced motion: they gather without turning.
+ * checked); when it opens, the chips go round the wallet and, going round, become the ring: each
+ * rounds into a dot of its colour on the ring and stretches along it until the five join, and the
+ * ring turns green as it turns (globals.css, .login-hero). Reduced motion: the green ring at once.
  *
  * Drawn at 342 × 262 and scaled down on a short or narrow phone (globals.css, .login-hero), so
  * the number field and the other ways in still fit under it.
@@ -35,15 +43,27 @@ export default function LoginHero({ state, shake, onShaken }: { state: RingState
           <SoftRing state={state} size={156} shake={shake} onShaken={onShaken} />
         </div>
         <div className="login-hero-orbit">
+          <svg viewBox="0 0 160 160" className="login-hero-whirl">
+            {CHIPS.map((c) => (
+              <circle
+                key={c.en}
+                cx="80"
+                cy="80"
+                r={RING}
+                className="login-hero-tail"
+                style={{ "--c": c.color, "--o": turn(c.a), "--p": `${((c.a / 360) * ROUND).toFixed(1)}px` } as CSSProperties}
+              />
+            ))}
+          </svg>
           {CHIPS.map((c) => (
             <span
               key={c.en}
               className="login-chip-place"
-              style={{ "--ix": `${c.x}px`, "--iy": `${c.y}px`, "--a": `${c.a}deg` } as CSSProperties}
+              style={{ "--ix": `${c.x}px`, "--iy": `${c.y}px`, "--a": `${c.a}deg`, "--o": turn(c.a) } as CSSProperties}
             >
-              <span className="login-chip soft-up">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
-                {t(c.bn, c.en)}
+              <span className="login-chip soft-up" style={{ "--c": c.color } as CSSProperties}>
+                <span className="login-chip-dot h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                <b>{t(c.bn, c.en)}</b>
               </span>
             </span>
           ))}

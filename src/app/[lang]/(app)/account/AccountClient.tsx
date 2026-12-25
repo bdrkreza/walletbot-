@@ -3,6 +3,8 @@
 import LineInput from "@/components/LineInput";
 import { KeptScreen } from "@/lib/remembered-screens";
 import {
+  TriangleAlert,
+  UserX,
   Bell,
   BellRing,
   EyeOff,
@@ -81,6 +83,10 @@ import { signOutOtherDevices } from "../device-actions";
 import { deviceKey, type DeviceInfo } from "@/lib/devices";
 import { noticeTime } from "@/lib/notifications";
 import { setLanguage, updateName } from "./actions";
+import { deleteMyAccount } from "./delete-actions";
+import { DELETE_WORD, isDeleteWord } from "@/lib/delete-account";
+import { forgetPinPhone } from "@/lib/pin-phone";
+import { haptic } from "@/lib/haptic";
 import AiSpeedSection from "./AiSpeed";
 import { removeRecoveryEmail, sendRecoveryCode, verifyRecoveryCode } from "./recovery-actions";
 import type { Lang } from "@/lib/i18n";
@@ -210,6 +216,7 @@ function AccountView({
     };
   }, []);
   const [editingName, setEditingName] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const router = useStableRouter();
   // Hidden until read on the phone, so it never flashes up and away.
@@ -372,6 +379,16 @@ function AccountView({
           <span className="text-sm font-bold text-rose-600">{t("লগআউট", "Log out")}</span>
         </button>
       </form>
+
+      <button
+        type="button"
+        onClick={() => setDeleteOpen(true)}
+        className="mx-auto flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-slate-500 transition hover:text-rose-600"
+      >
+        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("অ্যাকাউন্ট মুছে ফেলুন", "Delete account")}
+      </button>
+      {deleteOpen && <DeleteAccountSheet onClose={() => setDeleteOpen(false)} />}
 
       <p className="pt-1 text-center text-[11px] text-slate-400">
         My Wallet · {t("কথা বলেই হিসাব রাখুন", "Keep your accounts just by talking")}
@@ -1600,3 +1617,112 @@ export default function AccountClient({ data }: { data: Promise<import("react").
   return <KeptScreen screen={"account"} data={data} view={accountView} />;
 }
 const accountView = (props: import("react").ComponentProps<typeof AccountView>) => <AccountView {...props} />;
+
+/**
+ * Deleting the account for good: what goes is said first, a backup offered, and the word typed to
+ * confirm (DELETE_WORD). Once deleted, this phone forgets the account too (its lock, its kept
+ * number, its waiting changes) and goes to the login page, which wipes the kept copies.
+ */
+function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const lang = useLang();
+  const [word, setWord] = useState("");
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const ready = isDeleteWord(word);
+
+  function confirmDelete() {
+    setError("");
+    if (!navigator.onLine) return setError(t("এটার জন্য নেট লাগবে।", "This needs a connection."));
+    start(async () => {
+      const res = await deleteMyAccount(word).catch(() => ({ ok: false, message: t("নেট সংযোগ নেই, পরে আবার চেষ্টা করুন", "No connection, try again later") }));
+      if (!res.ok) {
+        haptic("error");
+        setError(res.message);
+        return;
+      }
+      haptic("delete");
+      removeLock();
+      forgetSessionUser();
+      forgetPinPhone();
+      window.location.replace("/login");
+    });
+  }
+
+  const goes = [
+    t("সব হিসাব, ধার-দেনা, বাজেট, লক্ষ্য, কিস্তি আর নোট", "Every entry, due, budget, goal, installment and note"),
+    t("রসিদের ছবি আর সব সেটিং", "Receipt photos and all settings"),
+    t("যে পারিবারিক হিসাবের মালিক আপনি, সেটা সব সদস্যের জন্য মুছে যাবে; অন্যদের হিসাবে আপনার লেখাগুলোও", "Shared family ledgers you own, for all their members; and what you wrote in others'"),
+    t("এই নম্বর, ইমেইল বা Google দিয়ে লগইন; পরে খুললে নতুন খালি অ্যাকাউন্ট হবে", "Logging in with this number, email or Google; signing up again starts an empty account"),
+  ];
+
+  return (
+    <Sheet title={t("অ্যাকাউন্ট মুছে ফেলবেন?", "Delete your account?")} onClose={pending ? () => undefined : onClose} tall={false}>
+      <div className="space-y-4 p-5">
+        <div className="flex gap-3 rounded-2xl bg-rose-50 p-3.5">
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" aria-hidden="true" />
+          <p className="text-sm leading-relaxed text-rose-800">
+            {t("এটা আর ফেরানো যাবে না। নিচের সবকিছু চিরতরে মুছে যাবে:", "This can't be undone. All of this goes for good:")}
+          </p>
+        </div>
+        <ul className="space-y-1.5 pl-1 text-sm leading-relaxed text-slate-700">
+          {goes.map((g) => (
+            <li key={g} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" aria-hidden="true" />
+              {g}
+            </li>
+          ))}
+        </ul>
+        <FileLink
+          href="/api/backup"
+          name="my-wallet-backup.json"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-slate-100 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-200"
+        >
+          <DatabaseBackup className="h-4 w-4" aria-hidden="true" />
+          {t("আগে ব্যাকআপ নিয়ে রাখুন", "Download a backup first")}
+        </FileLink>
+        <div className="space-y-1.5">
+          <label htmlFor="delete-word" className="block text-sm text-slate-600">
+            {lang === "en" ? (
+              <>
+                To confirm, type <b className="text-slate-900">{DELETE_WORD.en}</b>
+              </>
+            ) : (
+              <>
+                নিশ্চিত করতে লিখুন: <b className="text-slate-900">{DELETE_WORD.bn}</b>
+              </>
+            )}
+          </label>
+          <LineInput
+            id="delete-word"
+            value={word}
+            onChange={(e) => {
+              setWord(e.target.value);
+              setError("");
+            }}
+            disabled={pending}
+            autoCapitalize="characters"
+            className="w-full rounded-2xl border-[1.5px] border-slate-200 bg-white px-4 py-3 text-base outline-none transition focus:border-rose-400"
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-center text-sm font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={confirmDelete}
+          disabled={!ready || pending}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 text-sm font-bold text-white transition hover:bg-rose-700 disabled:opacity-45"
+        >
+          <UserX className="h-4 w-4" aria-hidden="true" />
+          {pending ? t("মুছে ফেলা হচ্ছে…", "Deleting…") : t("চিরতরে মুছে ফেলুন", "Delete for good")}
+        </button>
+        <button type="button" onClick={onClose} disabled={pending} className="block min-h-11 w-full text-sm font-semibold text-slate-500">
+          {t("থাক, মুছব না", "Keep my account")}
+        </button>
+      </div>
+    </Sheet>
+  );
+}

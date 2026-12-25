@@ -165,7 +165,6 @@ export default function ResetPasswordPage() {
               {pinStep === "again" ? t("মিলিয়ে দেখতে আবার দিন", "Once more, to check") : t("৬ সংখ্যার নতুন PIN", "A new 6-digit PIN")}
             </span>
             <PinBoxes
-              key={pinStep}
               id="new-pin"
               label={t("নতুন PIN", "New PIN")}
               value={pinStep === "again" ? pinAgain : pin}
@@ -173,7 +172,7 @@ export default function ResetPasswordPage() {
               onDone={(v) => void pinDone(v)}
               shaking={shake}
               onShaken={() => setShake(false)}
-              disabled={saving}
+              busy={saving}
               autoFocus
               autoComplete="new-password"
             />
