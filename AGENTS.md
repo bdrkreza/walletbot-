@@ -380,7 +380,11 @@ migration has run, as `queries.ts` does for optional columns.
   wait goes there; a create takes `clientId` and saves it with `rowId`/`sentBefore`,
   `lib/client-id.ts`; an increment takes what the phone saw). Categories and split bills use
   `onlineOnly`: they say plainly that they need a connection. The service
-  worker never caches API calls, Server Actions, or a page with a query string. Raise its cache
+  worker never caches API calls, Server Actions, or a page with a query string. A Server Action
+  that can't reach the server is failed by the worker a little later each time after the first
+  (`actionWithBackoff`): `experimental.useOffline` sends it again as soon as its HEAD check answers,
+  which was the same action thousands of times a minute where the HEAD gets through and the POST
+  doesn't. Raise its cache
   names (`STATIC`, `PAGES`) when a file keeps its name but changes. A page is kept only once its
   scripts and styles are (`keepPage`): each deploy names them anew, and a kept page without its
   styles keeps Android's splash up until they come over the network. A page kept from a newer build (`buildOf`, the

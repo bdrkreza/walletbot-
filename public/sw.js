@@ -11,7 +11,9 @@
 //                            the kept copy then answers
 //   POST /api/share          something shared into the app: a photo is kept for the chat to take
 //                            (receiveShare), text goes on to /chat?text=…
-//   everything else          straight to the network (API calls, Server Actions, data)
+//   Server Actions           straight to the network; when they can't reach it, each failure after
+//                            the first is passed on a little later (actionWithBackoff)
+//   everything else          straight to the network (API calls, data)
 //
 // The app asks ("warm") for the main pages to be fetched and kept while online, so they open
 // offline even if only ever reached by tapping a link. Kept sparingly, for the phone's data and
@@ -178,6 +180,7 @@ self.addEventListener("fetch", (event) => {
     // Only noted; the request itself goes on untouched.
     // Vercel's own reports (Speed Insights, /_vercel/) change nothing.
     if (req.method === "POST" && !url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/_vercel/")) event.waitUntil(setMeta({ dirty: Date.now() }));
+    if (req.method === "POST" && req.headers.has("next-action")) event.respondWith(actionWithBackoff(req));
     return;
   }
 
@@ -211,6 +214,36 @@ async function rscOrFullLoad(req) {
     const url = new URL(req.url);
     const hit = await (await caches.open(PAGES)).match(url.origin + url.pathname);
     if (hit) return new Response("offline", { status: 503, headers: { "content-type": "text/plain" } });
+    throw error;
+  }
+}
+
+/**
+ * A Server Action that can't reach the server. Next (experimental.useOffline) then checks the
+ * connection with a HEAD request and, as soon as that answers (or takes over 200 ms, which it
+ * counts as online), sends the same action again, with no wait between. Where the HEAD gets
+ * through but the POST doesn't (a flaky mobile network, a captive portal, a proxy), that is the
+ * same action again and again, many times a second, for the battery and the data. So the first
+ * failure is passed on at once (the app learns it is offline as soon as it can), and each one
+ * after it a little later: 1, 2, 4 s and so on, at most ACTION_WAIT_MAX. One that gets through,
+ * or a minute without failures, starts it over.
+ */
+const ACTION_WAIT_MAX = 30_000;
+let actionFails = 0;
+let lastActionFail = 0;
+
+async function actionWithBackoff(req) {
+  try {
+    const res = await fetch(req);
+    actionFails = 0;
+    return res;
+  } catch (error) {
+    const now = Date.now();
+    if (now - lastActionFail > 60_000) actionFails = 0;
+    lastActionFail = now;
+    const wait = actionFails === 0 ? 0 : Math.min(ACTION_WAIT_MAX, 500 * 2 ** actionFails);
+    actionFails++;
+    if (wait) await new Promise((done) => setTimeout(done, wait));
     throw error;
   }
 }
