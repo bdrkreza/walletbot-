@@ -90,6 +90,7 @@ import { useLocalEntries } from "@/lib/use-local-entries";
 import WaitingBadge from "@/components/WaitingBadge";
 import InsightCard from "@/components/InsightCard";
 import YearStoryCard from "@/components/YearStoryCard";
+import NameCard from "@/components/NameCard";
 import { keepRunning, useRunningTrip } from "@/lib/running-trip";
 import type { RunningTrip } from "@/lib/trip";
 import { useWaitingTransfers, usePendingRows } from "@/components/use-pending-rows";
@@ -178,6 +179,7 @@ function HomeView({
   budget = null,
   insight = null,
   month,
+  named,
 }: {
   rows: TxRow[];
   /** This month's moves between wallets: they change wallet balances, not income or expense. */
@@ -201,6 +203,8 @@ function HomeView({
   month: string | null;
   /** The trip that is on (current month only; travel mode): kept on the phone by HomeClient. */
   trip?: RunningTrip | null;
+  /** Whether the account has a name; false shows the card asking for one (undefined, a screen kept from before: not shown). */
+  named?: boolean;
 }) {
   const { openEntry, copyEntry, editQueued, toast, confirm } = useAppUI();
   // The month's entries from the copy kept on the phone when it is as new (lib/use-local-entries).
@@ -753,6 +757,9 @@ function HomeView({
           <ChevronRight className="h-4 w-4 shrink-0 text-sky-700" />
         </Link>
       )}
+
+      {/* No name yet (sign-up doesn't ask): asked here once, put away for good with its cross */}
+      {named === false && <NameCard />}
 
       <InsightCard insight={insight} />
 

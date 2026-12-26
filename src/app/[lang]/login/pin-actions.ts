@@ -140,13 +140,12 @@ export async function pinLogin(raw: string, rawPin: string): Promise<PinResult> 
 }
 
 /** Opens an account for a number that has none, with the PIN chosen, and signs it in. */
-export async function pinSignup(raw: string, rawPin: string, rawName: string): Promise<PinResult> {
+export async function pinSignup(raw: string, rawPin: string, rawName?: string): Promise<PinResult> {
   const t = await actionT();
   const phone = phoneOf(raw);
   const pin = cleanPin(rawPin);
   const name = String(rawName ?? "").trim().slice(0, 60);
   if (!phone) return { ok: false, message: t("সঠিক মোবাইল নম্বর দিন।", "Enter a valid mobile number.") };
-  if (!name) return { ok: false, message: t("আপনার নাম দিন।", "Enter your name.") };
   if (!pin) return { ok: false, message: t("৬ সংখ্যার PIN দিন।", "Enter a 6-digit PIN.") };
   if (easyPin(pin)) return { ok: false, message: t("এই PIN সহজে আন্দাজ করা যায়। অন্য একটা দিন।", "That PIN is easy to guess. Choose another.") };
   if (!isAllowedAccount(phoneToEmail(phone))) {
@@ -167,7 +166,8 @@ export async function pinSignup(raw: string, rawPin: string, rawName: string): P
     password,
     email_confirm: true,
     app_metadata: { pin: true },
-    user_metadata: { full_name: name },
+    // No name is asked at sign-up any more (Home asks for one later); an old page may still send one.
+    user_metadata: name ? { full_name: name } : {},
   });
   if (error) {
     if (error.code === "email_exists" || error.status === 422) {
