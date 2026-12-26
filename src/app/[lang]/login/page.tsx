@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowBigUp, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Fingerprint, LockKeyhole, Mail, ShieldCheck, Smartphone, UserRound } from "lucide-react";
-import LineInput from "@/components/LineInput";
 import { useLang, useT } from "@/components/LangProvider";
 import SilentUpdate from "@/components/SilentUpdate";
 import { versionLabel } from "@/lib/app-version";
@@ -156,7 +155,6 @@ function LoginCard({ error }: { error: string | null }) {
   // Google or the fingerprint didn't open the account: the first screen's ring shakes once.
   const [ringShake, setRingShake] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -223,10 +221,6 @@ function LoginCard({ error }: { error: string | null }) {
       setView("phone");
       return;
     }
-    if (mode === "signup" && !fullName.trim()) {
-      setFormError(t("আপনার নাম দিন।", "Enter your name."));
-      return;
-    }
     if (password.length < 6) {
       setFormError(t("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", "Password must be at least 6 characters."));
       return;
@@ -258,7 +252,7 @@ function LoginCard({ error }: { error: string | null }) {
     const creds = { email: loginEmail, password };
     const legacy = method === "phone" && normalizedPhone ? phoneToEmail(normalizedPhone, LEGACY_PHONE_EMAIL_DOMAIN) : null;
     const signUp = (email: string) =>
-      supabase.auth.signUp({ email, password, options: { data: { full_name: fullName.trim().slice(0, 60) } } });
+      supabase.auth.signUp({ email, password });
     const attempt = async () => {
       let res = mode === "login" ? await supabase.auth.signInWithPassword(creds) : await signUp(loginEmail);
       // A phone account made before its address moved: log in with the old address.
@@ -410,12 +404,6 @@ function LoginCard({ error }: { error: string | null }) {
   function submitNewPin(v: string) {
     setFormError("");
     if (pinStep === "set") {
-      if (!fullName.trim()) {
-        setPin("");
-        setPinShake(true);
-        setFormError(t("আগে আপনার নাম দিন।", "Enter your name first."));
-        return;
-      }
       if (easyPin(v)) {
         setPin("");
         setPinShake(true);
@@ -436,7 +424,7 @@ function LoginCard({ error }: { error: string | null }) {
     }
     if (!normalizedPhone) return;
     void withPinWait(
-      () => pinSignup(normalizedPhone, v, fullName),
+      () => pinSignup(normalizedPhone, v),
       (msg) => {
         setPin("");
         setPinAgain("");
@@ -669,7 +657,6 @@ function LoginCard({ error }: { error: string | null }) {
   // The PIN's field, the first thing on the first, the number's and the PIN's screens: React keeps it
   // (the same key in the same place) as the screen changes, focused, keyboard and all.
   const pinStepNow = view === "newpin" && pinStep === "again";
-  const pinNeedsName = view === "newpin" && pinStep === "set" && !fullName.trim();
   const pinField = (
     <PinField
       key="pin-field"
@@ -682,7 +669,7 @@ function LoginCard({ error }: { error: string | null }) {
         if (view === "newpin") submitNewPin(v);
         else if (view === "pin") submitPin(v);
       }}
-      busy={loading || pinNeedsName || (view === "pin" && pinLocked) || (view !== "pin" && view !== "newpin")}
+      busy={loading || (view === "pin" && pinLocked) || (view !== "pin" && view !== "newpin")}
       onFocusChange={setPinFocused}
       autoComplete={view === "newpin" ? "new-password" : "current-password"}
     />
@@ -892,8 +879,8 @@ function LoginCard({ error }: { error: string | null }) {
   if (view === "pin" || view === "newpin") {
     const isNew = view === "newpin";
     const again = isNew && pinStep === "again";
-    // A new account is two steps (a name and a PIN, then the PIN again); its PIN waits for the name.
-    const needName = isNew && !again && !fullName.trim();
+    // A new account is two steps: a PIN, then the PIN again. No name is asked: it can be added later
+    // (Home asks once, and the account page), and until then the app greets by the number.
     const changeNumber = () => {
       setKnownPhone(false);
       setPin("");
@@ -941,7 +928,7 @@ function LoginCard({ error }: { error: string | null }) {
               ? t("এই নম্বরের অ্যাকাউন্টে ঢুকতে ৬ সংখ্যার PIN দিন", "Enter the 6-digit PIN for this number")
               : again
                 ? t("মিলিয়ে দেখতে একই PIN আরেকবার দিন", "Type the same PIN once more to make sure")
-                : t("আপনার নাম আর লগইনের জন্য একটা PIN ঠিক করুন", "Add your name and choose a PIN to log in with")}
+                : t("লগইনের জন্য ৬ সংখ্যার একটা PIN ঠিক করুন", "Choose a 6-digit PIN to log in with")}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="soft-in-sm font-num inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[14px] font-semibold">
@@ -961,42 +948,6 @@ function LoginCard({ error }: { error: string | null }) {
           </div>
         </div>
 
-        {/* A form only so the keyboard's Enter on the name goes on to the PIN (nothing is sent by it). */}
-        <form
-          className="contents"
-          autoComplete="off"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            document.getElementById("login-pin")?.focus();
-          }}
-        >
-        <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
-        {isNew && !again && (
-          <div className="mt-7 flex flex-col gap-2">
-            <label htmlFor="pin-name" className="pl-1 text-sm font-semibold text-muted">
-              {t("আপনার নাম", "Your name")}
-            </label>
-            <div className="soft-in flex h-14 items-center gap-3 rounded-2xl px-4">
-              <UserRound className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-              <LineInput
-                id="pin-name"
-                autoComplete="name"
-                autoCapitalize="words"
-                autoFocus
-                value={fullName}
-                maxLength={60}
-                placeholder={t("যেমন: রহিম উদ্দিন", "e.g. Rahim Uddin")}
-                onChange={(e) => {
-                  setFullName(e.target.value);
-                  setFormError("");
-                }}
-                className="min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none"
-              />
-            </div>
-          </div>
-        )}
-
         <div className="mt-7 flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between gap-3 px-1">
             <span className="text-sm font-semibold text-muted">
@@ -1006,9 +957,8 @@ function LoginCard({ error }: { error: string | null }) {
               <span className="text-xs text-muted">{t("১২৩৪৫৬ বা ১১১১১১ চলবে না", "Not 123456 or 111111")}</span>
             )}
           </div>
-          <div className={`transition-opacity ${needName ? "opacity-45" : ""}`}>
-            {/* The boxes of the screen's one PIN field (pinField, above): pressing them focuses it,
-                or the name first while there is none. */}
+          <div>
+            {/* The boxes of the screen's one PIN field (pinField, above): pressing them focuses it. */}
             <PinBoxes
               id="login-pin-boxes"
               label={isNew ? t("নতুন PIN", "New PIN") : t("PIN", "PIN")}
@@ -1019,13 +969,11 @@ function LoginCard({ error }: { error: string | null }) {
               onShaken={() => setPinShake(false)}
               field={{
                 focused: pinFocused,
-                onPress: () => (needName ? document.getElementById("pin-name") : pinRef.current)?.focus({ preventScroll: true }),
+                onPress: () => pinRef.current?.focus({ preventScroll: true }),
               }}
             />
           </div>
-          {needName && <p className="px-1 text-xs text-muted">{t("আগে নাম লিখুন, তারপর PIN", "Add your name first, then the PIN")}</p>}
         </div>
-        </form>
         <div className="mt-4 flex flex-col gap-3">
           {errorLine}
           {resetLine}
@@ -1105,24 +1053,6 @@ function LoginCard({ error }: { error: string | null }) {
       </div>
 
       <form onSubmit={submitPhone} className="login-form mt-7 flex flex-col gap-5.5" noValidate>
-        {mode === "signup" && (
-          <div className="flex flex-col gap-2">
-            <label htmlFor="login-name" className="text-sm font-semibold">
-              {t("আপনার নাম", "Your name")}
-            </label>
-            <input
-              id="login-name"
-              type="text"
-              autoComplete="name"
-              value={fullName}
-              maxLength={60}
-              placeholder={t("যেমন: রেজাউল করিম", "e.g. Rezaul Karim")}
-              onChange={(e) => setFullName(e.target.value)}
-              className={`${inputClass} min-h-14`}
-            />
-          </div>
-        )}
-
         <div className="flex flex-col gap-2">
           <label htmlFor="login-id" className="text-sm font-semibold">
             {idLabel}

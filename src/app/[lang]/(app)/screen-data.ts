@@ -813,7 +813,7 @@ export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Om
   const today = todayDhaka();
   // In a new month's first days, the month just ended is summed up (with the one before it, to compare).
   const last = thisMonth && Number(today.slice(8)) <= SUMMARY_DAYS ? shiftMonth(month, -1) : null;
-  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings, insight, trip] = await Promise.all([
+  const [rows, debts, transfers, wallets, recent, lastRows, beforeRows, settings, insight, trip, claims] = await Promise.all([
     getTransactions(supabase, month),
     getOpenDebts(supabase),
     getTransfersBetween(supabase, ...monthRange(month)),
@@ -836,6 +836,8 @@ export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Om
       : null,
     // The trip that is on, for the phone to mark new expenses with (lib/running-trip).
     thisMonth ? runningTripOf(supabase) : undefined,
+    // Whether the account has a name yet (sign-up doesn't ask; Home does): read from the signed token.
+    supabase.auth.getClaims().then(({ data }) => data?.claims ?? null),
   ]);
   const unusual = unusualSpending(recent, today);
   const dues = { toReceive: 0, toPay: 0, people: new Set(debts.map((d) => d.person)).size };
@@ -860,6 +862,7 @@ export async function homeData(supabase: Db, lang: Lang, m?: string): Promise<Om
     insight: thisMonth ? (insight && insight.lang === lang ? { week: insight.week, lines: insight.lines } : { week: weekOf(today), lines: null }) : null,
     month: thisMonth ? null : month,
     trip,
+    named: !!userName(claims),
   };
 }
 
