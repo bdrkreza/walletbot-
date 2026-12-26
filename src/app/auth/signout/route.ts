@@ -8,6 +8,9 @@ export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const device = form?.get("device");
   if (isDeviceKey(device)) await supabase.from("devices").delete().eq("device_key", device);
-  await supabase.auth.signOut();
+  // This phone only: without a scope Supabase ends every session of the account, so logging out on
+  // one phone logged out all of them. Every other phone is the account page's own button
+  // (signOutOtherDevices).
+  await supabase.auth.signOut({ scope: "local" });
   return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
 }
