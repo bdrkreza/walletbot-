@@ -558,16 +558,19 @@ function HomeView({
       {moving && pickedKind && <CategoryPicker kind={pickedKind} category="" sub={null} onClose={() => setMoving(false)} onDone={movePicked} />}
       {/* Balance: the balance behind its tap-to-see pill, then what went out today and this month.
           Income is left off this screen, so a glance at the phone doesn't give it away; it is on
-          the analytics page. */}
-      <section className="card-shadow rounded-3xl border border-slate-900/6 bg-white p-4">
+          the analytics page. Coloured as the profile card on the account page (the same gradient, shadow
+          and dots); white and see-through white inside, which the dark theme leaves as they are, so the
+          card looks the same in both. */}
+      <section className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-emerald-600 via-emerald-700 to-teal-800 p-4 text-white shadow-lg shadow-emerald-700/20">
+        <div className="hero-pattern pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-600">{t("মোট ব্যালেন্স", "Total balance")}</span>
+          <span className="text-xs font-semibold text-white">{t("মোট ব্যালেন্স", "Total balance")}</span>
           <button
             type="button"
             onClick={() => setToggled(!hidden)}
             aria-label={hidden ? t("খরচ, ওয়ালেট আর হিসাবের অঙ্ক দেখুন", "Show spending, wallet and entry amounts") : t("খরচ, ওয়ালেট আর হিসাবের অঙ্ক লুকান", "Hide spending, wallet and entry amounts")}
             aria-pressed={hidden}
-            className="rounded-xl bg-slate-100 p-1.5 text-slate-600 transition hover:bg-slate-200"
+            className="rounded-xl bg-white/15 p-1.5 text-white transition hover:bg-white/25"
           >
             {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
@@ -581,7 +584,7 @@ function HomeView({
               onClick={tapMain}
               aria-pressed={mainShown}
               aria-label={mainShown ? t(`ব্যালেন্স ${mainValue}, লুকাতে চাপুন`, `Balance ${mainValue}, tap to hide`) : t("ব্যালেন্স দেখতে চাপুন", "Tap to see balance")}
-              className="relative block h-10 w-62 overflow-hidden rounded-full bg-slate-100 text-left text-slate-900 transition-transform active:scale-[0.98]"
+              className="relative block h-10 w-62 overflow-hidden rounded-full bg-white/15 text-left text-white transition-transform active:scale-[0.98]"
             >
               <span
                 aria-hidden="true"
@@ -600,7 +603,7 @@ function HomeView({
               </span>
               <span
                 aria-hidden="true"
-                className="absolute left-1 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-base font-bold text-white transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
+                className="absolute left-1 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[#ffffff] text-base font-bold text-[#047857] transition-transform duration-700 ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
                 style={{ transform: mainShown ? "translateX(13rem) rotate(360deg)" : "none" }}
               >
                 ৳
@@ -608,18 +611,18 @@ function HomeView({
             </button>
           </h2>
           {wallet !== "all" && (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">{walletLabel(walletMeta(wallet), lang)}</span>
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white">{walletLabel(walletMeta(wallet), lang)}</span>
           )}
         </div>
         {/* An older month has no "today": its one figure takes the row. */}
-        <div className={`mt-3 grid gap-2 border-t border-slate-100 pt-2 ${month ? "grid-cols-1" : "grid-cols-2"}`}>
+        <div className={`mt-3 grid gap-2 border-t border-white/15 pt-2 ${month ? "grid-cols-1" : "grid-cols-2"}`}>
           {!month && <SpentTile label={t("আজ খরচ", "Spent today")} value={shown(spentToday)} href={spentHref(today)} />}
           <SpentTile label={month ? t("মাসের খরচ", "Spent in the month") : t("এ মাসে খরচ", "Spent this month")} value={shown(expense)} href={spentHref()} />
         </div>
         {safe && (
           <Link
             href="/budget"
-            className={`mt-2 flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold ${safe.left > 0 ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}
+            className={`mt-2 flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold text-white ${safe.left > 0 ? "bg-white/15" : "bg-[#be123c]"}`}
           >
             <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
@@ -1325,16 +1328,16 @@ function SpentTile({ label, value, href }: { label: string; value: string; href:
   // Longer amounts step down in size, so the whole number still fits the tile.
   const size = value.length > 13 ? "text-[13px]" : value.length > 10 ? "text-[15px]" : "text-lg";
   return (
-    <Link href={href} className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-2xl px-1 py-1 transition hover:bg-slate-50 active:scale-[0.98]">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600" aria-hidden="true">
+    <Link href={href} className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-2xl px-1 py-1 transition hover:bg-white/10 active:scale-[0.98]">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white" aria-hidden="true">
         <ArrowUpRight className="h-4 w-4" />
       </span>
       <span className="min-w-0">
-        <span className="flex items-center gap-0.5 text-[11px] leading-tight text-slate-600">
+        <span className="flex items-center gap-0.5 text-[11px] leading-tight text-white">
           {label}
-          <ChevronRight className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+          <ChevronRight className="h-3 w-3 shrink-0 text-white/70" aria-hidden="true" />
         </span>
-        <span className={`font-num block truncate font-extrabold leading-tight text-rose-700 ${size}`}>{value}</span>
+        <span className={`font-num block truncate font-extrabold leading-tight text-white ${size}`}>{value}</span>
       </span>
     </Link>
   );
